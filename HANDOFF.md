@@ -1,26 +1,40 @@
 # Handoff
 
-- **Last completed slice:** Slice 05: Authentication (Basic & Bearer Token)
-- **Commit:** `87ea505` (`feat: add Basic and Bearer Token authentication`)
-- **Current state:** Pure-Go `internal/httpclient` (`DefaultTimeout = 30s`) supports `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS`, merges enabled query params cleanly, sends enabled custom headers (mapping `Host` to `httpReq.Host`), builds request bodies for `none`, `raw` (`json` → `application/json`, `text` → `text/plain`, `xml` → `application/xml`), `x-www-form-urlencoded` (`application/x-www-form-urlencoded`), and `multipart/form-data` (`mime/multipart.Writer` with enabled text and file rows, automatic `multipart/form-data; boundary=...`, skipping disabled rows without disk access, and failing cleanly on empty/missing/unreadable/directory file paths), applies authentication (`none`, `basic`, `bearer` with trimmed token and empty-token omission), respects any enabled manual `Content-Type` or `Authorization` header (case-insensitive), and returns deterministically sorted response headers (`[]Header`). `services/http_service.go` maps `HTTPRequest`/`HTTPBody`/`HTTPAuth`/`HTTPResponse`/`KeyValue`/`MultipartField`/`HTTPHeader` via interface-based Wails v3 bindings. The frontend includes `KeyValueTable.tsx`, `MultipartTable.tsx` (using Wails v3 `@wailsio/runtime` `Dialogs.OpenFile`, storing only local file paths and ignoring dialog cancellation), `AuthEditor.tsx` (`None`, `Basic Auth` with Show/Hide password toggle, `Bearer Token`, and auto-header/manual-override notices), a reusable CodeMirror 6 `CodeEditor.tsx` wrapper, enabled `Params`, `Headers`, `Body`, and `Auth` request tabs, and a read-only CodeMirror 6 response viewer with a `Pretty`/`Raw` toggle and automatic JSON formatting. Full verification (`wails3 generate bindings -clean=true -ts -i`, `go test ./...`, `go vet ./...`, `cd frontend; npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
+- **Last completed slice:** Slice 06: Workspace & Collections CRUD
+- **Commits:**
+  - `f147b9d` (`refactor: split httpclient and http service into focused files`)
+  - `ee222c5` (`feat: add workspace selection and collections CRUD`)
+  - `ad6e02d` (`refactor: extract RequestPanel, ResponsePanel, and shared error utils`)
+- **Current state:**
+  - Pure-Go `internal/httpclient` is split into `types.go`, `request.go`, `body.go`, `auth.go`, and `client.go` (`DefaultTimeout = 30s`), supporting `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, and `none`/`basic`/`bearer` auth with manual header precedence and deterministically sorted response headers.
+  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`) persists minimal app settings (`workspacePath`) in `<os.UserConfigDir()>/RequestMonkey/config.json` and stores collections as indented, readable JSON files at `<workspace>/collections/<id>.json` (`schemaVersion: 1`, `id`, `name`, `requests: []`, `createdAt`, `updatedAt`) using atomic writes (same-dir temp file + `Sync` + `Close` + `os.Rename`), stdlib `crypto/rand` UUID v4 IDs, strict ID validation, deterministic case-insensitive sorting, and graceful handling of `unconfigured` / `missing` workspace folders.
+  - Thin Wails v3 service adapters in `services/` (`http_types.go`/`http_service.go` and `workspace_types.go`/`workspace_service.go`) are both wired in `main.go` with interface-based TS bindings generated in `frontend/bindings/`.
+  - Frontend is organized around a slim `App.tsx` (308 lines) coordinating `WorkspaceSidebar.tsx` (active workspace display, switch/select folder, inline create/rename collections, delete trigger), `WorkspacePromptModal.tsx` (first-launch & missing-folder prompt via `@wailsio/runtime` `Dialogs.OpenFile` directory picker), `ConfirmDialog.tsx` (collection deletion confirmation), `RequestPanel.tsx` (`RequestDraft` state model + URL bar + `Params`/`Headers`/`Body`/`Auth` tabs), `ResponsePanel.tsx` (read-only CodeMirror 6 `Pretty`/`Raw` viewer + `Headers` tab), `AuthEditor.tsx`, `CodeEditor.tsx`, `KeyValueTable.tsx`, `MultipartTable.tsx`, and shared `utils/errors.ts`.
+  - Full verification (`wails3 generate bindings -clean=true -ts -i`, `go test ./...`, `go vet ./...`, `cd frontend && npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Kept frontend-facing DTOs (`HTTPBody`, `HTTPAuth`, `MultipartField`, `HTTPRequest`, etc.) in `services/http_service.go` decoupled from `internal/httpclient`.
-  - Applied user headers before setting default `Content-Type` and `Authorization`, checking `len(httpReq.Header.Values(...)) == 0` so enabled manual headers always win (case-insensitive) while disabled headers do not suppress automatic headers.
-  - For Bearer Token auth, trimmed surrounding whitespace from `token` and omitted the `Authorization` header when empty/whitespace-only (avoiding a malformed `Bearer ` header); unsupported auth types return an explicit error.
-  - Used `@wailsio/runtime` `Dialogs.OpenFile` directly in `MultipartTable.tsx` for native file picking (auto-attaching to the active Wails v3 window) and handled Windows `cfd` `"cancelled by user"` rejections as normal cancellation.
-  - Stored multipart rows uniformly as `{ key, type: "text" | "file", value, enabled }` where `value` holds the text value or local file path (never file contents); switching row type clears `value`.
-  - Wrapped official CodeMirror 6 packages directly in `frontend/src/components/CodeEditor.tsx` using `Compartment`s for language, read-only, wrapping, placeholder, and aria-label updates (no third-party React wrapper dependency).
+  - Stored app-level preferences in `<os.UserConfigDir()>/RequestMonkey/config.json` (`AppConfig` ready to grow `activeEnvironmentId` and `autoSave` in later slices) while keeping all user data inside the chosen workspace folder.
+  - Named collection files `<workspace>/collections/<id>.json` using RFC 4122 UUID v4 generated with stdlib `crypto/rand` (no new Go/npm dependencies) so renames never collide or break on OS filename rules.
+  - Preserved `Collection.Requests` as `[]json.RawMessage` in Slice 06 so renaming a collection preserves any request entries; Slice 07 will replace `[]json.RawMessage` with a typed `SavedRequest` model.
+  - Kept stateful handles (`Client`, `Store`, `HTTPService`, `WorkspaceService`) beside their constructors while placing pure models, constants, errors, and mappers in `types.go` / `*_types.go`.
+  - Used `RequestPanel.tsx`'s `RequestDraft` shape and `toHTTPRequestPayload` to isolate request editor state cleanly ahead of Slice 07's saved-request loading and dirty-state tracking.
   - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` (interface-based), use `import type` for model types, and pass plain objects to service methods.
-- **Exact next step:** Start **Slice 06: Workspace & Collections CRUD** (or optionally run a small preparatory refactor splitting `internal/httpclient/client.go` and `services/http_service.go` into focused files like `types.go` / validators / builders) — prompt the user to pick a workspace folder on first launch, remember it across restarts via `os.UserConfigDir()`, allow switching later, store collections as readable JSON files with atomic writes, render collections in the sidebar with create/rename/delete (with confirmation), and add Go tests for CRUD, reload persistence, and missing workspace folders.
+- **Exact next step:** Start **Slice 07: Saved requests CRUD** — define the typed `SavedRequest` schema inside `Collection` in `internal/storage/requests.go` (preserving method, URL, params, headers, body, auth), expose request CRUD (create, get/open, save/update, duplicate/Save As, rename, delete) in `WorkspaceService` and regenerate TS bindings, make collections expandable in `WorkspaceSidebar.tsx` (consider extracting `CollectionItem.tsx`), load clicked requests into `RequestPanel.tsx`, add manual save (`Ctrl+S` / Save button) with clear dirty/unsaved indicator, and add Go tests verifying full field fidelity across reloads.
 - **Relevant files:**
-  - `internal/httpclient/client.go`
-  - `internal/httpclient/client_test.go`
-  - `services/http_service.go`
-  - `services/http_service_test.go`
-  - `frontend/src/components/AuthEditor.tsx`
-  - `frontend/src/components/MultipartTable.tsx`
-  - `frontend/src/components/CodeEditor.tsx`
-  - `frontend/src/components/KeyValueTable.tsx`
+  - `internal/storage/types.go`
+  - `internal/storage/atomic.go`
+  - `internal/storage/config.go`
+  - `internal/storage/store.go`
+  - `internal/storage/collections.go`
+  - `internal/storage/store_test.go`
+  - `services/workspace_types.go`
+  - `services/workspace_service.go`
+  - `services/workspace_service_test.go`
   - `frontend/src/App.tsx`
+  - `frontend/src/components/WorkspaceSidebar.tsx`
+  - `frontend/src/components/WorkspacePromptModal.tsx`
+  - `frontend/src/components/ConfirmDialog.tsx`
+  - `frontend/src/components/RequestPanel.tsx`
+  - `frontend/src/components/ResponsePanel.tsx`
+  - `frontend/src/utils/errors.ts`
   - `docs/BACKLOG.md`
   - `docs/SPEC.md`
