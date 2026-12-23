@@ -1,16 +1,19 @@
 # Handoff
 
-- **Last completed slice:** Slice 01: Verification baseline & app shell
-- **Commit:** `db0be09` (`feat: add tailwind css, go smoke tests, and minimal app shell`; initial scaffold in `f366b7f`)
-- **Current state:** Wails v3.1.0 (`github.com/guilhermec94/request-monkey`) + React/TypeScript/Vite + Tailwind CSS v4 baseline is complete with template boilerplate removed, a minimal empty desktop app shell (`RequestMonkey`), and Go smoke tests (`main_test.go`). Full verification pipeline (`wails3 generate bindings -ts`, `tsc --noEmit`, `npm --prefix frontend run build`, `go test ./...`, `go vet ./...`) passes cleanly. No Go services or HTTP execution exist yet.
+- **Last completed slice:** Slice 02: Execute a basic GET request
+- **Commit:** `d37db18` (`feat: execute basic GET requests with cancellation and raw response panel`)
+- **Current state:** Pure-Go `internal/httpclient` (`DefaultTimeout = 30s`) executes `GET` requests with URL validation (`http`/`https` + host), timing (`ElapsedMs`), byte size (`SizeBytes`), status text extraction, and wrapped cancellation/timeout errors. `services/http_service.go` exposes `SendRequest` and mutex-guarded `CancelRequest` via Wails v3 bindings (`frontend/bindings/github.com/guilhermec94/request-monkey/services/`), registered in `main.go`. `frontend/src/App.tsx` wires up the URL input (Enter to send), Send/Cancel controls, and raw response/error panel. Full verification pipeline (`wails3 generate bindings -ts`, `tsc --noEmit`, `npm --prefix frontend run build`, `go test ./...`, `go vet ./...`) passes cleanly.
 - **Decisions made:**
-  - Standardized app/window name to `RequestMonkey` and Go module path to `github.com/guilhermec94/request-monkey`.
-  - Configured Tailwind CSS v4 via `@tailwindcss/vite` (`frontend/vite.config.ts` and `frontend/src/index.css`).
-  - Extracted `defaultAppOptions` and `defaultWindowOptions` in `main.go` for headless Go unit tests.
-- **Exact next step:** Start **Slice 02: Execute a basic GET request** — implement pure-Go `internal/httpclient` (GET with sensible default timeout, returning status code, status text, body, elapsed ms, and byte size, plus `httptest` coverage), expose it via `services/http_service.go`, register the service in `main.go`, run `wails3 generate bindings -ts`, and wire the URL input, Send/Cancel controls, and raw response/error panel in `frontend/src/App.tsx`.
+  - Kept frontend-facing DTOs (`HTTPRequest`, `HTTPResponse`) in `services/http_service.go` to decouple generated TS models from `internal/httpclient`.
+  - Used a small `requestError` wrapper in `internal/httpclient` so user-facing error messages stay clean (`"request canceled"`, `"request timed out after ..."`) while still unwrapping to `context.Canceled` / `context.DeadlineExceeded`.
+  - Handled in-flight cancellation via an explicit `HTTPService.CancelRequest()` method backed by a `sync.Mutex`-protected cancel function and call ID.
+- **Exact next step:** Start **Slice 03: HTTP methods, query params & response headers** — extend `internal/httpclient` and `services/http_service.go` to support `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`, enabled/disabled query params (cleanly appended while preserving params already in the URL), custom request headers, and returned response headers; regenerate TS bindings; build a reusable key-value table component for Params and Headers tabs; add a method dropdown and `Body`/`Headers` response tabs in the frontend; and add `httptest` coverage.
 - **Relevant files:**
+  - `internal/httpclient/client.go`
+  - `internal/httpclient/client_test.go`
+  - `services/http_service.go`
+  - `services/http_service_test.go`
   - `main.go`
   - `frontend/src/App.tsx`
-  - `frontend/vite.config.ts`
   - `docs/BACKLOG.md`
   - `docs/SPEC.md`

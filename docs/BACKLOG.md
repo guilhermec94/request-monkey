@@ -9,7 +9,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Build a minimal empty app layout (sidebar placeholder, request bar/editor area, response area).
   - Add one smoke test in Go and remove unused Wails template boilerplate.
 
-- [ ] **Slice 02: Execute a basic GET request**
+- [x] **Slice 02: Execute a basic GET request**
   - Create `internal/httpclient` (pure Go) to send a `GET` request with a sensible default timeout and return status code, status text, body, elapsed time (ms), and size (bytes).
   - Expose it through `services/http_service.go` and regenerate TS bindings.
   - UI: URL input, Send button (with loading state and Cancel button), and raw response panel (status, time, size, body, or error message).
