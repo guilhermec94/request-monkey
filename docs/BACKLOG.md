@@ -15,7 +15,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - UI: URL input, Send button (with loading state and Cancel button), and raw response panel (status, time, size, body, or error message).
   - Tests: `httptest` coverage for 200 OK, non-2xx status, network/invalid URL error, and cancellation/timeout.
 
-- [ ] **Slice 03: HTTP methods, query params & response headers**
+- [x] **Slice 03: HTTP methods, query params & response headers**
   - Support `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`.
   - Add reusable key-value table component (key, value, enabled checkbox, delete row) for query params and request headers.
   - Append enabled query params cleanly in Go (preserving any params already in the URL) and send enabled headers.
