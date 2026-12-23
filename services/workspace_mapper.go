@@ -1,0 +1,142 @@
+package services
+
+import "github.com/guilhermec94/request-monkey/internal/storage"
+
+func toWorkspaceState(state storage.WorkspaceState) WorkspaceState {
+	return WorkspaceState{
+		Status:      state.Status,
+		Path:        state.Path,
+		MissingPath: state.MissingPath,
+		Collections: toCollectionSummaries(state.Collections),
+	}
+}
+
+func toCollectionSummaries(items []storage.Collection) []CollectionSummary {
+	result := make([]CollectionSummary, len(items))
+	for i, item := range items {
+		result[i] = toCollectionSummary(item)
+	}
+	return result
+}
+
+func toCollectionSummary(col storage.Collection) CollectionSummary {
+	requests := make([]SavedRequestSummary, len(col.Requests))
+	for i, req := range col.Requests {
+		requests[i] = SavedRequestSummary{
+			ID:        req.ID,
+			Name:      req.Name,
+			Method:    req.Method,
+			URL:       req.URL,
+			CreatedAt: req.CreatedAt,
+			UpdatedAt: req.UpdatedAt,
+		}
+	}
+
+	return CollectionSummary{
+		ID:           col.ID,
+		Name:         col.Name,
+		RequestCount: len(col.Requests),
+		Requests:     requests,
+		CreatedAt:    col.CreatedAt,
+		UpdatedAt:    col.UpdatedAt,
+	}
+}
+
+func toSavedRequest(req storage.SavedRequest) SavedRequest {
+	return SavedRequest{
+		ID:      req.ID,
+		Name:    req.Name,
+		Method:  req.Method,
+		URL:     req.URL,
+		Params:  fromStorageKeyValues(req.Params),
+		Headers: fromStorageKeyValues(req.Headers),
+		Body: HTTPBody{
+			Mode:            req.Body.Mode,
+			RawType:         req.Body.RawType,
+			Raw:             req.Body.Raw,
+			FormFields:      fromStorageKeyValues(req.Body.FormFields),
+			MultipartFields: fromStorageMultipartFields(req.Body.MultipartFields),
+		},
+		Auth: HTTPAuth{
+			Type:     req.Auth.Type,
+			Username: req.Auth.Username,
+			Password: req.Auth.Password,
+			Token:    req.Auth.Token,
+		},
+		CreatedAt: req.CreatedAt,
+		UpdatedAt: req.UpdatedAt,
+	}
+}
+
+func toStorageRequestInput(input SaveRequestInput) storage.RequestInput {
+	return storage.RequestInput{
+		Name:    input.Name,
+		Method:  input.Method,
+		URL:     input.URL,
+		Params:  toStorageKeyValues(input.Params),
+		Headers: toStorageKeyValues(input.Headers),
+		Body: storage.RequestBody{
+			Mode:            input.Body.Mode,
+			RawType:         input.Body.RawType,
+			Raw:             input.Body.Raw,
+			FormFields:      toStorageKeyValues(input.Body.FormFields),
+			MultipartFields: toStorageMultipartFields(input.Body.MultipartFields),
+		},
+		Auth: storage.RequestAuth{
+			Type:     input.Auth.Type,
+			Username: input.Auth.Username,
+			Password: input.Auth.Password,
+			Token:    input.Auth.Token,
+		},
+	}
+}
+
+func fromStorageKeyValues(items []storage.KeyValue) []KeyValue {
+	result := make([]KeyValue, len(items))
+	for i, item := range items {
+		result[i] = KeyValue{
+			Key:     item.Key,
+			Value:   item.Value,
+			Enabled: item.Enabled,
+		}
+	}
+	return result
+}
+
+func toStorageKeyValues(items []KeyValue) []storage.KeyValue {
+	result := make([]storage.KeyValue, len(items))
+	for i, item := range items {
+		result[i] = storage.KeyValue{
+			Key:     item.Key,
+			Value:   item.Value,
+			Enabled: item.Enabled,
+		}
+	}
+	return result
+}
+
+func fromStorageMultipartFields(items []storage.MultipartField) []MultipartField {
+	result := make([]MultipartField, len(items))
+	for i, item := range items {
+		result[i] = MultipartField{
+			Key:     item.Key,
+			Type:    item.Type,
+			Value:   item.Value,
+			Enabled: item.Enabled,
+		}
+	}
+	return result
+}
+
+func toStorageMultipartFields(items []MultipartField) []storage.MultipartField {
+	result := make([]storage.MultipartField, len(items))
+	for i, item := range items {
+		result[i] = storage.MultipartField{
+			Key:     item.Key,
+			Type:    item.Type,
+			Value:   item.Value,
+			Enabled: item.Enabled,
+		}
+	}
+	return result
+}

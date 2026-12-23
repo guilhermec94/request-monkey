@@ -1,11 +1,20 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import type { CollectionSummary } from "../../bindings/github.com/guilhermec94/request-monkey/services";
+import type {
+  CollectionSummary,
+  SavedRequestSummary,
+} from "../../bindings/github.com/guilhermec94/request-monkey/services";
+import { CollectionItem } from "./CollectionItem";
 
 interface WorkspaceSidebarProps {
   status: string;
   workspacePath: string;
   missingPath: string;
   collections: CollectionSummary[];
+  expandedCollectionIds: ReadonlySet<string>;
+  onToggleCollectionExpand: (collectionId: string) => void;
+  activeCollectionId: string | null;
+  activeRequestId: string | null;
+  activeRequestDirty: boolean;
   isLoading: boolean;
   isPickingWorkspace: boolean;
   error: string | null;
@@ -14,6 +23,25 @@ interface WorkspaceSidebarProps {
   onCreateCollection: (name: string) => Promise<boolean>;
   onRenameCollection: (id: string, name: string) => Promise<boolean>;
   onRequestDeleteCollection: (collection: CollectionSummary) => void;
+  onSelectRequest: (
+    collectionId: string,
+    requestId: string,
+    requestName: string
+  ) => void;
+  onCreateRequest: (collectionId: string, name: string) => Promise<boolean>;
+  onRenameRequest: (
+    collectionId: string,
+    requestId: string,
+    name: string
+  ) => Promise<boolean>;
+  onDuplicateRequest: (
+    collectionId: string,
+    requestId: string
+  ) => Promise<void>;
+  onRequestDeleteRequest: (
+    collection: CollectionSummary,
+    request: SavedRequestSummary
+  ) => void;
 }
 
 function getFolderName(fullPath: string): string {
@@ -31,6 +59,11 @@ export function WorkspaceSidebar({
   workspacePath,
   missingPath,
   collections,
+  expandedCollectionIds,
+  onToggleCollectionExpand,
+  activeCollectionId,
+  activeRequestId,
+  activeRequestDirty,
   isLoading,
   isPickingWorkspace,
   error,
@@ -39,17 +72,21 @@ export function WorkspaceSidebar({
   onCreateCollection,
   onRenameCollection,
   onRequestDeleteCollection,
+  onSelectRequest,
+  onCreateRequest,
+  onRenameRequest,
+  onDuplicateRequest,
+  onRequestDeleteRequest,
 }: WorkspaceSidebarProps) {
   const [isCreating, setIsCreating] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState("");
   const [isSavingNew, setIsSavingNew] = useState(false);
 
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [isSavingRename, setIsSavingRename] = useState(false);
+  const [renamingCollectionId, setRenamingCollectionId] = useState<
+    string | null
+  >(null);
 
   const createInputRef = useRef<HTMLInputElement | null>(null);
-  const renameInputRef = useRef<HTMLInputElement | null>(null);
 
   const isReady = status === "ready";
 
@@ -60,25 +97,17 @@ export function WorkspaceSidebar({
   }, [isCreating]);
 
   useEffect(() => {
-    if (renamingId !== null) {
-      renameInputRef.current?.focus();
-      renameInputRef.current?.select();
-    }
-  }, [renamingId]);
-
-  useEffect(() => {
     // Reset inline forms whenever the active workspace changes.
     setIsCreating(false);
     setNewCollectionName("");
-    setRenamingId(null);
-    setRenameValue("");
+    setRenamingCollectionId(null);
   }, [workspacePath, status]);
 
   function startCreate() {
     if (!isReady) {
       return;
     }
-    setRenamingId(null);
+    setRenamingCollectionId(null);
     setNewCollectionName("");
     setIsCreating(true);
   }
@@ -110,49 +139,8 @@ export function WorkspaceSidebar({
     }
   }
 
-  function startRename(collection: CollectionSummary) {
-    setIsCreating(false);
-    setRenamingId(collection.id);
-    setRenameValue(collection.name);
-  }
-
-  function cancelRename() {
-    if (isSavingRename) {
-      return;
-    }
-    setRenamingId(null);
-    setRenameValue("");
-  }
-
-  async function handleRenameSubmit(
-    event: FormEvent<HTMLFormElement>,
-    collection: CollectionSummary
-  ) {
-    event.preventDefault();
-    const trimmed = renameValue.trim();
-    if (trimmed === "" || isSavingRename) {
-      return;
-    }
-    if (trimmed === collection.name) {
-      setRenamingId(null);
-      setRenameValue("");
-      return;
-    }
-
-    setIsSavingRename(true);
-    try {
-      const ok = await onRenameCollection(collection.id, trimmed);
-      if (ok) {
-        setRenamingId(null);
-        setRenameValue("");
-      }
-    } finally {
-      setIsSavingRename(false);
-    }
-  }
-
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900/60">
+    <aside className="flex w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900/60">
       {/* Workspace Header */}
       <div className="shrink-0 border-b border-slate-800 px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -325,101 +313,36 @@ export function WorkspaceSidebar({
               </div>
             ) : (
               <ul className="space-y-0.5" aria-label="Collections list">
-                {collections.map((collection) => {
-                  const isRenaming = renamingId === collection.id;
-
-                  if (isRenaming) {
-                    return (
-                      <li
-                        key={collection.id}
-                        className="rounded border border-blue-500/50 bg-slate-900 p-2"
-                      >
-                        <form
-                          onSubmit={(e) =>
-                            void handleRenameSubmit(e, collection)
-                          }
-                        >
-                          <input
-                            ref={renameInputRef}
-                            type="text"
-                            value={renameValue}
-                            onChange={(e) => setRenameValue(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Escape") {
-                                e.preventDefault();
-                                cancelRename();
-                              }
-                            }}
-                            aria-label={`Rename collection ${collection.name}`}
-                            disabled={isSavingRename}
-                            className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
-                          />
-                          <div className="mt-2 flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              disabled={isSavingRename}
-                              onClick={cancelRename}
-                              className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-700"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="submit"
-                              disabled={
-                                isSavingRename || renameValue.trim() === ""
-                              }
-                              className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-                            >
-                              {isSavingRename ? "Saving..." : "Save"}
-                            </button>
-                          </div>
-                        </form>
-                      </li>
-                    );
-                  }
-
-                  return (
-                    <li
-                      key={collection.id}
-                      className="group flex items-center justify-between gap-1 rounded px-2 py-1.5 transition-colors hover:bg-slate-800/70"
-                    >
-                      <div
-                        className="flex min-w-0 flex-1 items-center gap-2"
-                        title={collection.name}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="shrink-0 text-xs text-slate-500"
-                        >
-                          ▸
-                        </span>
-                        <span className="truncate text-xs font-medium text-slate-200">
-                          {collection.name}
-                        </span>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                        <button
-                          type="button"
-                          onClick={() => startRename(collection)}
-                          aria-label={`Rename ${collection.name}`}
-                          title="Rename collection"
-                          className="rounded px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100"
-                        >
-                          Rename
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRequestDeleteCollection(collection)}
-                          aria-label={`Delete ${collection.name}`}
-                          title="Delete collection"
-                          className="rounded px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:bg-rose-500/20 hover:text-rose-300"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
+                {collections.map((collection) => (
+                  <CollectionItem
+                    key={collection.id}
+                    collection={collection}
+                    isExpanded={expandedCollectionIds.has(collection.id)}
+                    onToggleExpand={() =>
+                      onToggleCollectionExpand(collection.id)
+                    }
+                    isRenamingCollection={
+                      renamingCollectionId === collection.id
+                    }
+                    onStartRenameCollection={() => {
+                      setIsCreating(false);
+                      setRenamingCollectionId(collection.id);
+                    }}
+                    onCancelRenameCollection={() =>
+                      setRenamingCollectionId(null)
+                    }
+                    onRenameCollection={onRenameCollection}
+                    onRequestDeleteCollection={onRequestDeleteCollection}
+                    activeCollectionId={activeCollectionId}
+                    activeRequestId={activeRequestId}
+                    activeRequestDirty={activeRequestDirty}
+                    onSelectRequest={onSelectRequest}
+                    onCreateRequest={onCreateRequest}
+                    onRenameRequest={onRenameRequest}
+                    onDuplicateRequest={onDuplicateRequest}
+                    onRequestDeleteRequest={onRequestDeleteRequest}
+                  />
+                ))}
               </ul>
             )}
           </div>

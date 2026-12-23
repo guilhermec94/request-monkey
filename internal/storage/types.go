@@ -1,9 +1,6 @@
 package storage
 
-import (
-	"encoding/json"
-	"errors"
-)
+import "errors"
 
 const (
 	// SchemaVersion is the current on-disk JSON schema version for collections.
@@ -27,16 +24,78 @@ var (
 	ErrCollectionNotFound    = errors.New("collection not found")
 	ErrInvalidCollectionName = errors.New("collection name is required")
 	ErrInvalidCollectionID   = errors.New("invalid collection id")
+	ErrRequestNotFound       = errors.New("request not found")
+	ErrInvalidRequestName    = errors.New("request name is required")
+	ErrInvalidRequestID      = errors.New("invalid request id")
 )
+
+// KeyValue represents a persisted key-value entry such as a query parameter,
+// request header, or URL-encoded form field.
+type KeyValue struct {
+	Key     string `json:"key"`
+	Value   string `json:"value"`
+	Enabled bool   `json:"enabled"`
+}
+
+// MultipartField represents a single text or file entry in a multipart/form-data body.
+// For file entries, Value stores the local file path.
+type MultipartField struct {
+	Key     string `json:"key"`
+	Type    string `json:"type"`
+	Value   string `json:"value"`
+	Enabled bool   `json:"enabled"`
+}
+
+// RequestBody represents the persisted request body configuration and payload.
+type RequestBody struct {
+	Mode            string           `json:"mode"`
+	RawType         string           `json:"rawType"`
+	Raw             string           `json:"raw"`
+	FormFields      []KeyValue       `json:"formFields"`
+	MultipartFields []MultipartField `json:"multipartFields"`
+}
+
+// RequestAuth represents the persisted request authentication configuration.
+type RequestAuth struct {
+	Type     string `json:"type"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Token    string `json:"token"`
+}
+
+// SavedRequest represents an HTTP request stored inside a collection JSON document.
+type SavedRequest struct {
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	Method    string      `json:"method"`
+	URL       string      `json:"url"`
+	Params    []KeyValue  `json:"params"`
+	Headers   []KeyValue  `json:"headers"`
+	Body      RequestBody `json:"body"`
+	Auth      RequestAuth `json:"auth"`
+	CreatedAt string      `json:"createdAt"`
+	UpdatedAt string      `json:"updatedAt"`
+}
+
+// RequestInput contains the editable fields used when creating or updating a SavedRequest.
+type RequestInput struct {
+	Name    string      `json:"name"`
+	Method  string      `json:"method"`
+	URL     string      `json:"url"`
+	Params  []KeyValue  `json:"params"`
+	Headers []KeyValue  `json:"headers"`
+	Body    RequestBody `json:"body"`
+	Auth    RequestAuth `json:"auth"`
+}
 
 // Collection represents a collection JSON document stored in <workspace>/collections/<id>.json.
 type Collection struct {
-	SchemaVersion int               `json:"schemaVersion"`
-	ID            string            `json:"id"`
-	Name          string            `json:"name"`
-	Requests      []json.RawMessage `json:"requests"`
-	CreatedAt     string            `json:"createdAt"`
-	UpdatedAt     string            `json:"updatedAt"`
+	SchemaVersion int            `json:"schemaVersion"`
+	ID            string         `json:"id"`
+	Name          string         `json:"name"`
+	Requests      []SavedRequest `json:"requests"`
+	CreatedAt     string         `json:"createdAt"`
+	UpdatedAt     string         `json:"updatedAt"`
 }
 
 // WorkspaceState describes the current workspace availability and its loaded collections.

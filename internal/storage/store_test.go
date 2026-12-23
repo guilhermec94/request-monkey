@@ -159,10 +159,10 @@ func TestStore_CollectionsCRUDAndSorting(t *testing.T) {
 		}
 	}
 
-	// Inject a raw request entry into beta's JSON file to verify Rename preserves existing requests.
+	// Seed a saved request entry into beta's JSON file to verify Rename preserves existing requests.
 	betaPath := filepath.Join(wsDir, CollectionsDirName, beta.ID+".json")
 	betaWithReq := beta
-	betaWithReq.Requests = []json.RawMessage{json.RawMessage(`{"id":"req-1","name":"List items"}`)}
+	betaWithReq.Requests = []SavedRequest{{ID: "req-1", Name: "List items", Method: "GET", URL: "https://api.example.com/items"}}
 	if err := writeJSONAtomic(betaPath, betaWithReq); err != nil {
 		t.Fatalf("failed to seed request in collection file: %v", err)
 	}

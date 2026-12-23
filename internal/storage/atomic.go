@@ -76,10 +76,10 @@ func newUUID() (string, error) {
 	), nil
 }
 
-// validateID ensures an identifier is safe to use as a filename stem (no path traversal).
-func validateID(id string) error {
+// validateID ensures an identifier is safe to use as a filename stem or lookup key (no path traversal).
+func validateID(id string, invalidErr error) error {
 	if id == "" || strings.TrimSpace(id) != id {
-		return ErrInvalidCollectionID
+		return invalidErr
 	}
 	for i := 0; i < len(id); i++ {
 		c := id[i]
@@ -87,7 +87,7 @@ func validateID(id string) error {
 		isDigit := c >= '0' && c <= '9'
 		isAllowedPunct := c == '-' || c == '_'
 		if !isAlpha && !isDigit && !isAllowedPunct {
-			return ErrInvalidCollectionID
+			return invalidErr
 		}
 	}
 	return nil

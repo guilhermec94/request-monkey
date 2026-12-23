@@ -102,3 +102,110 @@ func TestWorkspaceService_LifecycleAndCollectionsCRUD(t *testing.T) {
 		t.Errorf("expected missing workspace state for %q, got %+v", missingDir, missingState)
 	}
 }
+
+func TestWorkspaceService_SavedRequestsCRUD(t *testing.T) {
+	svc, configPath := newTestWorkspaceService(t)
+	wsDir := t.TempDir()
+
+	if _, err := svc.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+	col, err := svc.CreateCollection("Users API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+
+	created, err := svc.CreateRequest(col.ID, SaveRequestInput{
+		Name:   "Get User",
+		Method: "GET",
+		URL:    "https://api.example.com/users/1",
+		Params: []KeyValue{{Key: "expand", Value: "roles", Enabled: true}},
+		Headers: []KeyValue{
+			{Key: "Accept", Value: "application/json", Enabled: true},
+		},
+		Body: HTTPBody{
+			Mode:    "none",
+			RawType: "json",
+		},
+		Auth: HTTPAuth{
+			Type:  "bearer",
+			Token: "tok-123",
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+
+	loaded, err := svc.GetRequest(col.ID, created.ID)
+	if err != nil {
+		t.Fatalf("GetRequest failed: %v", err)
+	}
+	if loaded.Name != "Get User" || loaded.Auth.Token != "tok-123" || len(loaded.Params) != 1 {
+		t.Errorf("unexpected loaded request: %+v", loaded)
+	}
+
+	updated, err := svc.UpdateRequest(col.ID, created.ID, SaveRequestInput{
+		Name:   "Update User",
+		Method: "PATCH",
+		URL:    "https://api.example.com/users/1",
+		Body: HTTPBody{
+			Mode:    "raw",
+			RawType: "json",
+			Raw:     `{"active":true}`,
+		},
+		Auth: HTTPAuth{
+			Type:     "basic",
+			Username: "admin",
+			Password: "pw",
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateRequest failed: %v", err)
+	}
+	if updated.Method != "PATCH" || updated.Body.Raw != `{"active":true}` || updated.Auth.Username != "admin" {
+		t.Errorf("unexpected updated request: %+v", updated)
+	}
+
+	renamed, err := svc.RenameRequest(col.ID, created.ID, "Patch User")
+	if err != nil {
+		t.Fatalf("RenameRequest failed: %v", err)
+	}
+	if renamed.Name != "Patch User" || renamed.Body.Raw != `{"active":true}` {
+		t.Errorf("unexpected renamed request: %+v", renamed)
+	}
+
+	duplicated, err := svc.DuplicateRequest(col.ID, created.ID, "")
+	if err != nil {
+		t.Fatalf("DuplicateRequest failed: %v", err)
+	}
+	if duplicated.ID == created.ID || duplicated.Name != "Patch User (copy)" {
+		t.Errorf("unexpected duplicated request: %+v", duplicated)
+	}
+
+	// Verify CollectionSummary exposes the saved request summaries.
+	collections, err := svc.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections failed: %v", err)
+	}
+	if len(collections) != 1 || collections[0].RequestCount != 2 || len(collections[0].Requests) != 2 {
+		t.Fatalf("expected 1 collection with 2 request summaries, got %+v", collections)
+	}
+
+	if err := svc.DeleteRequest(col.ID, created.ID); err != nil {
+		t.Fatalf("DeleteRequest failed: %v", err)
+	}
+
+	// Reload through a fresh service instance to verify disk persistence.
+	reloadedStore, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore reload failed: %v", err)
+	}
+	reloadedSvc := NewWorkspaceService(reloadedStore)
+	reloadedReq, err := reloadedSvc.GetRequest(col.ID, duplicated.ID)
+	if err != nil {
+		t.Fatalf("reloaded GetRequest failed: %v", err)
+	}
+	if reloadedReq.Name != "Patch User (copy)" || reloadedReq.Method != "PATCH" || reloadedReq.Auth.Password != "pw" {
+		t.Errorf("unexpected reloaded request: %+v", reloadedReq)
+	}
+}

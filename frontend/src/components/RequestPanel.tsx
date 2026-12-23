@@ -3,11 +3,15 @@ import type {
   HTTPRequest,
   KeyValue,
   MultipartField,
+  SaveRequestInput,
+  SavedRequest,
 } from "../../bindings/github.com/guilhermec94/request-monkey/services";
 import {
+  AUTH_TYPES,
   AuthEditor,
   DEFAULT_AUTH_CONFIG,
   type AuthConfig,
+  type AuthType,
 } from "./AuthEditor";
 import { CodeEditor } from "./CodeEditor";
 import {
@@ -107,8 +111,92 @@ export function toHTTPRequestPayload(draft: RequestDraft): HTTPRequest {
   };
 }
 
-function getMethodTextClass(method: HTTPMethod): string {
-  switch (method) {
+export function toSaveRequestInput(
+  name: string,
+  draft: RequestDraft
+): SaveRequestInput {
+  return {
+    name,
+    ...toHTTPRequestPayload(draft),
+  };
+}
+
+export function serializeRequestDraft(draft: RequestDraft): string {
+  return JSON.stringify(toHTTPRequestPayload(draft));
+}
+
+function toHTTPMethod(value: string): HTTPMethod {
+  const upper = value.toUpperCase();
+  return (HTTP_METHODS as readonly string[]).includes(upper)
+    ? (upper as HTTPMethod)
+    : "GET";
+}
+
+function toBodyMode(value: string): BodyMode {
+  return BODY_MODES.some((item) => item.value === value)
+    ? (value as BodyMode)
+    : "none";
+}
+
+function toRawBodyType(value: string): RawBodyType {
+  return RAW_BODY_TYPES.some((item) => item.value === value)
+    ? (value as RawBodyType)
+    : "json";
+}
+
+function toAuthType(value: string): AuthType {
+  return AUTH_TYPES.some((item) => item.value === value)
+    ? (value as AuthType)
+    : "none";
+}
+
+export function savedRequestToDraft(req: SavedRequest): RequestDraft {
+  return {
+    method: toHTTPMethod(req.method),
+    url: req.url ?? "",
+    params: (req.params ?? []).map((item) =>
+      createKeyValueRow({
+        key: item.key,
+        value: item.value,
+        enabled: item.enabled,
+      })
+    ),
+    headers: (req.headers ?? []).map((item) =>
+      createKeyValueRow({
+        key: item.key,
+        value: item.value,
+        enabled: item.enabled,
+      })
+    ),
+    bodyMode: toBodyMode(req.body?.mode ?? "none"),
+    rawType: toRawBodyType(req.body?.rawType ?? "json"),
+    rawBody: req.body?.raw ?? "",
+    formFields: (req.body?.formFields ?? []).map((item) =>
+      createKeyValueRow({
+        key: item.key,
+        value: item.value,
+        enabled: item.enabled,
+      })
+    ),
+    multipartFields: (req.body?.multipartFields ?? []).map((item) =>
+      createMultipartRow({
+        key: item.key,
+        type: item.type === "file" ? "file" : "text",
+        value: item.value,
+        enabled: item.enabled,
+      })
+    ),
+    auth: {
+      type: toAuthType(req.auth?.type ?? "none"),
+      username: req.auth?.username ?? "",
+      password: req.auth?.password ?? "",
+      token: req.auth?.token ?? "",
+    },
+  };
+}
+
+export function getMethodTextClass(method: string): string {
+  switch (method.toUpperCase()) {
     case "GET":
       return "text-emerald-400";
     case "POST":
@@ -122,6 +210,8 @@ function getMethodTextClass(method: HTTPMethod): string {
     case "HEAD":
       return "text-cyan-400";
     case "OPTIONS":
+      return "text-slate-300";
+    default:
       return "text-slate-300";
   }
 }
@@ -163,6 +253,18 @@ function getRawPlaceholder(rawType: RawBodyType): string {
 interface RequestPanelProps {
   draft: RequestDraft;
   onChange: (updater: (prev: RequestDraft) => RequestDraft) => void;
+  activeCollectionName: string | null;
+  activeRequestName: string | null;
+  isSavedRequest: boolean;
+  isDirty: boolean;
+  isSaving: boolean;
+  saveStatus: "idle" | "saved" | "error";
+  saveError: string | null;
+  onDismissSaveError: () => void;
+  canSaveToWorkspace: boolean;
+  onSave: () => void;
+  onSaveAs: () => void;
+  onNewRequest: () => void;
   isLoading: boolean;
   onSend: () => void;
   onCancel: () => void;
@@ -171,6 +273,18 @@ interface RequestPanelProps {
 export function RequestPanel({
   draft,
   onChange,
+  activeCollectionName,
+  activeRequestName,
+  isSavedRequest,
+  isDirty,
+  isSaving,
+  saveStatus,
+  saveError,
+  onDismissSaveError,
+  canSaveToWorkspace,
+  onSave,
+  onSaveAs,
+  onNewRequest,
   isLoading,
   onSend,
   onCancel,
@@ -191,6 +305,10 @@ export function RequestPanel({
     (h) => h.enabled && h.key.trim().toLowerCase() === "authorization"
   );
   const autoContentType = getDefaultContentType(draft.bodyMode, draft.rawType);
+
+  const canTriggerSave = isSavedRequest
+    ? isDirty && !isSaving
+    : canSaveToWorkspace && !isSaving;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -214,6 +332,121 @@ export function RequestPanel({
 
   return (
     <>
+      {/* Active Request Context Bar */}
+      <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/50 px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {isSavedRequest && activeRequestName ? (
+            <div
+              className="flex min-w-0 items-center gap-1.5 text-xs"
+              title={
+                activeCollectionName
+                  ? `${activeCollectionName} / ${activeRequestName}`
+                  : activeRequestName
+              }
+            >
+              {activeCollectionName && (
+                <>
+                  <span className="truncate text-slate-400">
+                    {activeCollectionName}
+                  </span>
+                  <span className="shrink-0 text-slate-600">/</span>
+                </>
+              )}
+              <span className="truncate font-medium text-slate-100">
+                {activeRequestName}
+              </span>
+            </div>
+          ) : (
+            <span className="truncate text-xs italic text-slate-400">
+              Unsaved Request
+            </span>
+          )}
+
+          {isSaving ? (
+            <span className="shrink-0 rounded-full border border-blue-500/30 bg-blue-500/15 px-2 py-0.5 text-[11px] font-medium text-blue-300">
+              Saving...
+            </span>
+          ) : saveStatus === "error" ? (
+            <span
+              title={saveError ?? "Save failed"}
+              className="shrink-0 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-300"
+            >
+              Save failed
+            </span>
+          ) : isDirty ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-amber-400"
+              />
+              Unsaved
+            </span>
+          ) : isSavedRequest && saveStatus === "saved" ? (
+            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+              Saved
+            </span>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onNewRequest}
+            title="Start a new unsaved request"
+            className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100"
+          >
+            New
+          </button>
+          <button
+            type="button"
+            disabled={!canTriggerSave}
+            onClick={onSave}
+            title={
+              !isSavedRequest && !canSaveToWorkspace
+                ? "Create a collection first to save requests"
+                : "Save request (Ctrl+S)"
+            }
+            className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+              isDirty && canTriggerSave
+                ? "border-blue-500/60 bg-blue-600/20 text-blue-200 hover:bg-blue-600/30"
+                : "border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-600 hover:bg-slate-800"
+            }`}
+          >
+            {isSaving ? "Saving..." : "Save"}
+          </button>
+          <button
+            type="button"
+            disabled={!canSaveToWorkspace || isSaving}
+            onClick={onSaveAs}
+            title={
+              canSaveToWorkspace
+                ? "Save a copy into a collection"
+                : "Create a collection first to save requests"
+            }
+            className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            Save As
+          </button>
+        </div>
+      </div>
+
+      {saveError && (
+        <div
+          role="alert"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-950/40 px-3 py-1.5 text-xs text-rose-200"
+        >
+          <span className="truncate">{saveError}</span>
+          <button
+            type="button"
+            onClick={onDismissSaveError}
+            aria-label="Dismiss save error"
+            className="shrink-0 rounded px-1.5 py-0.5 text-rose-300 transition-colors hover:bg-rose-500/20"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       {/* Request Bar */}
       <form
         onSubmit={handleSubmit}

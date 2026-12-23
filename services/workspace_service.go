@@ -115,3 +115,83 @@ func (s *WorkspaceService) DeleteCollection(id string) error {
 
 	return store.DeleteCollection(id)
 }
+
+// GetRequest loads a saved request from a collection in the active workspace.
+func (s *WorkspaceService) GetRequest(collectionID string, requestID string) (SavedRequest, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	req, err := store.GetRequest(collectionID, requestID)
+	if err != nil {
+		return SavedRequest{}, err
+	}
+	return toSavedRequest(req), nil
+}
+
+// CreateRequest creates a new saved request inside a collection.
+func (s *WorkspaceService) CreateRequest(collectionID string, input SaveRequestInput) (SavedRequest, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	req, err := store.CreateRequest(collectionID, toStorageRequestInput(input))
+	if err != nil {
+		return SavedRequest{}, err
+	}
+	return toSavedRequest(req), nil
+}
+
+// UpdateRequest updates an existing saved request inside a collection.
+func (s *WorkspaceService) UpdateRequest(collectionID string, requestID string, input SaveRequestInput) (SavedRequest, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	req, err := store.UpdateRequest(collectionID, requestID, toStorageRequestInput(input))
+	if err != nil {
+		return SavedRequest{}, err
+	}
+	return toSavedRequest(req), nil
+}
+
+// RenameRequest renames an existing saved request inside a collection.
+func (s *WorkspaceService) RenameRequest(collectionID string, requestID string, name string) (SavedRequest, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	req, err := store.RenameRequest(collectionID, requestID, name)
+	if err != nil {
+		return SavedRequest{}, err
+	}
+	return toSavedRequest(req), nil
+}
+
+// DuplicateRequest duplicates an existing saved request inside the same collection.
+func (s *WorkspaceService) DuplicateRequest(collectionID string, requestID string, newName string) (SavedRequest, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	req, err := store.DuplicateRequest(collectionID, requestID, newName)
+	if err != nil {
+		return SavedRequest{}, err
+	}
+	return toSavedRequest(req), nil
+}
+
+// DeleteRequest removes a saved request from a collection.
+func (s *WorkspaceService) DeleteRequest(collectionID string, requestID string) error {
+	store, err := s.ensureStore()
+	if err != nil {
+		return err
+	}
+
+	return store.DeleteRequest(collectionID, requestID)
+}

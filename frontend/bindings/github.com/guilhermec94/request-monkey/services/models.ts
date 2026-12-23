@@ -8,6 +8,7 @@ export interface CollectionSummary {
     "id": string;
     "name": string;
     "requestCount": number;
+    "requests": SavedRequestSummary[] | null;
     "createdAt": string;
     "updatedAt": string;
 }
@@ -83,6 +84,47 @@ export interface MultipartField {
     "type": string;
     "value": string;
     "enabled": boolean;
+}
+
+/**
+ * SaveRequestInput is the frontend-facing payload used to create or update a saved request.
+ */
+export interface SaveRequestInput {
+    "name": string;
+    "method": string;
+    "url": string;
+    "params": KeyValue[] | null;
+    "headers": KeyValue[] | null;
+    "body": HTTPBody;
+    "auth": HTTPAuth;
+}
+
+/**
+ * SavedRequest is the full frontend-facing representation of a saved HTTP request.
+ */
+export interface SavedRequest {
+    "id": string;
+    "name": string;
+    "method": string;
+    "url": string;
+    "params": KeyValue[] | null;
+    "headers": KeyValue[] | null;
+    "body": HTTPBody;
+    "auth": HTTPAuth;
+    "createdAt": string;
+    "updatedAt": string;
+}
+
+/**
+ * SavedRequestSummary is the lightweight sidebar representation of a saved request.
+ */
+export interface SavedRequestSummary {
+    "id": string;
+    "name": string;
+    "method": string;
+    "url": string;
+    "createdAt": string;
+    "updatedAt": string;
 }
 
 /**

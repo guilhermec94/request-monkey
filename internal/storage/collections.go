@@ -49,7 +49,7 @@ func (s *Store) CreateCollection(name string) (Collection, error) {
 		SchemaVersion: SchemaVersion,
 		ID:            id,
 		Name:          trimmedName,
-		Requests:      make([]json.RawMessage, 0),
+		Requests:      make([]SavedRequest, 0),
 		CreatedAt:     timestamp,
 		UpdatedAt:     timestamp,
 	}
@@ -67,7 +67,7 @@ func (s *Store) RenameCollection(id, name string) (Collection, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := validateID(id); err != nil {
+	if err := validateID(id, ErrInvalidCollectionID); err != nil {
 		return Collection{}, err
 	}
 
@@ -94,7 +94,7 @@ func (s *Store) RenameCollection(id, name string) (Collection, error) {
 		col.SchemaVersion = SchemaVersion
 	}
 	if col.Requests == nil {
-		col.Requests = make([]json.RawMessage, 0)
+		col.Requests = make([]SavedRequest, 0)
 	}
 	col.Name = trimmedName
 	col.UpdatedAt = s.now().UTC().Format(time.RFC3339)
@@ -111,7 +111,7 @@ func (s *Store) DeleteCollection(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := validateID(id); err != nil {
+	if err := validateID(id, ErrInvalidCollectionID); err != nil {
 		return err
 	}
 
@@ -187,11 +187,15 @@ func readCollectionFile(path string) (Collection, error) {
 	if err := json.Unmarshal(data, &col); err != nil {
 		return Collection{}, fmt.Errorf("failed to parse collection file %q: %w", filepath.Base(path), err)
 	}
-	if err := validateID(col.ID); err != nil {
+	if err := validateID(col.ID, ErrInvalidCollectionID); err != nil {
 		return Collection{}, fmt.Errorf("collection file %q has invalid id: %w", filepath.Base(path), err)
 	}
 	if col.Requests == nil {
-		col.Requests = make([]json.RawMessage, 0)
+		col.Requests = make([]SavedRequest, 0)
+	} else {
+		for i := range col.Requests {
+			col.Requests[i] = normalizeSavedRequest(col.Requests[i])
+		}
 	}
 	return col, nil
 }

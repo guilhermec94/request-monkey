@@ -17,5 +17,8 @@ export type {
     HTTPResponse,
     KeyValue,
     MultipartField,
+    SaveRequestInput,
+    SavedRequest,
+    SavedRequestSummary,
     WorkspaceState
 } from "./models.js";

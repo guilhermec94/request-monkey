@@ -22,10 +22,38 @@ export function CreateCollection(name: string): $CancellablePromise<$models.Coll
 }
 
 /**
+ * CreateRequest creates a new saved request inside a collection.
+ */
+export function CreateRequest(collectionID: string, input: $models.SaveRequestInput): $CancellablePromise<$models.SavedRequest> {
+    return $Call.ByID(3418714846, collectionID, input);
+}
+
+/**
  * DeleteCollection removes a collection from the active workspace.
  */
 export function DeleteCollection(id: string): $CancellablePromise<void> {
     return $Call.ByID(2645501030, id);
+}
+
+/**
+ * DeleteRequest removes a saved request from a collection.
+ */
+export function DeleteRequest(collectionID: string, requestID: string): $CancellablePromise<void> {
+    return $Call.ByID(2312667075, collectionID, requestID);
+}
+
+/**
+ * DuplicateRequest duplicates an existing saved request inside the same collection.
+ */
+export function DuplicateRequest(collectionID: string, requestID: string, newName: string): $CancellablePromise<$models.SavedRequest> {
+    return $Call.ByID(1452305959, collectionID, requestID, newName);
+}
+
+/**
+ * GetRequest loads a saved request from a collection in the active workspace.
+ */
+export function GetRequest(collectionID: string, requestID: string): $CancellablePromise<$models.SavedRequest> {
+    return $Call.ByID(82181076, collectionID, requestID);
 }
 
 /**
@@ -50,8 +78,22 @@ export function RenameCollection(id: string, name: string): $CancellablePromise<
 }
 
 /**
+ * RenameRequest renames an existing saved request inside a collection.
+ */
+export function RenameRequest(collectionID: string, requestID: string, name: string): $CancellablePromise<$models.SavedRequest> {
+    return $Call.ByID(3134678520, collectionID, requestID, name);
+}
+
+/**
  * SelectWorkspace validates and persists a workspace folder path and returns its loaded state.
  */
 export function SelectWorkspace(path: string): $CancellablePromise<$models.WorkspaceState> {
     return $Call.ByID(3835618130, path);
+}
+
+/**
+ * UpdateRequest updates an existing saved request inside a collection.
+ */
+export function UpdateRequest(collectionID: string, requestID: string, input: $models.SaveRequestInput): $CancellablePromise<$models.SavedRequest> {
+    return $Call.ByID(3577543129, collectionID, requestID, input);
 }

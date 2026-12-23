@@ -44,7 +44,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Sidebar showing the active workspace and collections with create, rename, and delete (with confirmation).
   - Tests covering CRUD, persistence across reloads, and a missing workspace folder.
 
-- [ ] **Slice 07: Saved requests CRUD**
+- [x] **Slice 07: Saved requests CRUD**
   - Create, open, save, duplicate (Save As), rename, and delete requests inside a collection.
   - Expandable collections in the sidebar; clicking loads a request into the editor.
   - Manual save (`Ctrl+S` / button) with a clear indicator when the open request has unsaved changes.
