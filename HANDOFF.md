@@ -1,38 +1,35 @@
 # Handoff
 
-- **Last completed slice:** Slice 09: Variable interpolation
+- **Last completed slice:** Slice 10: Built-in dynamic variables
 - **Commits:**
-  - `e3c205f` (`feat: add environments CRUD and active environment selector`)
+  - `13f10d0` (`fix: handle deferred Close errors for golangci-lint`)
+  - `33d1975` (`feat: add environment variable interpolation and unresolved warnings`)
   - `3d1c857` (`ci: install gtk4 and webkitgtk-6.0 dev packages for Wails v3.1.0`)
+  - `e3c205f` (`feat: add environments CRUD and active environment selector`)
 - **Current state:**
-  - Pure-Go `internal/httpclient` (`types.go`, `request.go`, `body.go`, `auth.go`, `client.go`, `interpolate.go`, `DefaultTimeout = 30s`) supports `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, `none`/`basic`/`bearer` auth, and single-pass `{{var_name}}` variable interpolation (`InterpolateRequest` / `InterpolateRequestWithResolver`) across URL, enabled query params (key/value), enabled headers (key/value), active body mode (`raw`, enabled `x-www-form-urlencoded`, enabled `multipart/form-data` text fields; leaving file paths untouched), and active auth (`basic` username/password, `bearer` token) without mutating input slices or saved requests.
+  - Pure-Go `internal/httpclient` (`types.go`, `request.go`, `body.go`, `auth.go`, `client.go`, `interpolate.go`, `dynamic_vars.go`, `DefaultTimeout = 30s`) supports `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, `none`/`basic`/`bearer` auth, single-pass `{{var_name}}` variable interpolation, and built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`) evaluated fresh on every send (and per occurrence) across URL, enabled query params, enabled headers, active body (`raw`, enabled `x-www-form-urlencoded`, enabled `multipart/form-data` text fields; file paths untouched), and active auth (`basic` username/password, `bearer` token) without mutating input slices or saved requests.
   - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`) persists minimal app settings (`workspacePath`, `autoSave` defaulting to `true`, `activeEnvironmentId`) in `<os.UserConfigDir()>/RequestMonkey/config.json`, stores collections + typed `SavedRequest` arrays at `<workspace>/collections/<id>.json`, stores environments + enabled/disabled `KeyValue` variables at `<workspace>/environments/<id>.json`, and exposes `GetActiveEnvironment()` with safe fallback to `None` when deleted or missing.
-  - Thin Wails v3 service adapters in `services/` wire `WorkspaceService` into `HTTPService` via `NewHTTPServiceWithWorkspace` (using an unexported `activeEnvironmentVariables()` helper so no extra TS binding is generated). Right before executing a request, `HTTPService.SendRequest` resolves placeholders using only enabled variables from the active environment (last enabled key wins on duplicates), returns `unresolvedVariables` on `HTTPResponse`, and appends unresolved variable context to execution errors (excluding cancellations).
-  - Frontend includes `frontend/src/utils/interpolation.ts` (`extractPlaceholders`, `findUnresolvedVariables` + `interpolation.test.mjs`) matching backend scoping rules, showing a live amber warning bar in `RequestPanel` with unresolved `{{var_name}}` chips and a `Manage environments` shortcut, plus an amber notice banner in `ResponsePanel` if a sent request had unresolved variables.
-  - `.github/workflows/ci.yml` updated Linux Wails v3.1.0 dependencies from `libgtk-3-dev libwebkit2gtk-4.1-dev` to `libgtk-4-dev libwebkitgtk-6.0-dev`.
-  - Full verification (`wails3 generate bindings -clean=true -ts -i`, `gofmt`, `go vet ./...`, `go test ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
+  - Thin Wails v3 service adapters in `services/` wire `WorkspaceService` into `HTTPService` via `NewHTTPServiceWithWorkspace`. Right before executing a request, `HTTPService.SendRequest` resolves built-in dynamic variables and enabled active-environment variables (last enabled key wins on duplicates), returns `unresolvedVariables` on `HTTPResponse`, and appends unresolved variable context to non-cancel execution errors.
+  - Frontend includes `frontend/src/utils/interpolation.ts` (`BUILTIN_DYNAMIC_VARIABLES`, `extractPlaceholders`, `findUnresolvedVariables` + `interpolation.test.mjs`) matching backend scoping and built-in dynamic variable rules, showing a live amber warning bar in `RequestPanel` only for truly unresolved variables (not built-in dynamic variables), plus an amber notice banner in `ResponsePanel` if a sent request had unresolved variables.
+  - Full verification (`gofmt`, `go vet ./...`, `go test ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Unresolved placeholders use a non-blocking **warn & still send** flow: live amber warning banner before sending, literal `{{var_name}}` left intact on send, `unresolvedVariables` surfaced on `HTTPResponse` (and appended to non-cancel execution errors such as URL validation failures when `{{base_url}}` is unresolved).
-  - Designed `InterpolateRequestWithResolver(req, VariableResolver)` in `internal/httpclient/interpolate.go` so Slice 10 built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`) can plug directly into the resolver chain without rewriting interpolation logic.
-  - Kept `activeEnvironmentVariables()` unexported on `WorkspaceService` and injected `*WorkspaceService` via `NewHTTPServiceWithWorkspace` in `main.go` to keep TS bindings minimal and `golangci-lint` clean.
-  - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` (interface-based), use `import type` for model types, and pass plain objects to service methods.
-- **Exact next step:** Start **Slice 10: Built-in dynamic variables** — support `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, and `{{$randomInt}}` generated fresh on every send (and recognized by frontend unresolved-variable detection so they don't show as unresolved), with tests verifying output format and fresh values across executions.
+  - Built-in dynamic variable formats:
+    - `$uuid`: lowercase RFC 4122 v4 UUID via `crypto/rand` (with panic-free `math/rand/v2` fallback).
+    - `$timestamp`: current UTC Unix timestamp in seconds (decimal integer string).
+    - `$isoTimestamp`: current UTC ISO-8601 timestamp with millisecond precision (`2006-01-02T15:04:05.000Z`, valid RFC 3339).
+    - `$randomInt`: random integer in `[0, 1000]` inclusive via `math/rand/v2`.
+  - Built-in dynamic variables are case-sensitive, take precedence over same-named environment variables via `ChainVariableResolvers(DefaultDynamicVariableResolver(), MapVariableResolver(vars))`, and resolve even when no environment is active. Unknown `$` placeholders (e.g., `{{$unknown}}`) remain literal and are flagged as unresolved on both frontend and backend.
+  - Kept `NewDynamicVariableResolver(DynamicVarConfig)` injectable with custom clock/UUID/random hooks for deterministic tests alongside real-randomness tests.
+  - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` when `services/` exported types/methods change, use `import type` for model types, and pass plain objects to service methods.
+- **Exact next step:** Start **Slice 11: Export (collection, environment, or bundle)** — export a single collection, a single environment, or a bundle (collection + selected environments) using a versioned (`schemaVersion: 1`), RequestMonkey-native JSON format (`type: "collection" | "environment" | "bundle"`), pick the destination via native save dialog, show a brief warning that exported environment values are stored in plain text, and add tests covering exported payloads for all three types.
 - **Relevant files:**
+  - `internal/httpclient/dynamic_vars.go`
+  - `internal/httpclient/dynamic_vars_test.go`
   - `internal/httpclient/interpolate.go`
   - `internal/httpclient/interpolate_test.go`
-  - `internal/storage/environments.go`
-  - `internal/storage/environments_test.go`
-  - `services/workspace_service.go`
-  - `services/http_types.go`
-  - `services/http_mapper.go`
   - `services/http_service.go`
   - `services/http_service_test.go`
-  - `main.go`
   - `frontend/src/utils/interpolation.ts`
   - `frontend/src/utils/interpolation.test.mjs`
-  - `frontend/src/components/RequestPanel.tsx`
-  - `frontend/src/components/ResponsePanel.tsx`
-  - `frontend/src/App.tsx`
-  - `.github/workflows/ci.yml`
   - `docs/BACKLOG.md`
   - `docs/SPEC.md`

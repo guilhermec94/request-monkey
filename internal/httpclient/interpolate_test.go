@@ -254,3 +254,79 @@ func TestInterpolateRequest_SinglePassNoRecursion(t *testing.T) {
 		t.Errorf("expected single-pass replacement without recursion, got %q", got.URL)
 	}
 }
+
+func TestInterpolateRequest_BuiltinDynamicVariables(t *testing.T) {
+	req := Request{
+		Method: "POST",
+		URL:    "{{base_url}}/items/{{$uuid}}",
+		QueryParams: []KeyValue{
+			{Key: "ts", Value: "{{$timestamp}}", Enabled: true},
+			{Key: "rand", Value: "{{$randomInt}}", Enabled: true},
+		},
+		Headers: []KeyValue{
+			{Key: "X-Request-Id", Value: "{{ $uuid }}", Enabled: true},
+			{Key: "X-Sent-At", Value: "{{$isoTimestamp}}", Enabled: true},
+			{Key: "X-Unknown-Dynamic", Value: "{{$unknown}}", Enabled: true},
+		},
+		Body: Body{
+			Mode:    BodyModeRaw,
+			RawType: RawTypeJSON,
+			Raw:     `{"id":"{{$uuid}}","n":{{$randomInt}}}`,
+		},
+		Auth: Auth{
+			Type:  AuthTypeBearer,
+			Token: "tok-{{$uuid}}",
+		},
+	}
+
+	t.Run("works with nil vars (no active environment)", func(t *testing.T) {
+		got, unresolved := InterpolateRequest(req, nil)
+		wantUnresolved := []string{"base_url", "$unknown"}
+		if !reflect.DeepEqual(unresolved, wantUnresolved) {
+			t.Fatalf("unresolved mismatch: got %v, want %v", unresolved, wantUnresolved)
+		}
+		if got.Headers[2].Value != "{{$unknown}}" {
+			t.Errorf("expected unknown dynamic var to stay literal, got %q", got.Headers[2].Value)
+		}
+		if !uuidV4Pattern.MatchString(got.Headers[0].Value) {
+			t.Errorf("expected X-Request-Id to be UUID v4, got %q", got.Headers[0].Value)
+		}
+		if !isoTimestampPattern.MatchString(got.Headers[1].Value) {
+			t.Errorf("expected X-Sent-At to be ISO-8601 UTC, got %q", got.Headers[1].Value)
+		}
+		if req.URL != "{{base_url}}/items/{{$uuid}}" {
+			t.Errorf("original request was mutated: %q", req.URL)
+		}
+	})
+
+	t.Run("built-in dynamic variables take precedence over env vars and generate fresh values per occurrence and execution", func(t *testing.T) {
+		vars := map[string]string{
+			"base_url": "https://api.example.com",
+			"$uuid":    "env-override-should-not-win",
+		}
+
+		first, unresolved1 := InterpolateRequest(req, vars)
+		second, unresolved2 := InterpolateRequest(req, vars)
+
+		wantUnresolved := []string{"$unknown"}
+		if !reflect.DeepEqual(unresolved1, wantUnresolved) {
+			t.Fatalf("first unresolved mismatch: got %v, want %v", unresolved1, wantUnresolved)
+		}
+		if !reflect.DeepEqual(unresolved2, wantUnresolved) {
+			t.Fatalf("second unresolved mismatch: got %v, want %v", unresolved2, wantUnresolved)
+		}
+
+		if first.Headers[0].Value == "env-override-should-not-win" {
+			t.Errorf("expected built-in $uuid to take precedence over env map")
+		}
+		if first.URL == second.URL {
+			t.Errorf("expected fresh $uuid across executions, both got %q", first.URL)
+		}
+		if first.Headers[0].Value == second.Headers[0].Value {
+			t.Errorf("expected fresh X-Request-Id across executions, both got %q", first.Headers[0].Value)
+		}
+		if first.Auth.Token == second.Auth.Token {
+			t.Errorf("expected fresh Auth.Token across executions, both got %q", first.Auth.Token)
+		}
+	})
+}

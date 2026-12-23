@@ -11,17 +11,16 @@ var placeholderPattern = regexp.MustCompile(`\{\{\s*([^{}\s]+)\s*\}\}`)
 // Returning ok == false marks the placeholder as unresolved.
 type VariableResolver func(name string) (string, bool)
 
-// InterpolateRequest returns a copy of req with {{var_name}} placeholders resolved
-// from vars in a single pass, along with any unique unresolved variable names in
-// order of first appearance. Input slices are never mutated.
+// InterpolateRequest returns a copy of req with built-in dynamic variables and
+// {{var_name}} placeholders from vars resolved in a single pass, along with any
+// unique unresolved variable names in order of first appearance. Built-in dynamic
+// variables ($uuid, $timestamp, $isoTimestamp, $randomInt) take precedence over vars.
+// Input slices are never mutated.
 func InterpolateRequest(req Request, vars map[string]string) (Request, []string) {
-	return InterpolateRequestWithResolver(req, func(name string) (string, bool) {
-		if len(vars) == 0 {
-			return "", false
-		}
-		val, ok := vars[name]
-		return val, ok
-	})
+	return InterpolateRequestWithResolver(req, ChainVariableResolvers(
+		DefaultDynamicVariableResolver(),
+		MapVariableResolver(vars),
+	))
 }
 
 // InterpolateRequestWithResolver returns a copy of req with {{var_name}} placeholders

@@ -139,4 +139,49 @@ describe("findUnresolvedVariables", () => {
       "token",
     ]);
   });
+
+  it("recognizes built-in dynamic variables as resolved even without an active environment", () => {
+    const draft = makeDraft({
+      url: "https://api.example.com/events/{{$uuid}}",
+      params: [
+        { key: "ts", value: "{{$timestamp}}", enabled: true },
+        { key: "rand", value: "{{ $randomInt }}", enabled: true },
+      ],
+      headers: [
+        { key: "X-Sent-At", value: "{{$isoTimestamp}}", enabled: true },
+      ],
+      bodyMode: "raw",
+      rawBody:
+        '{"id":"{{$uuid}}","at":"{{$isoTimestamp}}","ts":{{$timestamp}},"n":{{$randomInt}}}',
+      auth: {
+        type: "bearer",
+        username: "",
+        password: "",
+        token: "tok-{{$uuid}}",
+      },
+    });
+
+    assert.deepEqual(findUnresolvedVariables(draft, null), []);
+    assert.deepEqual(findUnresolvedVariables(draft, undefined), []);
+    assert.deepEqual(findUnresolvedVariables(draft, []), []);
+  });
+
+  it("still flags unknown or wrong-case $ placeholders as unresolved", () => {
+    const draft = makeDraft({
+      url: "{{base_url}}/items/{{$uuid}}/{{$unknown}}",
+      headers: [
+        { key: "X-Wrong-Case", value: "{{$UUID}}-{{$isotimestamp}}", enabled: true },
+      ],
+    });
+
+    const activeVars = [
+      { key: "base_url", value: "https://api.example.com", enabled: true },
+    ];
+
+    assert.deepEqual(findUnresolvedVariables(draft, activeVars), [
+      "$unknown",
+      "$UUID",
+      "$isotimestamp",
+    ]);
+  });
 });

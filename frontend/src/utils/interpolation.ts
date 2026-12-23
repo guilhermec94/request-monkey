@@ -36,6 +36,17 @@ export interface InterpolatableRequestDraft {
 const PLACEHOLDER_PATTERN = /\{\{\s*([^{}\s]+)\s*\}\}/g;
 
 /**
+ * Built-in dynamic variables generated fresh on each send in Go.
+ * Kept in sync with internal/httpclient/dynamic_vars.go.
+ */
+export const BUILTIN_DYNAMIC_VARIABLES: ReadonlySet<string> = new Set([
+  "$uuid",
+  "$timestamp",
+  "$isoTimestamp",
+  "$randomInt",
+]);
+
+/**
  * Extracts unique {{var_name}} placeholder names from a string in order of first appearance.
  */
 export function extractPlaceholders(input: string): string[] {
@@ -82,8 +93,8 @@ export function buildEnabledVariableSet(
 
 /**
  * Finds all unique {{var_name}} placeholders referenced by active fields in the draft
- * that cannot be resolved by the active environment's enabled variables.
- * Never mutates the draft.
+ * that cannot be resolved by built-in dynamic variables or the active environment's
+ * enabled variables. Never mutates the draft.
  */
 export function findUnresolvedVariables(
   draft: InterpolatableRequestDraft,
@@ -98,7 +109,11 @@ export function findUnresolvedVariables(
       return;
     }
     for (const name of extractPlaceholders(value)) {
-      if (!enabledVars.has(name) && !seen.has(name)) {
+      if (
+        !BUILTIN_DYNAMIC_VARIABLES.has(name) &&
+        !enabledVars.has(name) &&
+        !seen.has(name)
+      ) {
         seen.add(name);
         unresolved.push(name);
       }

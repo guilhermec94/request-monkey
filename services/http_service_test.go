@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -460,4 +462,193 @@ func TestHTTPService_SendRequest_VariableInterpolation(t *testing.T) {
 			t.Errorf("expected error to mention unresolved variables: base_url, got %q", err.Error())
 		}
 	})
+}
+
+func TestHTTPService_SendRequest_DynamicVariables(t *testing.T) {
+	uuidPattern := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	isoPattern := regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$`)
+
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	store, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore failed: %v", err)
+	}
+	wsDir := t.TempDir()
+	if _, err := store.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	wsSvc := NewWorkspaceService(store)
+	httpSvc := NewHTTPServiceWithWorkspace(httpclient.NewClient(5*time.Second), wsSvc)
+
+	type capturedRequest struct {
+		path      string
+		tsQuery   string
+		randQuery string
+		reqID     string
+		sentAt    string
+		auth      string
+		body      string
+	}
+
+	var captured []capturedRequest
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		bodyBytes, _ := io.ReadAll(r.Body)
+		captured = append(captured, capturedRequest{
+			path:      r.URL.Path,
+			tsQuery:   r.URL.Query().Get("ts"),
+			randQuery: r.URL.Query().Get("rand"),
+			reqID:     r.Header.Get("X-Request-Id"),
+			sentAt:    r.Header.Get("X-Sent-At"),
+			auth:      r.Header.Get("Authorization"),
+			body:      string(bodyBytes),
+		})
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	col, err := wsSvc.CreateCollection("Dynamic")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	saved, err := wsSvc.CreateRequest(col.ID, SaveRequestInput{
+		Name:   "Dynamic Vars Request",
+		Method: http.MethodPost,
+		URL:    server.URL + "/runs/{{$uuid}}",
+		Params: []KeyValue{
+			{Key: "ts", Value: "{{$timestamp}}", Enabled: true},
+			{Key: "rand", Value: "{{$randomInt}}", Enabled: true},
+		},
+		Headers: []KeyValue{
+			{Key: "X-Request-Id", Value: "{{$uuid}}", Enabled: true},
+			{Key: "X-Sent-At", Value: "{{$isoTimestamp}}", Enabled: true},
+		},
+		Body: HTTPBody{
+			Mode:    httpclient.BodyModeRaw,
+			RawType: httpclient.RawTypeJSON,
+			Raw:     `{"trace":"{{$uuid}}","at":"{{$isoTimestamp}}"}`,
+		},
+		Auth: HTTPAuth{
+			Type:  httpclient.AuthTypeBearer,
+			Token: "tok-{{$uuid}}",
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+
+	// Send twice with no active environment to verify built-ins resolve cleanly and produce fresh values.
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			time.Sleep(5 * time.Millisecond)
+		}
+		resp, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method:  saved.Method,
+			URL:     saved.URL,
+			Params:  saved.Params,
+			Headers: saved.Headers,
+			Body:    saved.Body,
+			Auth:    saved.Auth,
+		})
+		if err != nil {
+			t.Fatalf("SendRequest #%d failed: %v", i+1, err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("SendRequest #%d expected 200, got %d", i+1, resp.StatusCode)
+		}
+		if len(resp.UnresolvedVariables) != 0 {
+			t.Fatalf("SendRequest #%d expected no unresolved variables, got %v", i+1, resp.UnresolvedVariables)
+		}
+	}
+
+	if len(captured) != 2 {
+		t.Fatalf("expected 2 captured requests, got %d", len(captured))
+	}
+
+	for idx, c := range captured {
+		pathUUID := strings.TrimPrefix(c.path, "/runs/")
+		if !uuidPattern.MatchString(pathUUID) {
+			t.Errorf("request #%d path UUID invalid: %q", idx+1, pathUUID)
+		}
+		if !uuidPattern.MatchString(c.reqID) {
+			t.Errorf("request #%d X-Request-Id invalid: %q", idx+1, c.reqID)
+		}
+		if pathUUID == c.reqID {
+			t.Errorf("request #%d expected distinct UUIDs across fields, both got %q", idx+1, c.reqID)
+		}
+		if _, err := strconv.ParseInt(c.tsQuery, 10, 64); err != nil {
+			t.Errorf("request #%d invalid $timestamp %q: %v", idx+1, c.tsQuery, err)
+		}
+		randVal, err := strconv.Atoi(c.randQuery)
+		if err != nil || randVal < 0 || randVal > 1000 {
+			t.Errorf("request #%d invalid $randomInt %q (err=%v)", idx+1, c.randQuery, err)
+		}
+		if !isoPattern.MatchString(c.sentAt) {
+			t.Errorf("request #%d invalid $isoTimestamp %q", idx+1, c.sentAt)
+		}
+		authUUID := strings.TrimPrefix(c.auth, "Bearer tok-")
+		if !uuidPattern.MatchString(authUUID) {
+			t.Errorf("request #%d auth UUID invalid: %q", idx+1, c.auth)
+		}
+		if strings.Contains(c.body, "{{") {
+			t.Errorf("request #%d body still contains unresolved placeholder: %q", idx+1, c.body)
+		}
+	}
+
+	if captured[0].path == captured[1].path {
+		t.Errorf("expected fresh path $uuid across sends, both got %q", captured[0].path)
+	}
+	if captured[0].reqID == captured[1].reqID {
+		t.Errorf("expected fresh X-Request-Id $uuid across sends, both got %q", captured[0].reqID)
+	}
+	if captured[0].sentAt == captured[1].sentAt {
+		t.Errorf("expected fresh $isoTimestamp across sends, both got %q", captured[0].sentAt)
+	}
+	if captured[0].auth == captured[1].auth {
+		t.Errorf("expected fresh auth $uuid across sends, both got %q", captured[0].auth)
+	}
+
+	// Verify saved request on disk was never mutated.
+	reloaded, err := wsSvc.GetRequest(col.ID, saved.ID)
+	if err != nil {
+		t.Fatalf("GetRequest failed: %v", err)
+	}
+	if reloaded.URL != server.URL+"/runs/{{$uuid}}" {
+		t.Errorf("saved request URL was mutated: %q", reloaded.URL)
+	}
+	if reloaded.Headers[0].Value != "{{$uuid}}" || reloaded.Headers[1].Value != "{{$isoTimestamp}}" {
+		t.Errorf("saved request headers were mutated: %+v", reloaded.Headers)
+	}
+
+	// Verify unknown $ variables still report as unresolved alongside resolved dynamic + env vars.
+	env, err := wsSvc.CreateEnvironment("Local")
+	if err != nil {
+		t.Fatalf("CreateEnvironment failed: %v", err)
+	}
+	if _, err := wsSvc.UpdateEnvironment(env.ID, EnvironmentInput{
+		Name: "Local",
+		Variables: []KeyValue{
+			{Key: "base_url", Value: server.URL, Enabled: true},
+		},
+	}); err != nil {
+		t.Fatalf("UpdateEnvironment failed: %v", err)
+	}
+	if _, err := wsSvc.SetActiveEnvironment(env.ID); err != nil {
+		t.Fatalf("SetActiveEnvironment failed: %v", err)
+	}
+
+	resp, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+		Method: http.MethodGet,
+		URL:    "{{base_url}}/runs/{{$uuid}}",
+		Headers: []KeyValue{
+			{Key: "X-Unknown", Value: "{{$unknown}}", Enabled: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("SendRequest with env + dynamic vars failed: %v", err)
+	}
+	if !reflect.DeepEqual(resp.UnresolvedVariables, []string{"$unknown"}) {
+		t.Errorf("expected only [$unknown] unresolved, got %v", resp.UnresolvedVariables)
+	}
 }

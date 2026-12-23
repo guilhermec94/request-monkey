@@ -69,7 +69,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Clearly indicate or warn when a placeholder cannot be resolved.
   - Tests covering replacements across fields, disabled/missing variables, no active environment, and non-mutation of the saved request.
 
-- [ ] **Slice 10: Built-in dynamic variables**
+- [x] **Slice 10: Built-in dynamic variables**
   - Support `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, and `{{$randomInt}}`, generated fresh on every send.
   - Tests verifying output format and fresh values across executions.
 
