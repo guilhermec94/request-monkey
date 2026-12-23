@@ -49,7 +49,10 @@ import {
   type AutoSaveCandidate,
 } from "./utils/autoSave";
 import { extractErrorMessage, isDialogCancelledError } from "./utils/errors";
-import { findUnresolvedVariables } from "./utils/interpolation";
+import {
+  buildVariableResolutionContext,
+  findUnresolvedVariables,
+} from "./utils/interpolation";
 import { matchAppShortcut } from "./utils/shortcuts";
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -281,6 +284,15 @@ function App() {
   const activeEnvironment = useMemo(
     () => environments.find((env) => env.id === activeEnvironmentId) ?? null,
     [environments, activeEnvironmentId]
+  );
+
+  const variableContext = useMemo(
+    () =>
+      buildVariableResolutionContext(
+        activeEnvironment?.name ?? null,
+        activeEnvironment?.variables
+      ),
+    [activeEnvironment]
   );
 
   const unresolvedVariables = useMemo(
@@ -1557,6 +1569,7 @@ function App() {
             onSaveAs={handleOpenSaveAs}
             onNewRequest={() => void handleNewRequest()}
             activeEnvironmentName={activeEnvironment?.name ?? null}
+            variableContext={variableContext}
             unresolvedVariables={unresolvedVariables}
             canManageEnvironments={workspaceReady}
             onOpenEnvironments={() => setEnvironmentModalOpen(true)}

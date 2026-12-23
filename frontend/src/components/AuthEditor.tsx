@@ -1,4 +1,6 @@
 import { useState } from "react";
+import type { VariableResolutionContext } from "../utils/interpolation";
+import { VariableInput } from "./VariableInput";
 
 export const AUTH_TYPES = [
   { value: "none", label: "None" },
@@ -26,6 +28,7 @@ interface AuthEditorProps {
   auth: AuthConfig;
   onChange: (next: AuthConfig) => void;
   hasManualAuthorization: boolean;
+  variableContext?: VariableResolutionContext | null;
 }
 
 function getAutoAuthHeaderLabel(type: AuthType): string | null {
@@ -43,6 +46,7 @@ export function AuthEditor({
   auth,
   onChange,
   hasManualAuthorization,
+  variableContext,
 }: AuthEditorProps) {
   const [showPassword, setShowPassword] = useState(false);
   const autoHeaderLabel = getAutoAuthHeaderLabel(auth.type);
@@ -102,17 +106,14 @@ export function AuthEditor({
               >
                 Username
               </label>
-              <input
+              <VariableInput
                 id="auth-basic-username"
-                type="text"
                 value={auth.username}
-                onChange={(e) =>
-                  onChange({ ...auth, username: e.target.value })
-                }
+                onChange={(username) => onChange({ ...auth, username })}
+                variableContext={variableContext}
+                variant="field"
                 placeholder="Username"
                 autoComplete="off"
-                spellCheck={false}
-                className="w-full rounded border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
               />
             </div>
 
@@ -124,17 +125,16 @@ export function AuthEditor({
                 Password
               </label>
               <div className="flex items-center gap-2">
-                <input
+                <VariableInput
                   id="auth-basic-password"
-                  type={showPassword ? "text" : "password"}
                   value={auth.password}
-                  onChange={(e) =>
-                    onChange({ ...auth, password: e.target.value })
-                  }
+                  onChange={(password) => onChange({ ...auth, password })}
+                  variableContext={variableContext}
+                  variant="field"
+                  containerClassName="flex-1"
+                  masked={!showPassword}
                   placeholder="Password"
                   autoComplete="off"
-                  spellCheck={false}
-                  className="flex-1 rounded border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="button"
@@ -162,15 +162,14 @@ export function AuthEditor({
               >
                 Token
               </label>
-              <input
+              <VariableInput
                 id="auth-bearer-token"
-                type="text"
                 value={auth.token}
-                onChange={(e) => onChange({ ...auth, token: e.target.value })}
+                onChange={(token) => onChange({ ...auth, token })}
+                variableContext={variableContext}
+                variant="field"
                 placeholder="Enter bearer token"
                 autoComplete="off"
-                spellCheck={false}
-                className="w-full rounded border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
               />
             </div>
 

@@ -1,33 +1,31 @@
 # Handoff
 
-- **Last completed slice:** Slice 15 — Postman collection importer (v2)
-- **Commit:** committed (`feat: add Postman Collection v2.1 importer`; previous: `5632b20`)
+- **Last completed slice:** Slice 16 — Inline variable highlighting (v2)
+- **Commit:** committed (`feat: add inline variable highlighting across request editors`; previous: `feat: add Postman Collection v2.1 importer`)
 - **Current state:**
-  - **v1 MVP (Slices 01–13)** and **v2 Slices 14–15** in `docs/BACKLOG.md` are complete and verified.
-  - **Slice 14 (`5632b20`):** Resizable left sidebar with persisted width, clean window title (`Request Monkey`) without duplicated top-bar title, and Windows taskbar icon fix.
-  - **Slice 15 (pending commit):**
-    - `internal/storage/postman.go` + `internal/storage/import.go`: Auto-detects RequestMonkey native JSON vs. Postman Collection v2.1 JSON in `Store.ImportFile`. Rejects unsupported Postman versions (e.g., v2.0.0, v1) and invalid JSON with clear errors and zero partial writes.
-    - Flattens nested Postman folders using `" / "` prefixes (e.g., `Folder / Subfolder / Request Name`).
-    - Converts supported fields (HTTP methods, string/object URLs with query param extraction without duplication, headers, `raw` JSON/XML/Text, `urlencoded`, `formdata` text/file paths, Basic & Bearer auth including inheritance from collection/folder auth, and collection-level variables imported as an Environment) and skips unsupported features (collection/folder/request scripts, unsupported auth types, GraphQL & binary file bodies, saved examples, URL path variables, unsupported HTTP methods) without failing the import, returning grouped `Warnings`.
-    - Reuses existing collision-safe UUID generation and `(imported)` / `(imported N)` renaming on re-import.
-    - `services/workspace_types.go` & `services/workspace_mapper.go` expose `SourceFormat` and `Warnings` on `ImportResult`; TypeScript bindings regenerated.
-    - `frontend/src/components/ImportResultModal.tsx` displays the `Postman v2.1` badge, summary, rename notices, and a dedicated "Skipped unsupported features" warning panel when omitted features exist.
-  - Full verification (`wails3 generate bindings -ts`, `go vet ./...`, `go test -count=1 ./...`, `cd frontend && npx tsc --noEmit`, `npm --prefix frontend test` 36/36, `npm --prefix frontend run build`) passes cleanly.
+  - **v1 MVP (Slices 01–13)** and **v2 Slices 14–16** in `docs/BACKLOG.md` are complete and verified.
+  - **Slice 16:**
+    - `frontend/src/utils/interpolation.ts` + `frontend/src/utils/interpolation.test.mjs`: Added shared placeholder tokenization (`tokenizeVariables`), variable resolution context & classification (`buildVariableResolutionContext`, `resolveVariableInfo`, matching Go's dynamic-first precedence and last-enabled-wins map semantics), caret offset lookup (`findVariableTokenAtOffset`), and preview formatting (`formatVariablePreview`).
+    - `frontend/src/components/VariableTooltip.tsx`: Portal-based, viewport-clamped `pointer-events-none` preview tooltip displaying variable name, status badge (`Resolved · <Env>`, `Dynamic`, `Unresolved`), resolved value (including empty string & long-value truncation), dynamic description, or unresolved reason (`no-environment`, `disabled`, `missing`).
+    - `frontend/src/components/VariableInput.tsx`: Lightweight single-line input wrapping native `<input>` with a pixel-aligned, horizontally scroll-synced backdrop when `{{var}}` tokens exist (plain native `<input>` when no tokens exist or when masked for hidden Basic Auth passwords). Uses emerald (resolved), sky (dynamic), and amber (unresolved) highlights with hover and focus-caret preview tooltips without breaking selection, cursor alignment, or form submission.
+    - `frontend/src/components/variableHighlightExtension.ts` + `frontend/src/components/CodeEditor.tsx`: CodeMirror 6 `ViewPlugin` (`Decoration.mark` over `visibleRanges`), `hoverTooltip`, and collapsed-caret `showTooltip` wired via a `Compartment` only on the raw request body editor (response body viewer untouched).
+    - Wired `VariableResolutionContext` from `frontend/src/App.tsx` through `RequestPanel.tsx` into the URL bar, query params, headers, auth fields (Basic username/unmasked password, Bearer token), urlencoded form fields, multipart text fields (skipping file rows to match Go interpolation), and raw request body editor.
+  - Full verification (`go vet ./...`, `go test -count=1 ./...`, `cd frontend && npx tsc --noEmit`, `npm --prefix frontend test` 45/45, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Kept `ImportResultModal` (dismissible modal) for import success, error, and skipped-feature summaries instead of introducing a separate toast notification (per user preference).
+  - Kept Basic Auth password unhighlighted while masked (`type="password"`) to avoid leaking characters or breaking bullet alignment; inline highlighting activates when the user clicks `Show`.
+  - Highlighted multipart `type === "text"` keys and values only (leaving `type === "file"` rows unhighlighted to match `internal/httpclient/interpolate.go`).
 - **Exact next step:**
-  1. Plan and implement **Slice 16: Inline variable highlighting** from `docs/BACKLOG.md` (inline highlighting of `{{variable}}` placeholders across URL bar, params, headers, auth, form/multipart text fields, and CodeMirror raw body, distinguishing resolved/dynamic vs. unresolved variables).
+  1. All v1 and v2 backlog slices in `docs/BACKLOG.md` are complete; confirm next roadmap item (e.g., v3 OpenAPI specification viewer or additional v2 polish).
 - **Relevant files:**
-  - `internal/storage/postman.go`
-  - `internal/storage/postman_test.go`
-  - `internal/storage/import.go`
-  - `internal/storage/types.go`
-  - `services/workspace_types.go`
-  - `services/workspace_mapper.go`
-  - `services/workspace_service.go`
-  - `services/workspace_service_test.go`
-  - `frontend/src/components/ImportResultModal.tsx`
-  - `frontend/src/utils/import.ts`
-  - `frontend/src/utils/import.test.mjs`
+  - `frontend/src/utils/interpolation.ts`
+  - `frontend/src/utils/interpolation.test.mjs`
+  - `frontend/src/components/VariableTooltip.tsx`
+  - `frontend/src/components/VariableInput.tsx`
+  - `frontend/src/components/variableHighlightExtension.ts`
+  - `frontend/src/components/CodeEditor.tsx`
+  - `frontend/src/components/RequestPanel.tsx`
+  - `frontend/src/components/KeyValueTable.tsx`
+  - `frontend/src/components/MultipartTable.tsx`
+  - `frontend/src/components/AuthEditor.tsx`
   - `frontend/src/App.tsx`
   - `docs/BACKLOG.md`

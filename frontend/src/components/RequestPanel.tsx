@@ -24,6 +24,8 @@ import {
   createMultipartRow,
   type MultipartRow,
 } from "./MultipartTable";
+import { VariableInput } from "./VariableInput";
+import type { VariableResolutionContext } from "../utils/interpolation";
 
 export const HTTP_METHODS = [
   "GET",
@@ -268,6 +270,7 @@ interface RequestPanelProps {
   onSaveAs: () => void;
   onNewRequest: () => void;
   activeEnvironmentName: string | null;
+  variableContext: VariableResolutionContext;
   unresolvedVariables: string[];
   canManageEnvironments: boolean;
   onOpenEnvironments: () => void;
@@ -294,6 +297,7 @@ export function RequestPanel({
   onSaveAs,
   onNewRequest,
   activeEnvironmentName,
+  variableContext,
   unresolvedVariables,
   canManageEnvironments,
   onOpenEnvironments,
@@ -500,16 +504,14 @@ export function RequestPanel({
             </option>
           ))}
         </select>
-        <input
-          type="text"
+        <VariableInput
           value={draft.url}
-          onChange={(e) =>
-            onChange((prev) => ({ ...prev, url: e.target.value }))
-          }
+          onChange={(url) => onChange((prev) => ({ ...prev, url }))}
+          variableContext={variableContext}
+          variant="url"
+          containerClassName="flex-1"
           placeholder="https://api.example.com/v1/resource"
-          aria-label="Request URL"
-          spellCheck={false}
-          className="flex-1 rounded border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-sm text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+          ariaLabel="Request URL"
         />
         <button
           type="submit"
@@ -665,6 +667,7 @@ export function RequestPanel({
             <KeyValueTable
               rows={draft.params}
               onChange={(params) => onChange((prev) => ({ ...prev, params }))}
+              variableContext={variableContext}
               keyPlaceholder="Query param"
               valuePlaceholder="Value"
               addButtonLabel="Add parameter"
@@ -675,6 +678,7 @@ export function RequestPanel({
             <KeyValueTable
               rows={draft.headers}
               onChange={(headers) => onChange((prev) => ({ ...prev, headers }))}
+              variableContext={variableContext}
               keyPlaceholder="Header name"
               valuePlaceholder="Value"
               addButtonLabel="Add header"
@@ -686,6 +690,7 @@ export function RequestPanel({
               auth={draft.auth}
               onChange={(auth) => onChange((prev) => ({ ...prev, auth }))}
               hasManualAuthorization={hasManualAuthorization}
+              variableContext={variableContext}
             />
           ) : (
             <div className="flex h-full flex-col">
@@ -792,6 +797,7 @@ export function RequestPanel({
                     language={draft.rawType}
                     placeholder={getRawPlaceholder(draft.rawType)}
                     ariaLabel="Request raw body editor"
+                    variableContext={variableContext}
                   />
                 ) : draft.bodyMode === "x-www-form-urlencoded" ? (
                   <KeyValueTable
@@ -799,6 +805,7 @@ export function RequestPanel({
                     onChange={(formFields) =>
                       onChange((prev) => ({ ...prev, formFields }))
                     }
+                    variableContext={variableContext}
                     keyPlaceholder="Field name"
                     valuePlaceholder="Value"
                     addButtonLabel="Add field"
@@ -811,6 +818,7 @@ export function RequestPanel({
                     onChange={(multipartFields) =>
                       onChange((prev) => ({ ...prev, multipartFields }))
                     }
+                    variableContext={variableContext}
                   />
                 )}
               </div>

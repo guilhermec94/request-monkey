@@ -33,18 +33,300 @@ export interface InterpolatableRequestDraft {
   };
 }
 
+export type VariableResolutionStatus = "resolved" | "dynamic" | "unresolved";
+export type UnresolvedVariableReason = "no-environment" | "disabled" | "missing";
+
+export interface VariableResolutionInfo {
+  name: string;
+  status: VariableResolutionStatus;
+  value?: string;
+  environmentName?: string;
+  description?: string;
+  reason?: UnresolvedVariableReason;
+}
+
+export interface VariableResolutionContext {
+  activeEnvironmentName: string | null;
+  enabledVariables: ReadonlyMap<string, string>;
+  disabledVariables: ReadonlySet<string>;
+}
+
+export type VariableToken =
+  | {
+      type: "text";
+      raw: string;
+      start: number;
+      end: number;
+    }
+  | {
+      type: "variable";
+      raw: string;
+      name: string;
+      start: number;
+      end: number;
+      resolution: VariableResolutionInfo;
+    };
+
+export interface VariablePreviewDetails {
+  badgeLabel: string;
+  bodyText: string;
+  isEmptyValue: boolean;
+  isMuted: boolean;
+}
+
 const PLACEHOLDER_PATTERN = /\{\{\s*([^{}\s]+)\s*\}\}/g;
 
 /**
  * Built-in dynamic variables generated fresh on each send in Go.
  * Kept in sync with internal/httpclient/dynamic_vars.go.
  */
-export const BUILTIN_DYNAMIC_VARIABLES: ReadonlySet<string> = new Set([
-  "$uuid",
-  "$timestamp",
-  "$isoTimestamp",
-  "$randomInt",
-]);
+export const BUILTIN_DYNAMIC_VARIABLE_DESCRIPTIONS: Readonly<
+  Record<string, string>
+> = {
+  $uuid: "Generates a random UUID v4 on send",
+  $timestamp: "Current Unix timestamp in seconds on send",
+  $isoTimestamp: "Current UTC ISO-8601 timestamp on send",
+  $randomInt: "Generates a random integer (0–1000) on send",
+};
+
+export const BUILTIN_DYNAMIC_VARIABLES: ReadonlySet<string> = new Set(
+  Object.keys(BUILTIN_DYNAMIC_VARIABLE_DESCRIPTIONS)
+);
+
+/**
+ * Builds a lookup context for classifying and previewing {{variable}} placeholders
+ * from the active environment's variables (last enabled entry wins, matching Go).
+ */
+export function buildVariableResolutionContext(
+  activeEnvironmentName: string | null | undefined,
+  variables: ReadonlyArray<VariableEntry> | null | undefined
+): VariableResolutionContext {
+  const normalizedEnvName =
+    typeof activeEnvironmentName === "string" &&
+    activeEnvironmentName.trim() !== ""
+      ? activeEnvironmentName.trim()
+      : null;
+
+  const enabledVariables = new Map<string, string>();
+  const disabledVariables = new Set<string>();
+
+  if (variables) {
+    for (const item of variables) {
+      const key = item.key.trim();
+      if (key === "") {
+        continue;
+      }
+      if (item.enabled) {
+        enabledVariables.set(key, item.value);
+      } else {
+        disabledVariables.add(key);
+      }
+    }
+  }
+
+  for (const key of enabledVariables.keys()) {
+    disabledVariables.delete(key);
+  }
+
+  return {
+    activeEnvironmentName: normalizedEnvName,
+    enabledVariables,
+    disabledVariables,
+  };
+}
+
+/**
+ * Classifies a placeholder name as dynamic, resolved, or unresolved.
+ * Built-in dynamic variables take precedence over environment variables, matching Go.
+ */
+export function resolveVariableInfo(
+  name: string,
+  context: VariableResolutionContext | null | undefined
+): VariableResolutionInfo {
+  const dynamicDescription = BUILTIN_DYNAMIC_VARIABLE_DESCRIPTIONS[name];
+  if (dynamicDescription !== undefined) {
+    return {
+      name,
+      status: "dynamic",
+      description: dynamicDescription,
+    };
+  }
+
+  if (context && context.enabledVariables.has(name)) {
+    return {
+      name,
+      status: "resolved",
+      value: context.enabledVariables.get(name) ?? "",
+      environmentName: context.activeEnvironmentName ?? undefined,
+    };
+  }
+
+  if (context && context.disabledVariables.has(name)) {
+    return {
+      name,
+      status: "unresolved",
+      reason: "disabled",
+      environmentName: context.activeEnvironmentName ?? undefined,
+    };
+  }
+
+  if (!context || context.activeEnvironmentName === null) {
+    return {
+      name,
+      status: "unresolved",
+      reason: "no-environment",
+    };
+  }
+
+  return {
+    name,
+    status: "unresolved",
+    reason: "missing",
+    environmentName: context.activeEnvironmentName,
+  };
+}
+
+/**
+ * Splits a string into contiguous text and {{variable}} tokens with exact offsets
+ * and resolution metadata. Malformed or nested outer braces remain plain text.
+ */
+export function tokenizeVariables(
+  input: string,
+  context: VariableResolutionContext | null | undefined
+): VariableToken[] {
+  if (input === "") {
+    return [];
+  }
+  if (!input.includes("{{")) {
+    return [{ type: "text", raw: input, start: 0, end: input.length }];
+  }
+
+  const tokens: VariableToken[] = [];
+  const pattern = new RegExp(PLACEHOLDER_PATTERN.source, "g");
+  let lastIndex = 0;
+  let match: RegExpExecArray | null = pattern.exec(input);
+
+  while (match !== null) {
+    const start = match.index;
+    const raw = match[0];
+    const end = start + raw.length;
+    const name = match[1];
+
+    if (start > lastIndex) {
+      tokens.push({
+        type: "text",
+        raw: input.slice(lastIndex, start),
+        start: lastIndex,
+        end: start,
+      });
+    }
+
+    tokens.push({
+      type: "variable",
+      raw,
+      name,
+      start,
+      end,
+      resolution: resolveVariableInfo(name, context),
+    });
+
+    lastIndex = end;
+    match = pattern.exec(input);
+  }
+
+  if (lastIndex < input.length) {
+    tokens.push({
+      type: "text",
+      raw: input.slice(lastIndex),
+      start: lastIndex,
+      end: input.length,
+    });
+  }
+
+  return tokens;
+}
+
+/**
+ * Finds a variable token covering a character offset.
+ * When inclusive is false (default for caret position), requires start < offset < end
+ * so typing right before {{ or after }} does not trigger a focus preview.
+ */
+export function findVariableTokenAtOffset(
+  tokens: ReadonlyArray<VariableToken>,
+  offset: number,
+  inclusive = false
+): Extract<VariableToken, { type: "variable" }> | null {
+  for (const token of tokens) {
+    if (token.type !== "variable") {
+      continue;
+    }
+    if (inclusive) {
+      if (offset >= token.start && offset <= token.end) {
+        return token;
+      }
+    } else if (offset > token.start && offset < token.end) {
+      return token;
+    }
+  }
+  return null;
+}
+
+/**
+ * Formats display strings for hover/focus preview tooltips.
+ */
+export function formatVariablePreview(
+  info: VariableResolutionInfo
+): VariablePreviewDetails {
+  if (info.status === "dynamic") {
+    return {
+      badgeLabel: "Dynamic",
+      bodyText: info.description ?? "Built-in dynamic variable evaluated on send",
+      isEmptyValue: false,
+      isMuted: false,
+    };
+  }
+
+  if (info.status === "resolved") {
+    const badgeLabel = info.environmentName
+      ? `Resolved · ${info.environmentName}`
+      : "Resolved";
+    const value = info.value ?? "";
+    if (value === "") {
+      return {
+        badgeLabel,
+        bodyText: "(empty string)",
+        isEmptyValue: true,
+        isMuted: true,
+      };
+    }
+    return {
+      badgeLabel,
+      bodyText: value,
+      isEmptyValue: false,
+      isMuted: false,
+    };
+  }
+
+  let bodyText = "Variable is not defined";
+  if (info.reason === "no-environment") {
+    bodyText = "No active environment selected";
+  } else if (info.reason === "disabled") {
+    bodyText = info.environmentName
+      ? `Disabled in "${info.environmentName}"`
+      : "Variable is disabled in the active environment";
+  } else if (info.reason === "missing") {
+    bodyText = info.environmentName
+      ? `Not defined in "${info.environmentName}"`
+      : "Variable is not defined in the active environment";
+  }
+
+  return {
+    badgeLabel: "Unresolved",
+    bodyText,
+    isEmptyValue: false,
+    isMuted: false,
+  };
+}
 
 /**
  * Extracts unique {{var_name}} placeholder names from a string in order of first appearance.

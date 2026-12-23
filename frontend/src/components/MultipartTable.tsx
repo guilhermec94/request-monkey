@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { Dialogs } from "@wailsio/runtime";
 import { extractErrorMessage, isDialogCancelledError } from "../utils/errors";
+import type { VariableResolutionContext } from "../utils/interpolation";
+import { VariableInput } from "./VariableInput";
 
 export type MultipartFieldType = "text" | "file";
 
@@ -36,9 +38,14 @@ function getFileBaseName(filePath: string): string {
 interface MultipartTableProps {
   rows: MultipartRow[];
   onChange: (rows: MultipartRow[]) => void;
+  variableContext?: VariableResolutionContext | null;
 }
 
-export function MultipartTable({ rows, onChange }: MultipartTableProps) {
+export function MultipartTable({
+  rows,
+  onChange,
+  variableContext,
+}: MultipartTableProps) {
   const [pickingRowId, setPickingRowId] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const rowsRef = useRef(rows);
@@ -169,21 +176,34 @@ export function MultipartTable({ rows, onChange }: MultipartTableProps) {
                     />
                   </td>
                   <td className="border-l border-slate-800/80 px-2 py-1">
-                    <input
-                      type="text"
-                      value={row.key}
-                      onChange={(e) =>
-                        handleUpdate(row.id, { key: e.target.value })
-                      }
-                      placeholder="Field name"
-                      aria-label={`multipart field ${index + 1} key`}
-                      spellCheck={false}
-                      className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
-                        row.enabled
-                          ? "text-slate-200"
-                          : "text-slate-500 line-through"
-                      }`}
-                    />
+                    {row.type === "text" && variableContext !== undefined ? (
+                      <VariableInput
+                        value={row.key}
+                        onChange={(key) => handleUpdate(row.id, { key })}
+                        variableContext={variableContext}
+                        variant="cell"
+                        placeholder="Field name"
+                        ariaLabel={`multipart field ${index + 1} key`}
+                        disabledStyle={!row.enabled}
+                        strikethrough={!row.enabled}
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={row.key}
+                        onChange={(e) =>
+                          handleUpdate(row.id, { key: e.target.value })
+                        }
+                        placeholder="Field name"
+                        aria-label={`multipart field ${index + 1} key`}
+                        spellCheck={false}
+                        className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
+                          row.enabled
+                            ? "text-slate-200"
+                            : "text-slate-500 line-through"
+                        }`}
+                      />
+                    )}
                   </td>
                   <td className="border-l border-slate-800/80 px-2 py-1">
                     <select
@@ -209,19 +229,31 @@ export function MultipartTable({ rows, onChange }: MultipartTableProps) {
                   </td>
                   <td className="border-l border-slate-800/80 px-2 py-1">
                     {row.type === "text" ? (
-                      <input
-                        type="text"
-                        value={row.value}
-                        onChange={(e) =>
-                          handleUpdate(row.id, { value: e.target.value })
-                        }
-                        placeholder="Value"
-                        aria-label={`multipart field ${index + 1} value`}
-                        spellCheck={false}
-                        className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
-                          row.enabled ? "text-slate-200" : "text-slate-500"
-                        }`}
-                      />
+                      variableContext !== undefined ? (
+                        <VariableInput
+                          value={row.value}
+                          onChange={(value) => handleUpdate(row.id, { value })}
+                          variableContext={variableContext}
+                          variant="cell"
+                          placeholder="Value"
+                          ariaLabel={`multipart field ${index + 1} value`}
+                          disabledStyle={!row.enabled}
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          value={row.value}
+                          onChange={(e) =>
+                            handleUpdate(row.id, { value: e.target.value })
+                          }
+                          placeholder="Value"
+                          aria-label={`multipart field ${index + 1} value`}
+                          spellCheck={false}
+                          className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
+                            row.enabled ? "text-slate-200" : "text-slate-500"
+                          }`}
+                        />
+                      )
                     ) : (
                       <div className="flex min-w-0 items-center gap-2 px-1 py-0.5">
                         <button

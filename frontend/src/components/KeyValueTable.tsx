@@ -1,3 +1,6 @@
+import type { VariableResolutionContext } from "../utils/interpolation";
+import { VariableInput } from "./VariableInput";
+
 export interface KeyValueRow {
   id: string;
   key: string;
@@ -22,6 +25,7 @@ export function createKeyValueRow(
 interface KeyValueTableProps {
   rows: KeyValueRow[];
   onChange: (rows: KeyValueRow[]) => void;
+  variableContext?: VariableResolutionContext | null;
   keyPlaceholder?: string;
   valuePlaceholder?: string;
   addButtonLabel?: string;
@@ -32,6 +36,7 @@ interface KeyValueTableProps {
 export function KeyValueTable({
   rows,
   onChange,
+  variableContext,
   keyPlaceholder = "Key",
   valuePlaceholder = "Value",
   addButtonLabel = "Add row",
@@ -103,36 +108,61 @@ export function KeyValueTable({
                     />
                   </td>
                   <td className="border-l border-slate-800/80 px-2 py-1">
-                    <input
-                      type="text"
-                      value={row.key}
-                      onChange={(e) =>
-                        handleUpdate(row.id, { key: e.target.value })
-                      }
-                      placeholder={keyPlaceholder}
-                      aria-label={`${itemLabel} ${index + 1} key`}
-                      spellCheck={false}
-                      className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
-                        row.enabled
-                          ? "text-slate-200"
-                          : "text-slate-500 line-through"
-                      }`}
-                    />
+                    {variableContext !== undefined ? (
+                      <VariableInput
+                        value={row.key}
+                        onChange={(key) => handleUpdate(row.id, { key })}
+                        variableContext={variableContext}
+                        variant="cell"
+                        placeholder={keyPlaceholder}
+                        ariaLabel={`${itemLabel} ${index + 1} key`}
+                        disabledStyle={!row.enabled}
+                        strikethrough={!row.enabled}
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={row.key}
+                        onChange={(e) =>
+                          handleUpdate(row.id, { key: e.target.value })
+                        }
+                        placeholder={keyPlaceholder}
+                        aria-label={`${itemLabel} ${index + 1} key`}
+                        spellCheck={false}
+                        className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
+                          row.enabled
+                            ? "text-slate-200"
+                            : "text-slate-500 line-through"
+                        }`}
+                      />
+                    )}
                   </td>
                   <td className="border-l border-slate-800/80 px-2 py-1">
-                    <input
-                      type="text"
-                      value={row.value}
-                      onChange={(e) =>
-                        handleUpdate(row.id, { value: e.target.value })
-                      }
-                      placeholder={valuePlaceholder}
-                      aria-label={`${itemLabel} ${index + 1} value`}
-                      spellCheck={false}
-                      className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
-                        row.enabled ? "text-slate-200" : "text-slate-500"
-                      }`}
-                    />
+                    {variableContext !== undefined ? (
+                      <VariableInput
+                        value={row.value}
+                        onChange={(value) => handleUpdate(row.id, { value })}
+                        variableContext={variableContext}
+                        variant="cell"
+                        placeholder={valuePlaceholder}
+                        ariaLabel={`${itemLabel} ${index + 1} value`}
+                        disabledStyle={!row.enabled}
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={row.value}
+                        onChange={(e) =>
+                          handleUpdate(row.id, { value: e.target.value })
+                        }
+                        placeholder={valuePlaceholder}
+                        aria-label={`${itemLabel} ${index + 1} value`}
+                        spellCheck={false}
+                        className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
+                          row.enabled ? "text-slate-200" : "text-slate-500"
+                        }`}
+                      />
+                    )}
                   </td>
                   <td className="border-l border-slate-800/80 px-2 py-1 text-center">
                     <button

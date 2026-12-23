@@ -5,6 +5,8 @@ import { EditorView, placeholder as cmPlaceholder } from "@codemirror/view";
 import { json } from "@codemirror/lang-json";
 import { xml } from "@codemirror/lang-xml";
 import { oneDark } from "@codemirror/theme-one-dark";
+import type { VariableResolutionContext } from "../utils/interpolation";
+import { createVariableHighlightExtension } from "./variableHighlightExtension";
 
 export type CodeEditorLanguage = "json" | "xml" | "text";
 
@@ -16,6 +18,7 @@ interface CodeEditorProps {
   placeholder?: string;
   lineWrapping?: boolean;
   ariaLabel?: string;
+  variableContext?: VariableResolutionContext | null;
 }
 
 function getLanguageExtension(language: CodeEditorLanguage): Extension {
@@ -73,6 +76,7 @@ export function CodeEditor({
   placeholder = "",
   lineWrapping = true,
   ariaLabel,
+  variableContext,
 }: CodeEditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -84,6 +88,7 @@ export function CodeEditor({
   const wrappingCompartmentRef = useRef(new Compartment());
   const placeholderCompartmentRef = useRef(new Compartment());
   const ariaLabelCompartmentRef = useRef(new Compartment());
+  const variableHighlightCompartmentRef = useRef(new Compartment());
 
   onChangeRef.current = onChange;
 
@@ -110,6 +115,11 @@ export function CodeEditor({
         ariaLabelCompartmentRef.current.of(
           ariaLabel
             ? EditorView.contentAttributes.of({ "aria-label": ariaLabel })
+            : []
+        ),
+        variableHighlightCompartmentRef.current.of(
+          variableContext !== undefined
+            ? createVariableHighlightExtension(variableContext)
             : []
         ),
         EditorView.updateListener.of((update) => {
@@ -211,6 +221,20 @@ export function CodeEditor({
       ),
     });
   }, [ariaLabel]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+    view.dispatch({
+      effects: variableHighlightCompartmentRef.current.reconfigure(
+        variableContext !== undefined
+          ? createVariableHighlightExtension(variableContext)
+          : []
+      ),
+    });
+  }, [variableContext]);
 
   return <div ref={containerRef} className="h-full w-full overflow-hidden" />;
 }

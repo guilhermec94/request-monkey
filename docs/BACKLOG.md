@@ -103,7 +103,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Show import results, errors, and a clear, readable summary of skipped features inside the dismissible `ImportResultModal`.
   - Tests covering valid v2.1 import, nested folders, auth inheritance, collection variables, skipped unsupported features, collision handling on re-import, and invalid JSON or unsupported Postman versions.
 
-- [ ] **Slice 16: Inline variable highlighting**
+- [x] **Slice 16: Inline variable highlighting**
   - Visually highlight `{{variable}}` placeholders inline (instead of plain text) across the URL bar, query params, headers, auth fields, form/multipart text fields, and the raw request body editor (CodeMirror).
   - Differentiate resolved variables (from enabled active-environment variables and built-in dynamic variables like `{{$uuid}}`) from unresolved variables with clear color styling.
   - Show a quick hover/focus preview or tooltip indicating the resolved value (or why it is unresolved) without breaking text selection, cursor alignment, or editing performance.
