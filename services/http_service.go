@@ -7,18 +7,35 @@ import (
 	"github.com/guilhermec94/request-monkey/internal/httpclient"
 )
 
+// KeyValue is a frontend-facing key-value entry for query params or request headers.
+type KeyValue struct {
+	Key     string `json:"key"`
+	Value   string `json:"value"`
+	Enabled bool   `json:"enabled"`
+}
+
+// HTTPHeader is a frontend-facing response header entry.
+type HTTPHeader struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
 // HTTPRequest is the frontend-facing payload for executing an HTTP request.
 type HTTPRequest struct {
-	URL string `json:"url"`
+	Method  string     `json:"method"`
+	URL     string     `json:"url"`
+	Params  []KeyValue `json:"params"`
+	Headers []KeyValue `json:"headers"`
 }
 
 // HTTPResponse is the frontend-facing result of an HTTP request.
 type HTTPResponse struct {
-	StatusCode int    `json:"statusCode"`
-	StatusText string `json:"statusText"`
-	Body       string `json:"body"`
-	ElapsedMs  int64  `json:"elapsedMs"`
-	SizeBytes  int64  `json:"sizeBytes"`
+	StatusCode int          `json:"statusCode"`
+	StatusText string       `json:"statusText"`
+	Headers    []HTTPHeader `json:"headers"`
+	Body       string       `json:"body"`
+	ElapsedMs  int64        `json:"elapsedMs"`
+	SizeBytes  int64        `json:"sizeBytes"`
 }
 
 // HTTPService is a thin Wails v3 service adapter over internal/httpclient.
@@ -41,7 +58,7 @@ func NewHTTPService(client *httpclient.Client) *HTTPService {
 	}
 }
 
-// SendRequest executes an HTTP GET request and returns its response metadata and body.
+// SendRequest executes an HTTP request and returns its response metadata, headers, and body.
 func (s *HTTPService) SendRequest(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
 	if ctx == nil {
 		ctx = context.Background()
@@ -68,19 +85,46 @@ func (s *HTTPService) SendRequest(ctx context.Context, req HTTPRequest) (HTTPRes
 	}()
 
 	resp, err := s.client.Execute(reqCtx, httpclient.Request{
-		URL: req.URL,
+		Method:      req.Method,
+		URL:         req.URL,
+		QueryParams: toClientKeyValues(req.Params),
+		Headers:     toClientKeyValues(req.Headers),
 	})
 	if err != nil {
 		return HTTPResponse{}, err
 	}
 
+	headers := make([]HTTPHeader, len(resp.Headers))
+	for i, h := range resp.Headers {
+		headers[i] = HTTPHeader{
+			Key:   h.Key,
+			Value: h.Value,
+		}
+	}
+
 	return HTTPResponse{
 		StatusCode: resp.StatusCode,
 		StatusText: resp.StatusText,
+		Headers:    headers,
 		Body:       resp.Body,
 		ElapsedMs:  resp.ElapsedMs,
 		SizeBytes:  resp.SizeBytes,
 	}, nil
+}
+
+func toClientKeyValues(items []KeyValue) []httpclient.KeyValue {
+	if len(items) == 0 {
+		return nil
+	}
+	result := make([]httpclient.KeyValue, len(items))
+	for i, item := range items {
+		result[i] = httpclient.KeyValue{
+			Key:     item.Key,
+			Value:   item.Value,
+			Enabled: item.Enabled,
+		}
+	}
+	return result
 }
 
 // CancelRequest aborts the currently in-flight HTTP request, if any.

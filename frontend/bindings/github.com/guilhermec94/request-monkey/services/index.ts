@@ -7,6 +7,8 @@ export {
 };
 
 export type {
+    HTTPHeader,
     HTTPRequest,
-    HTTPResponse
+    HTTPResponse,
+    KeyValue
 } from "./models.js";

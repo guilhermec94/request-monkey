@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -197,5 +199,185 @@ func TestNewClient_DefaultTimeout(t *testing.T) {
 	client := NewClient(0)
 	if client.timeout != DefaultTimeout {
 		t.Errorf("expected default timeout %s, got %s", DefaultTimeout, client.timeout)
+	}
+}
+
+func TestExecute_HTTPMethods(t *testing.T) {
+	methods := []struct {
+		input    string
+		expected string
+	}{
+		{input: "", expected: http.MethodGet},
+		{input: "get", expected: http.MethodGet},
+		{input: http.MethodGet, expected: http.MethodGet},
+		{input: http.MethodPost, expected: http.MethodPost},
+		{input: http.MethodPut, expected: http.MethodPut},
+		{input: http.MethodPatch, expected: http.MethodPatch},
+		{input: http.MethodDelete, expected: http.MethodDelete},
+		{input: http.MethodHead, expected: http.MethodHead},
+		{input: http.MethodOptions, expected: http.MethodOptions},
+	}
+
+	for _, tc := range methods {
+		t.Run("method_"+tc.expected+"_"+tc.input, func(t *testing.T) {
+			var receivedMethod string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				receivedMethod = r.Method
+				w.Header().Set("X-Method-Echo", r.Method)
+				w.WriteHeader(http.StatusOK)
+				if r.Method != http.MethodHead {
+					_, _ = w.Write([]byte("ok"))
+				}
+			}))
+			defer server.Close()
+
+			client := NewClient(5 * time.Second)
+			resp, err := client.Execute(context.Background(), Request{
+				Method: tc.input,
+				URL:    server.URL,
+			})
+			if err != nil {
+				t.Fatalf("expected no error, got %v", err)
+			}
+			if receivedMethod != tc.expected {
+				t.Errorf("expected server to receive %q, got %q", tc.expected, receivedMethod)
+			}
+			if tc.expected == http.MethodHead && resp.Body != "" {
+				t.Errorf("expected empty body for HEAD, got %q", resp.Body)
+			}
+		})
+	}
+}
+
+func TestExecute_UnsupportedMethod(t *testing.T) {
+	client := NewClient(5 * time.Second)
+	_, err := client.Execute(context.Background(), Request{
+		Method: "TRACE",
+		URL:    "https://example.com",
+	})
+	if err == nil {
+		t.Fatal("expected error for unsupported method, got nil")
+	}
+	if !strings.Contains(err.Error(), "unsupported HTTP method") {
+		t.Errorf("expected unsupported HTTP method error, got %q", err.Error())
+	}
+}
+
+func TestExecute_QueryParams(t *testing.T) {
+	var receivedQuery url.Values
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedQuery = r.URL.Query()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := NewClient(5 * time.Second)
+	_, err := client.Execute(context.Background(), Request{
+		Method: http.MethodGet,
+		URL:    server.URL + "/items?existing=keep&tag=first",
+		QueryParams: []KeyValue{
+			{Key: "tag", Value: "second", Enabled: true},
+			{Key: "search", Value: "hello world", Enabled: true},
+			{Key: "emptyVal", Value: "", Enabled: true},
+			{Key: "disabled", Value: "skip-me", Enabled: false},
+			{Key: "   ", Value: "blank-key", Enabled: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+
+	expected := url.Values{
+		"existing": {"keep"},
+		"tag":      {"first", "second"},
+		"search":   {"hello world"},
+		"emptyVal": {""},
+	}
+	if !reflect.DeepEqual(receivedQuery, expected) {
+		t.Errorf("expected query %v, got %v", expected, receivedQuery)
+	}
+}
+
+func TestExecute_CustomHeaders(t *testing.T) {
+	var receivedHeaders http.Header
+	var receivedHost string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedHeaders = r.Header.Clone()
+		receivedHost = r.Host
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := NewClient(5 * time.Second)
+	_, err := client.Execute(context.Background(), Request{
+		Method: http.MethodGet,
+		URL:    server.URL,
+		Headers: []KeyValue{
+			{Key: "X-Custom-One", Value: "alpha", Enabled: true},
+			{Key: "X-Multi", Value: "one", Enabled: true},
+			{Key: "X-Multi", Value: "two", Enabled: true},
+			{Key: "X-Disabled", Value: "should-not-send", Enabled: false},
+			{Key: "   ", Value: "blank-key", Enabled: true},
+			{Key: "Host", Value: "api.local.test", Enabled: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+
+	if got := receivedHeaders.Get("X-Custom-One"); got != "alpha" {
+		t.Errorf("expected X-Custom-One=%q, got %q", "alpha", got)
+	}
+	if got := receivedHeaders.Values("X-Multi"); !reflect.DeepEqual(got, []string{"one", "two"}) {
+		t.Errorf("expected X-Multi=[one two], got %v", got)
+	}
+	if got := receivedHeaders.Get("X-Disabled"); got != "" {
+		t.Errorf("expected X-Disabled to be omitted, got %q", got)
+	}
+	if receivedHost != "api.local.test" {
+		t.Errorf("expected Host=%q, got %q", "api.local.test", receivedHost)
+	}
+}
+
+func TestExecute_ResponseHeaders(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Zeta", "last")
+		w.Header().Set("X-Alpha", "first")
+		w.Header().Add("Set-Cookie", "a=1")
+		w.Header().Add("Set-Cookie", "b=2")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := NewClient(5 * time.Second)
+	resp, err := client.Execute(context.Background(), Request{URL: server.URL})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+
+	var cookies []string
+	alphaIdx, zetaIdx := -1, -1
+	for i, h := range resp.Headers {
+		if h.Key == "Set-Cookie" {
+			cookies = append(cookies, h.Value)
+		}
+		if h.Key == "X-Alpha" && h.Value == "first" {
+			alphaIdx = i
+		}
+		if h.Key == "X-Zeta" && h.Value == "last" {
+			zetaIdx = i
+		}
+	}
+
+	if !reflect.DeepEqual(cookies, []string{"a=1", "b=2"}) {
+		t.Errorf("expected both Set-Cookie values [a=1 b=2], got %v", cookies)
+	}
+	if alphaIdx == -1 || zetaIdx == -1 {
+		t.Fatalf("expected X-Alpha and X-Zeta in response headers, got %+v", resp.Headers)
+	}
+	if alphaIdx >= zetaIdx {
+		t.Errorf("expected response headers to be sorted alphabetically (X-Alpha before X-Zeta), got indices %d and %d", alphaIdx, zetaIdx)
 	}
 }
