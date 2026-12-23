@@ -88,8 +88,23 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Confirm the production build produces a clean, working binary.
   - Run a full manual walkthrough and fix rough edges (empty states, deleting the active request/environment, `Ctrl+Enter` to send, `Ctrl+S` to save, window title).
 
+## v2
+- [x] **Slice 14: UI polish & window title**
+  - Make the left sidebar resizable by dragging, with sensible minimum and maximum widths (without breaking the request/response layout).
+  - Remember the sidebar width across restarts.
+  - Remove the duplicated app title from the top-left corner inside the app; display `Request Monkey` (with a space) only in the native window title bar.
+  - App log on windows task bar is not updated. Must use the new one.
+
+- [ ] **Slice 15: Postman collection importer**
+  - Import Postman Collection v2.1 JSON files via the native open dialog (via the existing import flow detect if is native JSON or Postman), converting them to the RequestMonkey schema and saving them.
+  - Show the imported collection in the sidebar, avoiding silent overwrites or ID/name collisions when importing the same collection again.
+  - Flatten nested Postman folders into the collection using a readable prefix (e.g., `Folder / Request Name`).
+  - Convert supported fields (method, URL, query params, headers, supported bodies, Basic/Bearer auth) and skip unsupported features (scripts, other auth types, collection-level auth/variables, GraphQL, examples) without failing the import.
+  - Show a toast notification on success or error; if any fields or items were skipped, show a clear, readable summary of what was omitted (dismissible so it is not missed).
+  - Tests covering valid v2.1 import, nested folders, skipped unsupported features, collision handling on re-import, and invalid JSON or unsupported Postman versions.
+
 ---
 
 ## Future (Unscoped)
-- **v2:** OpenAPI specification viewer (servers, paths, operations, requests, responses, security).
-- **v3:** Local mock servers generated from OpenAPI specifications with dummy response data.
+- **v3:** OpenAPI specification viewer (servers, paths, operations, requests, responses, security).
+- **v4:** Local mock servers generated from OpenAPI specifications with dummy response data.

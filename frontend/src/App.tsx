@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { Dialogs, Events, Window } from "@wailsio/runtime";
 import {
   HTTPService,
@@ -44,6 +51,13 @@ import {
 import { extractErrorMessage, isDialogCancelledError } from "./utils/errors";
 import { findUnresolvedVariables } from "./utils/interpolation";
 import { matchAppShortcut } from "./utils/shortcuts";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  SIDEBAR_KEYBOARD_STEP,
+  clampSidebarWidth,
+  getEffectiveMaxSidebarWidth,
+} from "./utils/sidebarWidth";
 import { formatWindowTitle } from "./utils/windowTitle";
 
 const EVENT_BEFORE_CLOSE = "app:before-close";
@@ -98,6 +112,14 @@ function App() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [isUpdatingAutoSave, setIsUpdatingAutoSave] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const sidebarWidthRef = useRef(sidebarWidth);
+  sidebarWidthRef.current = sidebarWidth;
+  const sidebarDragStartRef = useRef<{
+    startX: number;
+    startWidth: number;
+  } | null>(null);
 
   const [isLoading, setIsLoading] = useState(false);
   const [response, setResponse] = useState<HTTPResponse | null>(null);
@@ -286,10 +308,12 @@ function App() {
     let active = true;
 
     async function loadInitialState() {
-      const [workspaceResult, autoSaveResult] = await Promise.allSettled([
-        WorkspaceService.GetWorkspaceState(),
-        WorkspaceService.GetAutoSave(),
-      ]);
+      const [workspaceResult, autoSaveResult, sidebarWidthResult] =
+        await Promise.allSettled([
+          WorkspaceService.GetWorkspaceState(),
+          WorkspaceService.GetAutoSave(),
+          WorkspaceService.GetSidebarWidth(),
+        ]);
 
       if (!active) {
         return;
@@ -318,6 +342,15 @@ function App() {
         autoSaveControllerRef.current?.setEnabled(autoSaveResult.value);
       }
 
+      if (sidebarWidthResult.status === "fulfilled") {
+        const clamped = clampSidebarWidth(
+          sidebarWidthResult.value,
+          window.innerWidth
+        );
+        sidebarWidthRef.current = clamped;
+        setSidebarWidth(clamped);
+      }
+
       setWorkspaceLoading(false);
     }
 
@@ -326,6 +359,103 @@ function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    function handleWindowResize() {
+      setSidebarWidth((prev) => {
+        const clamped = clampSidebarWidth(prev, window.innerWidth);
+        sidebarWidthRef.current = clamped;
+        return clamped;
+      });
+    }
+
+    window.addEventListener("resize", handleWindowResize);
+    return () => window.removeEventListener("resize", handleWindowResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isResizingSidebar) {
+      return;
+    }
+
+    const previousCursor = document.body.style.cursor;
+    const previousUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    function handlePointerMove(event: PointerEvent) {
+      const drag = sidebarDragStartRef.current;
+      if (!drag) {
+        return;
+      }
+      const next = clampSidebarWidth(
+        drag.startWidth + (event.clientX - drag.startX),
+        window.innerWidth
+      );
+      sidebarWidthRef.current = next;
+      setSidebarWidth(next);
+    }
+
+    function finishResize() {
+      sidebarDragStartRef.current = null;
+      setIsResizingSidebar(false);
+      void WorkspaceService.SetSidebarWidth(sidebarWidthRef.current).catch(
+        () => {
+          // Ignore non-critical persistence errors during resize.
+        }
+      );
+    }
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", finishResize);
+    window.addEventListener("pointercancel", finishResize);
+
+    return () => {
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousUserSelect;
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", finishResize);
+      window.removeEventListener("pointercancel", finishResize);
+    };
+  }, [isResizingSidebar]);
+
+  function persistSidebarWidth(nextWidth: number) {
+    const clamped = clampSidebarWidth(nextWidth, window.innerWidth);
+    sidebarWidthRef.current = clamped;
+    setSidebarWidth(clamped);
+    void WorkspaceService.SetSidebarWidth(clamped).catch(() => {
+      // Ignore non-critical persistence errors during resize.
+    });
+  }
+
+  function handleSidebarResizePointerDown(
+    event: ReactPointerEvent<HTMLDivElement>
+  ) {
+    if (event.button !== 0) {
+      return;
+    }
+    event.preventDefault();
+    sidebarDragStartRef.current = {
+      startX: event.clientX,
+      startWidth: sidebarWidthRef.current,
+    };
+    setIsResizingSidebar(true);
+  }
+
+  function handleSidebarResizeKeyDown(
+    event: ReactKeyboardEvent<HTMLDivElement>
+  ) {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      persistSidebarWidth(sidebarWidthRef.current - SIDEBAR_KEYBOARD_STEP);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      persistSidebarWidth(sidebarWidthRef.current + SIDEBAR_KEYBOARD_STEP);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      persistSidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+    }
+  }
 
   useEffect(() => {
     const title = formatWindowTitle({
@@ -1214,18 +1344,7 @@ function App() {
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
       {/* Top Bar */}
-      <header className="flex h-11 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-4">
-        <div className="flex items-center gap-2">
-          <img
-            src="/logo.png"
-            alt=""
-            aria-hidden="true"
-            className="h-6 w-6 shrink-0"
-          />
-          <span className="text-sm font-semibold tracking-tight text-slate-100">
-            RequestMonkey
-          </span>
-        </div>
+      <header className="flex h-11 shrink-0 items-center justify-end border-b border-slate-800 bg-slate-900 px-4">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
             <button
@@ -1349,6 +1468,7 @@ function App() {
       <div className="flex min-h-0 flex-1">
         {/* Workspace & Collections Sidebar */}
         <WorkspaceSidebar
+          width={sidebarWidth}
           status={workspaceState.status}
           workspacePath={workspaceState.path}
           missingPath={workspaceState.missingPath}
@@ -1384,6 +1504,33 @@ function App() {
             setPendingDeleteRequest({ collection, request })
           }
         />
+
+        {/* Sidebar Resize Handle */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={MIN_SIDEBAR_WIDTH}
+          aria-valuemax={getEffectiveMaxSidebarWidth(
+            typeof window !== "undefined" ? window.innerWidth : undefined
+          )}
+          aria-valuenow={sidebarWidth}
+          tabIndex={0}
+          title="Drag to resize sidebar (double-click to reset)"
+          onPointerDown={handleSidebarResizePointerDown}
+          onDoubleClick={() => persistSidebarWidth(DEFAULT_SIDEBAR_WIDTH)}
+          onKeyDown={handleSidebarResizeKeyDown}
+          className="group relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize select-none focus:outline-none"
+        >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 transition-colors ${
+              isResizingSidebar
+                ? "bg-blue-500"
+                : "bg-transparent group-hover:bg-blue-500/70 group-focus-visible:bg-blue-500"
+            }`}
+          />
+        </div>
 
         {/* Request & Response Area */}
         <main className="flex min-w-0 flex-1 flex-col">

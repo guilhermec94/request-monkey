@@ -525,3 +525,45 @@ func TestWorkspaceService_ImportAllTypesAndCollisions(t *testing.T) {
 		t.Fatalf("expected error for unsupported schema version")
 	}
 }
+
+func TestWorkspaceService_SidebarWidthPersistence(t *testing.T) {
+	svc, configPath := newTestWorkspaceService(t)
+
+	initial, err := svc.GetSidebarWidth()
+	if err != nil {
+		t.Fatalf("GetSidebarWidth failed: %v", err)
+	}
+	if initial != storage.DefaultSidebarWidth {
+		t.Errorf("expected default sidebar width %d, got %d", storage.DefaultSidebarWidth, initial)
+	}
+
+	saved, err := svc.SetSidebarWidth(340)
+	if err != nil {
+		t.Fatalf("SetSidebarWidth(340) failed: %v", err)
+	}
+	if saved != 340 {
+		t.Errorf("expected saved sidebar width 340, got %d", saved)
+	}
+
+	reloadedStore, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore reload failed: %v", err)
+	}
+	reloadedSvc := NewWorkspaceService(reloadedStore)
+
+	afterReload, err := reloadedSvc.GetSidebarWidth()
+	if err != nil {
+		t.Fatalf("reloaded GetSidebarWidth failed: %v", err)
+	}
+	if afterReload != 340 {
+		t.Errorf("expected sidebar width 340 after reload, got %d", afterReload)
+	}
+
+	clamped, err := reloadedSvc.SetSidebarWidth(999)
+	if err != nil {
+		t.Fatalf("SetSidebarWidth(999) failed: %v", err)
+	}
+	if clamped != storage.MaxSidebarWidth {
+		t.Errorf("expected clamped max sidebar width %d, got %d", storage.MaxSidebarWidth, clamped)
+	}
+}

@@ -21,6 +21,9 @@ const (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+//go:embed build/appicon.png
+var appIcon []byte
+
 type windowCloseCoordinator struct {
 	mu        sync.Mutex
 	allow     bool
@@ -93,6 +96,7 @@ func defaultAppOptions(assetsFS embed.FS) application.Options {
 	return application.Options{
 		Name:        "RequestMonkey",
 		Description: "Lightweight, local-first desktop HTTP client",
+		Icon:        appIcon,
 		Services: []application.Service{
 			application.NewService(httpService),
 			application.NewService(workspaceService),
@@ -108,7 +112,7 @@ func defaultAppOptions(assetsFS embed.FS) application.Options {
 
 func defaultWindowOptions() application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Title:            "RequestMonkey",
+		Title:            "Request Monkey",
 		Width:            1200,
 		Height:           800,
 		MinWidth:         900,
@@ -121,6 +125,8 @@ func defaultWindowOptions() application.WebviewWindowOptions {
 func main() {
 	app := application.New(defaultAppOptions(assets))
 	win := app.Window.NewWithOptions(defaultWindowOptions())
+	cleanupWindowIcons := configureWindowIcon(win, appIcon)
+	defer cleanupWindowIcons()
 
 	closeCoord := newWindowCloseCoordinator(
 		closeFlushMaxDuration,

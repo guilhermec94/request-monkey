@@ -6,6 +6,7 @@ import type {
 import { CollectionItem } from "./CollectionItem";
 
 interface WorkspaceSidebarProps {
+  width: number;
   status: string;
   workspacePath: string;
   missingPath: string;
@@ -58,6 +59,7 @@ function getFolderName(fullPath: string): string {
 }
 
 export function WorkspaceSidebar({
+  width,
   status,
   workspacePath,
   missingPath,
@@ -146,7 +148,10 @@ export function WorkspaceSidebar({
   }
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-slate-800 bg-slate-900/60">
+    <aside
+      style={{ width: `${width}px` }}
+      className="flex min-w-0 shrink-0 flex-col border-r border-slate-800 bg-slate-900/60"
+    >
       {/* Workspace Header */}
       <div className="shrink-0 border-b border-slate-800 px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">

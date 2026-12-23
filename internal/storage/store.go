@@ -171,6 +171,34 @@ func (s *Store) SetAutoSave(enabled bool) (bool, error) {
 	return cfg.AutoSave, nil
 }
 
+// GetSidebarWidth returns the persisted sidebar width in pixels (default: DefaultSidebarWidth).
+func (s *Store) GetSidebarWidth() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return 0, err
+	}
+	return cfg.SidebarWidth, nil
+}
+
+// SetSidebarWidth clamps and persists the sidebar width in pixels in the app configuration.
+func (s *Store) SetSidebarWidth(width int) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return 0, err
+	}
+	cfg.SidebarWidth = ClampSidebarWidth(width)
+	if err := saveConfig(s.configPath, cfg); err != nil {
+		return 0, err
+	}
+	return cfg.SidebarWidth, nil
+}
+
 func (s *Store) activeWorkspaceLocked() (string, error) {
 	cfg, err := loadConfig(s.configPath)
 	if err != nil {

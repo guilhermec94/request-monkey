@@ -468,3 +468,75 @@ func TestStore_AutoSaveDefaultAndPersistence(t *testing.T) {
 		t.Errorf("expected auto-save to remain true after reload")
 	}
 }
+
+func TestStore_SidebarWidthDefaultClampingAndPersistence(t *testing.T) {
+	store, configPath := newTestStore(t)
+
+	// Missing config.json defaults to DefaultSidebarWidth.
+	width, err := store.GetSidebarWidth()
+	if err != nil {
+		t.Fatalf("GetSidebarWidth failed: %v", err)
+	}
+	if width != DefaultSidebarWidth {
+		t.Errorf("expected default sidebar width %d, got %d", DefaultSidebarWidth, width)
+	}
+
+	// Legacy config.json without sidebarWidth also defaults to DefaultSidebarWidth.
+	wsDir := t.TempDir()
+	legacyJSON := map[string]any{"workspacePath": wsDir, "autoSave": false}
+	if err := writeJSONAtomic(configPath, legacyJSON); err != nil {
+		t.Fatalf("failed to write legacy config: %v", err)
+	}
+	width, err = store.GetSidebarWidth()
+	if err != nil {
+		t.Fatalf("GetSidebarWidth on legacy config failed: %v", err)
+	}
+	if width != DefaultSidebarWidth {
+		t.Errorf("expected legacy config sidebar width %d, got %d", DefaultSidebarWidth, width)
+	}
+
+	// Setting a valid width persists across reloads and preserves other config fields.
+	saved, err := store.SetSidebarWidth(360)
+	if err != nil {
+		t.Fatalf("SetSidebarWidth(360) failed: %v", err)
+	}
+	if saved != 360 {
+		t.Errorf("expected saved width 360, got %d", saved)
+	}
+
+	reloaded, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	width, err = reloaded.GetSidebarWidth()
+	if err != nil {
+		t.Fatalf("reloaded GetSidebarWidth failed: %v", err)
+	}
+	if width != 360 {
+		t.Errorf("expected persisted sidebar width 360, got %d", width)
+	}
+	autoSave, err := reloaded.GetAutoSave()
+	if err != nil {
+		t.Fatalf("reloaded GetAutoSave failed: %v", err)
+	}
+	if autoSave {
+		t.Errorf("expected SetSidebarWidth to preserve autoSave=false")
+	}
+
+	// Below-minimum and above-maximum widths are clamped.
+	clampedMin, err := reloaded.SetSidebarWidth(50)
+	if err != nil {
+		t.Fatalf("SetSidebarWidth(50) failed: %v", err)
+	}
+	if clampedMin != MinSidebarWidth {
+		t.Errorf("expected clamped min width %d, got %d", MinSidebarWidth, clampedMin)
+	}
+
+	clampedMax, err := reloaded.SetSidebarWidth(1200)
+	if err != nil {
+		t.Fatalf("SetSidebarWidth(1200) failed: %v", err)
+	}
+	if clampedMax != MaxSidebarWidth {
+		t.Errorf("expected clamped max width %d, got %d", MaxSidebarWidth, clampedMax)
+	}
+}

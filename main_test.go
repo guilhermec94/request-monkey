@@ -15,6 +15,9 @@ func TestDefaultAppOptions(t *testing.T) {
 	if opts.Description == "" {
 		t.Error("expected non-empty app Description")
 	}
+	if len(opts.Icon) == 0 {
+		t.Error("expected non-empty embedded app Icon")
+	}
 	if opts.Assets.Handler == nil {
 		t.Error("expected non-nil Assets.Handler")
 	}
@@ -26,8 +29,8 @@ func TestDefaultAppOptions(t *testing.T) {
 func TestDefaultWindowOptions(t *testing.T) {
 	opts := defaultWindowOptions()
 
-	if opts.Title != "RequestMonkey" {
-		t.Errorf("expected window Title %q, got %q", "RequestMonkey", opts.Title)
+	if opts.Title != "Request Monkey" {
+		t.Errorf("expected window Title %q, got %q", "Request Monkey", opts.Title)
 	}
 	if opts.MinWidth <= 0 || opts.MinHeight <= 0 {
 		t.Errorf("expected positive minimum dimensions, got %dx%d", opts.MinWidth, opts.MinHeight)

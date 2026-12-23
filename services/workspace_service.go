@@ -84,6 +84,24 @@ func (s *WorkspaceService) SetAutoSave(enabled bool) (bool, error) {
 	return store.SetAutoSave(enabled)
 }
 
+// GetSidebarWidth returns the persisted sidebar width in pixels.
+func (s *WorkspaceService) GetSidebarWidth() (int, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return 0, err
+	}
+	return store.GetSidebarWidth()
+}
+
+// SetSidebarWidth clamps and persists the sidebar width in pixels and returns the saved value.
+func (s *WorkspaceService) SetSidebarWidth(width int) (int, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return 0, err
+	}
+	return store.SetSidebarWidth(width)
+}
+
 // ListCollections lists all collections in the active workspace.
 func (s *WorkspaceService) ListCollections() ([]CollectionSummary, error) {
 	store, err := s.ensureStore()

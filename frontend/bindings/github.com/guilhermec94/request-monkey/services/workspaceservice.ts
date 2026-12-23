@@ -106,6 +106,13 @@ export function GetRequest(collectionID: string, requestID: string): $Cancellabl
 }
 
 /**
+ * GetSidebarWidth returns the persisted sidebar width in pixels.
+ */
+export function GetSidebarWidth(): $CancellablePromise<number> {
+    return $Call.ByID(1302790047);
+}
+
+/**
  * GetWorkspaceState returns the current workspace availability and loaded collections.
  */
 export function GetWorkspaceState(): $CancellablePromise<$models.WorkspaceState> {
@@ -174,6 +181,13 @@ export function SetActiveEnvironment(id: string): $CancellablePromise<string> {
  */
 export function SetAutoSave(enabled: boolean): $CancellablePromise<boolean> {
     return $Call.ByID(1122911369, enabled);
+}
+
+/**
+ * SetSidebarWidth clamps and persists the sidebar width in pixels and returns the saved value.
+ */
+export function SetSidebarWidth(width: number): $CancellablePromise<number> {
+    return $Call.ByID(4109344971, width);
 }
 
 /**
