@@ -118,6 +118,34 @@ func (s *Store) SelectWorkspace(dirPath string) (WorkspaceState, error) {
 	}, nil
 }
 
+// GetAutoSave returns whether auto-save is enabled in the app configuration (default: true).
+func (s *Store) GetAutoSave() (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return false, err
+	}
+	return cfg.AutoSave, nil
+}
+
+// SetAutoSave persists the auto-save preference in the app configuration.
+func (s *Store) SetAutoSave(enabled bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return false, err
+	}
+	cfg.AutoSave = enabled
+	if err := saveConfig(s.configPath, cfg); err != nil {
+		return false, err
+	}
+	return cfg.AutoSave, nil
+}
+
 func (s *Store) activeWorkspaceLocked() (string, error) {
 	cfg, err := loadConfig(s.configPath)
 	if err != nil {

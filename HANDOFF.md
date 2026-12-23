@@ -1,39 +1,37 @@
 # Handoff
 
-- **Last completed slice:** Slice 07: Saved requests CRUD (plus GitHub Actions CI & README)
+- **Last completed slice:** Slice 07b: Auto-save (optional, 5s)
 - **Commits:**
   - `c1cbddf` (`feat: add saved requests CRUD and manual save`)
   - `44ae68b` (`ci: add GitHub Actions workflow and update README`)
 - **Current state:**
   - Pure-Go `internal/httpclient` (`types.go`, `request.go`, `body.go`, `auth.go`, `client.go`, `DefaultTimeout = 30s`) supports `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, and `none`/`basic`/`bearer` auth with manual header precedence and deterministically sorted response headers.
-  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`) persists minimal app settings (`workspacePath`) in `<os.UserConfigDir()>/RequestMonkey/config.json` and stores collections + typed `SavedRequest` arrays as indented, readable JSON files at `<workspace>/collections/<id>.json` (`schemaVersion: 1`) using atomic writes, stdlib `crypto/rand` UUID v4 IDs, strict ID validation, and full CRUD for both collections and saved requests (`GetRequest`, `CreateRequest`, `UpdateRequest`, `RenameRequest`, `DuplicateRequest`, `DeleteRequest`).
-  - Thin Wails v3 service adapters in `services/` are split cleanly into `*_types.go` (DTOs only), `*_mapper.go` (internal ↔ service converters), and `*_service.go` (`HTTPService` and `WorkspaceService`), wired in `main.go` with interface-based TS bindings regenerated in `frontend/bindings/`.
-  - Frontend coordinates expandable collections (`WorkspaceSidebar.tsx` + `CollectionItem.tsx`) with inline create/rename/duplicate/delete for requests and collections, `SaveRequestModal.tsx` (Save for scratchpad + Save As into any collection), `RequestPanel.tsx` (context header bar with `Collection / Request`, `Unsaved`/`Saving...`/`Saved`/`Save failed` status pills, `New`/`Save`/`Save As`, `RequestDraft` ↔ `SavedRequest` mapping & canonical snapshot serialization), `App.tsx` (active request tracking, `Ctrl+S`/`Cmd+S` manual save, discard-unsaved-changes `ConfirmDialog` guard, delete confirmations), `ResponsePanel.tsx`, `WorkspacePromptModal.tsx`, `AuthEditor.tsx`, `CodeEditor.tsx`, `KeyValueTable.tsx`, `MultipartTable.tsx`, and `utils/errors.ts`.
-  - GitHub Actions CI (`.github/workflows/ci.yml`) runs `gofmt` (app code only, excluding `build/`), `go vet`, `golangci-lint`, `go test -race -v ./...`, TS binding drift check, frontend `tsc --noEmit` & Vite production build, and a 3-OS `wails3 build` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`). `README.md` documents the project, setup, verification commands, and CI.
-  - Full verification (`wails3 generate bindings -clean=true -ts -i`, `gofmt`, `go test ./...`, `go vet ./...`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
+  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`) persists minimal app settings (`workspacePath`, `autoSave` defaulting to `true`) in `<os.UserConfigDir()>/RequestMonkey/config.json` and stores collections + typed `SavedRequest` arrays as indented, readable JSON files at `<workspace>/collections/<id>.json` (`schemaVersion: 1`) using atomic writes, stdlib `crypto/rand` UUID v4 IDs, strict ID validation, and full CRUD for collections and saved requests plus `GetAutoSave` / `SetAutoSave`.
+  - Thin Wails v3 service adapters in `services/` are split cleanly into `*_types.go`, `*_mapper.go`, and `*_service.go` (`HTTPService` and `WorkspaceService`), wired in `main.go` with interface-based TS bindings regenerated in `frontend/bindings/`.
+  - `main.go` hooks `events.Common.WindowClosing` via `windowCloseCoordinator` (cancelling the first close, emitting `app:before-close`, closing once `app:close-ready` arrives or a 3s fallback timer fires) so pending dirty auto-saves flush to disk before the app exits.
+  - Frontend includes `frontend/src/utils/autoSave.ts` (`AutoSaveController`) wired into `App.tsx` and `RequestPanel.tsx`: top-bar `Auto-save` toggle persisted across restarts, 5-second debounced auto-save for already-saved dirty requests only, inline save state (`Unsaved`, `Saving...`, `Saved`, `Save failed` while staying marked `Unsaved` on failure with no blocking popups), cancellation of pending timers on manual save (`Ctrl+S` / Save button), toggle-off, clean revert, or delete, and flushing pending changes to the original request before switching requests, creating/duplicating/switching workspaces, or closing the app.
+  - Zero-dependency frontend unit tests (`frontend/src/utils/autoSave.test.mjs`, run via `npm --prefix frontend test` and in GitHub Actions CI) cover debounce timing, edit resets, skipping clean/scratchpad requests, manual-save & toggle-off cancellation, failure handling, in-flight edits, and flush-on-switch.
+  - Full verification (`wails3 generate bindings -clean=true -ts -i`, `gofmt`, `go vet ./...`, `go test ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Separated `services/` into `*_types.go` (pure DTO structs), `*_mapper.go` (internal ↔ service conversion helpers), and `*_service.go` (thin Wails service methods) for both HTTP and Workspace services.
-  - Kept storage request models (`SavedRequest`, `RequestInput`, `RequestBody`, `RequestAuth`, `KeyValue`, `MultipartField`) owned by `internal/storage` so the on-disk schema stays decoupled from `internal/httpclient`, normalizing empty slices to `[]` and blank defaults (`GET`, `none`, `json`, `text`).
-  - Embedded `Requests []SavedRequestSummary` inside `CollectionSummary` so the expandable sidebar loads collections and their request items in a single IPC call, while full request payloads are fetched via `GetRequest` on open.
-  - Tracked dirty state in the frontend by comparing `serializeRequestDraft(draft)` against `baselineSnapshot` (captured right before async saves so edits typed during an in-flight save remain marked dirty).
-  - Scoped CI `gofmt` and `golangci-lint` to application Go code (excluding Wails's generated `build/` mobile template scripts).
+  - Default `AppConfig.AutoSave` to `true` via `defaultAppConfig()` before `json.Unmarshal`, preserving backwards compatibility with missing or legacy `config.json` files without an `autoSave` key and ensuring `SelectWorkspace` and `SetAutoSave` never clobber each other.
+  - Placed the global `Auto-save` toggle switch in the top bar next to `Environment: None`.
+  - Kept auto-save orchestration in a framework-agnostic `AutoSaveController` (`frontend/src/utils/autoSave.ts`) tested with Node's built-in `node:test` (`autoSave.test.mjs`) to avoid adding npm dependencies.
+  - On switch when auto-save is enabled and a saved request is dirty, flush to the original request before navigating; if flushing fails, remain on the original request with inline `Unsaved` + `Save failed` (no blocking popups, no silent data loss). Keep the discard confirmation dialog for dirty scratchpads or when auto-save is off.
   - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` (interface-based), use `import type` for model types, and pass plain objects to service methods.
-- **Exact next step:** Start **Slice 07b: Auto-save (optional, 5s)** — add `autoSave` (default `true`, persisted across restarts) to `AppConfig` in `internal/storage/config.go` and expose get/set via `WorkspaceService` (regenerate TS bindings), add an `Auto-save` toggle in the UI, debounce automatic saves 5 seconds after the last edit only for already-saved dirty requests, update inline save state (`Unsaved`, `Saving...`, `Saved`, `Save failed`) keeping failed saves marked unsaved without blocking popups, cancel pending auto-save timers on manual save (`Ctrl+S` / Save button), flush pending dirty changes to the original request before switching requests or closing the app, and add Go/frontend tests covering toggle persistence, debounce timing, clean-request skipping, manual-save cancellation, and flushing on switch.
+- **Exact next step:** Start **Slice 08: Environments CRUD & active selector** — add environment storage (`<workspace>/environments/<id>.json`, `schemaVersion: 1`, enabled/disabled key-value variables) and active environment persistence (`activeEnvironmentId` in `AppConfig`, falling back to `None` if deleted/missing) in `internal/storage`, expose CRUD + active environment methods through `WorkspaceService` (regenerate TS bindings), replace the `Environment: None` placeholder in the top bar with a global environment selector dropdown and a simple UI to create/rename/edit/delete environments and variables, and add Go tests covering CRUD and persistence across reloads.
 - **Relevant files:**
   - `internal/storage/config.go`
   - `internal/storage/store.go`
-  - `internal/storage/requests.go`
-  - `internal/storage/requests_test.go`
-  - `services/workspace_types.go`
-  - `services/workspace_mapper.go`
+  - `internal/storage/store_test.go`
   - `services/workspace_service.go`
   - `services/workspace_service_test.go`
+  - `main.go`
+  - `main_test.go`
+  - `frontend/src/utils/autoSave.ts`
+  - `frontend/src/utils/autoSave.test.mjs`
   - `frontend/src/App.tsx`
   - `frontend/src/components/RequestPanel.tsx`
-  - `frontend/src/components/WorkspaceSidebar.tsx`
-  - `frontend/src/components/CollectionItem.tsx`
-  - `frontend/src/components/SaveRequestModal.tsx`
+  - `frontend/package.json`
   - `.github/workflows/ci.yml`
-  - `README.md`
   - `docs/BACKLOG.md`
   - `docs/SPEC.md`

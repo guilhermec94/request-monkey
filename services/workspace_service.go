@@ -64,6 +64,24 @@ func (s *WorkspaceService) SelectWorkspace(path string) (WorkspaceState, error) 
 	return toWorkspaceState(state), nil
 }
 
+// GetAutoSave returns whether auto-save is enabled in the app configuration (default: true).
+func (s *WorkspaceService) GetAutoSave() (bool, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return false, err
+	}
+	return store.GetAutoSave()
+}
+
+// SetAutoSave persists the auto-save preference and returns the updated setting.
+func (s *WorkspaceService) SetAutoSave(enabled bool) (bool, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return false, err
+	}
+	return store.SetAutoSave(enabled)
+}
+
 // ListCollections lists all collections in the active workspace.
 func (s *WorkspaceService) ListCollections() ([]CollectionSummary, error) {
 	store, err := s.ensureStore()

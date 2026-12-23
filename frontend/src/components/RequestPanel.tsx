@@ -366,26 +366,31 @@ export function RequestPanel({
             <span className="shrink-0 rounded-full border border-blue-500/30 bg-blue-500/15 px-2 py-0.5 text-[11px] font-medium text-blue-300">
               Saving...
             </span>
-          ) : saveStatus === "error" ? (
-            <span
-              title={saveError ?? "Save failed"}
-              className="shrink-0 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-300"
-            >
-              Save failed
-            </span>
-          ) : isDirty ? (
-            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-1.5 rounded-full bg-amber-400"
-              />
-              Unsaved
-            </span>
-          ) : isSavedRequest && saveStatus === "saved" ? (
-            <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-              Saved
-            </span>
-          ) : null}
+          ) : (
+            <>
+              {isDirty && (
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                  />
+                  Unsaved
+                </span>
+              )}
+              {saveStatus === "error" ? (
+                <span
+                  title={saveError ?? "Save failed"}
+                  className="shrink-0 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-300"
+                >
+                  Save failed
+                </span>
+              ) : !isDirty && isSavedRequest && saveStatus === "saved" ? (
+                <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                  Saved
+                </span>
+              ) : null}
+            </>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">

@@ -50,7 +50,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Manual save (`Ctrl+S` / button) with a clear indicator when the open request has unsaved changes.
   - Tests ensuring saved requests preserve all fields (method, URL, params, headers, body, auth) across reloads.
 
-- [ ] **Slice 07b: Auto-save (optional, 5s)**
+- [x] **Slice 07b: Auto-save (optional, 5s)**
   - Add an optional `Auto-save` toggle remembered across restarts (default: on).
   - When enabled, save already-saved requests automatically 5 seconds after the last edit, only when dirty.
   - Show save state inline (`Unsaved`, `Saving...`, `Saved`, `Save failed`); on failure, keep it marked unsaved without blocking popups.

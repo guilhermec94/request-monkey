@@ -18,6 +18,13 @@ const (
 // AppConfig stores minimal application-level preferences outside the workspace folder.
 type AppConfig struct {
 	WorkspacePath string `json:"workspacePath"`
+	AutoSave      bool   `json:"autoSave"`
+}
+
+func defaultAppConfig() AppConfig {
+	return AppConfig{
+		AutoSave: true,
+	}
 }
 
 // DefaultConfigPath resolves the OS-appropriate config.json path via os.UserConfigDir().
@@ -33,12 +40,12 @@ func loadConfig(path string) (AppConfig, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return AppConfig{}, nil
+			return defaultAppConfig(), nil
 		}
 		return AppConfig{}, fmt.Errorf("failed to read app config: %w", err)
 	}
 
-	var cfg AppConfig
+	cfg := defaultAppConfig()
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return AppConfig{}, fmt.Errorf("failed to parse app config %q: %w", path, err)
 	}

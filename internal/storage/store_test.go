@@ -380,3 +380,91 @@ func TestWriteJSONAtomic_OverwritesCleanly(t *testing.T) {
 		t.Errorf("expected overwritten value %q, got %q", "2", decoded["v"])
 	}
 }
+
+func TestStore_AutoSaveDefaultAndPersistence(t *testing.T) {
+	store, configPath := newTestStore(t)
+
+	// Missing config.json defaults to auto-save enabled.
+	enabled, err := store.GetAutoSave()
+	if err != nil {
+		t.Fatalf("GetAutoSave failed: %v", err)
+	}
+	if !enabled {
+		t.Errorf("expected default auto-save to be true, got false")
+	}
+
+	// Legacy config.json without autoSave key also defaults to true.
+	wsDir := t.TempDir()
+	legacyJSON := map[string]string{"workspacePath": wsDir}
+	if err := writeJSONAtomic(configPath, legacyJSON); err != nil {
+		t.Fatalf("failed to write legacy config: %v", err)
+	}
+	enabled, err = store.GetAutoSave()
+	if err != nil {
+		t.Fatalf("GetAutoSave on legacy config failed: %v", err)
+	}
+	if !enabled {
+		t.Errorf("expected legacy config without autoSave key to default to true")
+	}
+
+	// Disabling auto-save persists across Store reloads and preserves workspacePath.
+	updated, err := store.SetAutoSave(false)
+	if err != nil {
+		t.Fatalf("SetAutoSave(false) failed: %v", err)
+	}
+	if updated {
+		t.Errorf("expected SetAutoSave(false) to return false")
+	}
+
+	reloaded, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	enabled, err = reloaded.GetAutoSave()
+	if err != nil {
+		t.Fatalf("reloaded GetAutoSave failed: %v", err)
+	}
+	if enabled {
+		t.Errorf("expected auto-save to remain false after reload")
+	}
+	wsState, err := reloaded.GetWorkspaceState()
+	if err != nil {
+		t.Fatalf("reloaded GetWorkspaceState failed: %v", err)
+	}
+	if wsState.Status != WorkspaceStatusReady || wsState.Path != wsDir {
+		t.Errorf("expected SetAutoSave to preserve workspacePath %q, got %+v", wsDir, wsState)
+	}
+
+	// Selecting another workspace preserves autoSave=false.
+	wsDir2 := t.TempDir()
+	if _, err := reloaded.SelectWorkspace(wsDir2); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+	enabled, err = reloaded.GetAutoSave()
+	if err != nil {
+		t.Fatalf("GetAutoSave after SelectWorkspace failed: %v", err)
+	}
+	if enabled {
+		t.Errorf("expected SelectWorkspace to preserve autoSave=false")
+	}
+
+	// Re-enabling auto-save persists across reloads.
+	updated, err = reloaded.SetAutoSave(true)
+	if err != nil {
+		t.Fatalf("SetAutoSave(true) failed: %v", err)
+	}
+	if !updated {
+		t.Errorf("expected SetAutoSave(true) to return true")
+	}
+	reloadedAgain, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore second reload failed: %v", err)
+	}
+	enabled, err = reloadedAgain.GetAutoSave()
+	if err != nil {
+		t.Fatalf("second reload GetAutoSave failed: %v", err)
+	}
+	if !enabled {
+		t.Errorf("expected auto-save to remain true after reload")
+	}
+}

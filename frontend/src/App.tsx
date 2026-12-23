@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialogs } from "@wailsio/runtime";
+import { Dialogs, Events } from "@wailsio/runtime";
 import {
   HTTPService,
   WorkspaceService,
   type CollectionSummary,
   type HTTPResponse,
+  type SaveRequestInput,
   type SavedRequest,
   type SavedRequestSummary,
   type WorkspaceState,
@@ -23,7 +24,15 @@ import { ResponsePanel } from "./components/ResponsePanel";
 import { SaveRequestModal } from "./components/SaveRequestModal";
 import { WorkspacePromptModal } from "./components/WorkspacePromptModal";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar";
+import {
+  AUTO_SAVE_DELAY_MS,
+  AutoSaveController,
+  type AutoSaveCandidate,
+} from "./utils/autoSave";
 import { extractErrorMessage, isDialogCancelledError } from "./utils/errors";
+
+const EVENT_BEFORE_CLOSE = "app:before-close";
+const EVENT_CLOSE_READY = "app:close-ready";
 
 const INITIAL_WORKSPACE_STATE: WorkspaceState = {
   status: "unconfigured",
@@ -69,6 +78,8 @@ function App() {
     "idle"
   );
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
+  const [isUpdatingAutoSave, setIsUpdatingAutoSave] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [response, setResponse] = useState<HTTPResponse | null>(null);
@@ -111,6 +122,100 @@ function App() {
   const canSaveToWorkspace =
     workspaceState.status === "ready" && collections.length > 0;
 
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const currentSnapshotRef = useRef(currentSnapshot);
+  currentSnapshotRef.current = currentSnapshot;
+  const baselineSnapshotRef = useRef(baselineSnapshot);
+  baselineSnapshotRef.current = baselineSnapshot;
+  const activeSavedRefCurrent = useRef(activeSavedRef);
+  activeSavedRefCurrent.current = activeSavedRef;
+  const autoSaveEnabledRef = useRef(autoSaveEnabled);
+  autoSaveEnabledRef.current = autoSaveEnabled;
+  const isFlushingNavigationRef = useRef(false);
+
+  const performSavedRequestUpdateRef = useRef<
+    (candidate: AutoSaveCandidate<SaveRequestInput>) => Promise<void>
+  >(async () => {});
+
+  const autoSaveControllerRef = useRef<AutoSaveController<SaveRequestInput> | null>(
+    null
+  );
+  if (autoSaveControllerRef.current === null) {
+    autoSaveControllerRef.current = new AutoSaveController<SaveRequestInput>({
+      delayMs: AUTO_SAVE_DELAY_MS,
+      initialEnabled: true,
+      getPendingCandidate: () => {
+        const target = activeSavedRefCurrent.current;
+        if (!target) {
+          return null;
+        }
+        const snapshot = currentSnapshotRef.current;
+        if (snapshot === baselineSnapshotRef.current) {
+          return null;
+        }
+        return {
+          target: { ...target },
+          snapshot,
+          payload: toSaveRequestInput(target.name, draftRef.current),
+        };
+      },
+      performSave: (candidate) => performSavedRequestUpdateRef.current(candidate),
+    });
+  }
+
+  performSavedRequestUpdateRef.current = async (candidate) => {
+    setIsSaving(true);
+    setSaveError(null);
+
+    try {
+      await WorkspaceService.UpdateRequest(
+        candidate.target.collectionId,
+        candidate.target.requestId,
+        candidate.payload
+      );
+
+      const currentTarget = activeSavedRefCurrent.current;
+      const stillOnTarget =
+        currentTarget !== null &&
+        currentTarget.collectionId === candidate.target.collectionId &&
+        currentTarget.requestId === candidate.target.requestId;
+
+      if (stillOnTarget) {
+        baselineSnapshotRef.current = candidate.snapshot;
+        setBaselineSnapshot(candidate.snapshot);
+        if (currentSnapshotRef.current === candidate.snapshot) {
+          setSaveStatus("saved");
+        } else {
+          setSaveStatus("idle");
+        }
+        setSaveError(null);
+      }
+
+      try {
+        await refreshCollections();
+      } catch (refreshErr: unknown) {
+        setWorkspaceError(
+          extractErrorMessage(refreshErr, "Failed to refresh collections.")
+        );
+      }
+    } catch (err: unknown) {
+      const currentTarget = activeSavedRefCurrent.current;
+      const stillOnTarget =
+        currentTarget !== null &&
+        currentTarget.collectionId === candidate.target.collectionId &&
+        currentTarget.requestId === candidate.target.requestId;
+
+      if (stillOnTarget) {
+        setSaveStatus("error");
+        setSaveError(extractErrorMessage(err, "Failed to save request."));
+      }
+      throw err;
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const activeCollectionName = useMemo(() => {
     if (!activeSavedRef) {
       return null;
@@ -137,34 +242,74 @@ function App() {
   useEffect(() => {
     let active = true;
 
-    async function loadWorkspace() {
-      try {
-        const state = await WorkspaceService.GetWorkspaceState();
-        if (!active) {
-          return;
-        }
+    async function loadInitialState() {
+      const [workspaceResult, autoSaveResult] = await Promise.allSettled([
+        WorkspaceService.GetWorkspaceState(),
+        WorkspaceService.GetAutoSave(),
+      ]);
+
+      if (!active) {
+        return;
+      }
+
+      if (workspaceResult.status === "fulfilled") {
         setWorkspaceState({
-          ...state,
-          collections: state.collections ?? [],
+          ...workspaceResult.value,
+          collections: workspaceResult.value.collections ?? [],
         });
         setWorkspaceError(null);
-      } catch (err: unknown) {
-        if (!active) {
-          return;
-        }
+      } else {
         setWorkspaceError(
-          extractErrorMessage(err, "Failed to load workspace state.")
+          extractErrorMessage(
+            workspaceResult.reason,
+            "Failed to load workspace state."
+          )
         );
-      } finally {
-        if (active) {
-          setWorkspaceLoading(false);
-        }
       }
+
+      if (autoSaveResult.status === "fulfilled") {
+        setAutoSaveEnabled(autoSaveResult.value);
+        autoSaveEnabledRef.current = autoSaveResult.value;
+        autoSaveControllerRef.current?.setEnabled(autoSaveResult.value);
+      }
+
+      setWorkspaceLoading(false);
     }
 
-    void loadWorkspace();
+    void loadInitialState();
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = autoSaveControllerRef.current;
+    if (!controller) {
+      return;
+    }
+    controller.setEnabled(autoSaveEnabled);
+    controller.notifyChange();
+  }, [autoSaveEnabled, currentSnapshot, baselineSnapshot, activeSavedRef]);
+
+  useEffect(() => {
+    const controller = autoSaveControllerRef.current;
+    return () => {
+      controller?.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = Events.On(EVENT_BEFORE_CLOSE, () => {
+      void (async () => {
+        try {
+          await autoSaveControllerRef.current?.flush();
+        } finally {
+          await Events.Emit(EVENT_CLOSE_READY, null);
+        }
+      })();
+    });
+    return () => {
+      unsubscribe();
     };
   }, []);
 
@@ -190,27 +335,95 @@ function App() {
     collectionId: string,
     req: SavedRequest
   ) {
+    autoSaveControllerRef.current?.cancelPending();
     resetResponseState();
     const nextDraft = savedRequestToDraft(req);
-    setDraft(nextDraft);
-    setBaselineSnapshot(serializeRequestDraft(nextDraft));
-    setActiveSavedRef({
+    const nextSnapshot = serializeRequestDraft(nextDraft);
+    const nextRef: ActiveSavedRef = {
       collectionId,
       requestId: req.id,
       name: req.name,
-    });
+    };
+    draftRef.current = nextDraft;
+    currentSnapshotRef.current = nextSnapshot;
+    baselineSnapshotRef.current = nextSnapshot;
+    activeSavedRefCurrent.current = nextRef;
+    setDraft(nextDraft);
+    setBaselineSnapshot(nextSnapshot);
+    setActiveSavedRef(nextRef);
     setSaveStatus("idle");
     setSaveError(null);
   }
 
   function resetEditorToEmpty() {
+    autoSaveControllerRef.current?.cancelPending();
     resetResponseState();
     const emptyDraft = createEmptyRequestDraft();
+    const emptySnapshot = serializeRequestDraft(emptyDraft);
+    draftRef.current = emptyDraft;
+    currentSnapshotRef.current = emptySnapshot;
+    baselineSnapshotRef.current = emptySnapshot;
+    activeSavedRefCurrent.current = null;
     setDraft(emptyDraft);
-    setBaselineSnapshot(serializeRequestDraft(emptyDraft));
+    setBaselineSnapshot(emptySnapshot);
     setActiveSavedRef(null);
     setSaveStatus("idle");
     setSaveError(null);
+  }
+
+  async function flushAutoSaveIfApplicable(): Promise<boolean> {
+    if (isFlushingNavigationRef.current) {
+      return false;
+    }
+    const controller = autoSaveControllerRef.current;
+    if (!controller) {
+      return true;
+    }
+    if (!autoSaveEnabledRef.current || activeSavedRefCurrent.current === null) {
+      return true;
+    }
+    const hasPendingChanges =
+      currentSnapshotRef.current !== baselineSnapshotRef.current ||
+      controller.isSaving();
+    if (!hasPendingChanges) {
+      return true;
+    }
+
+    isFlushingNavigationRef.current = true;
+    try {
+      return await controller.flush();
+    } finally {
+      isFlushingNavigationRef.current = false;
+    }
+  }
+
+  async function handleToggleAutoSave() {
+    if (isUpdatingAutoSave) {
+      return;
+    }
+
+    const previous = autoSaveEnabled;
+    const next = !previous;
+    setIsUpdatingAutoSave(true);
+    setAutoSaveEnabled(next);
+    autoSaveEnabledRef.current = next;
+    autoSaveControllerRef.current?.setEnabled(next);
+
+    try {
+      const persisted = await WorkspaceService.SetAutoSave(next);
+      setAutoSaveEnabled(persisted);
+      autoSaveEnabledRef.current = persisted;
+      autoSaveControllerRef.current?.setEnabled(persisted);
+    } catch (err: unknown) {
+      setAutoSaveEnabled(previous);
+      autoSaveEnabledRef.current = previous;
+      autoSaveControllerRef.current?.setEnabled(previous);
+      setWorkspaceError(
+        extractErrorMessage(err, "Failed to update auto-save preference.")
+      );
+    } finally {
+      setIsUpdatingAutoSave(false);
+    }
   }
 
   function expandCollection(collectionId: string) {
@@ -283,8 +496,16 @@ function App() {
     }
   }
 
-  function handleRequestSelectWorkspace() {
+  async function handleRequestSelectWorkspace() {
     if (isDirty) {
+      if (autoSaveEnabled && activeSavedRef !== null) {
+        const flushed = await flushAutoSaveIfApplicable();
+        if (!flushed) {
+          return;
+        }
+        void performSelectWorkspace();
+        return;
+      }
       setPendingDiscardAction({ type: "switch-workspace" });
       return;
     }
@@ -329,6 +550,9 @@ function App() {
     }
 
     const deletedId = pendingDeleteCollection.id;
+    if (activeSavedRef?.collectionId === deletedId) {
+      autoSaveControllerRef.current?.cancelPending();
+    }
     setIsDeletingCollection(true);
     setWorkspaceError(null);
     try {
@@ -368,7 +592,7 @@ function App() {
     }
   }
 
-  function handleSelectRequest(
+  async function handleSelectRequest(
     collectionId: string,
     requestId: string,
     requestName: string
@@ -381,6 +605,14 @@ function App() {
     }
 
     if (isDirty) {
+      if (autoSaveEnabled && activeSavedRef !== null) {
+        const flushed = await flushAutoSaveIfApplicable();
+        if (!flushed) {
+          return;
+        }
+        await performOpenRequest(collectionId, requestId);
+        return;
+      }
       setPendingDiscardAction({
         type: "open-request",
         collectionId,
@@ -390,11 +622,19 @@ function App() {
       return;
     }
 
-    void performOpenRequest(collectionId, requestId);
+    await performOpenRequest(collectionId, requestId);
   }
 
-  function handleNewRequest() {
+  async function handleNewRequest() {
     if (isDirty) {
+      if (autoSaveEnabled && activeSavedRef !== null) {
+        const flushed = await flushAutoSaveIfApplicable();
+        if (!flushed) {
+          return;
+        }
+        resetEditorToEmpty();
+        return;
+      }
       setPendingDiscardAction({ type: "new-request" });
       return;
     }
@@ -406,6 +646,11 @@ function App() {
     name: string
   ): Promise<boolean> {
     setWorkspaceError(null);
+    let canSwitchToCreated = !isDirty;
+    if (isDirty && autoSaveEnabled && activeSavedRef !== null) {
+      canSwitchToCreated = await flushAutoSaveIfApplicable();
+    }
+
     try {
       const created = await WorkspaceService.CreateRequest(collectionId, {
         name,
@@ -429,7 +674,7 @@ function App() {
       });
       await refreshCollections();
       expandCollection(collectionId);
-      if (!isDirty) {
+      if (canSwitchToCreated) {
         loadSavedRequestIntoEditor(collectionId, created);
       }
       return true;
@@ -452,6 +697,15 @@ function App() {
         name
       );
       await refreshCollections();
+      if (
+        activeSavedRefCurrent.current?.collectionId === collectionId &&
+        activeSavedRefCurrent.current?.requestId === requestId
+      ) {
+        activeSavedRefCurrent.current = {
+          ...activeSavedRefCurrent.current,
+          name: renamed.name,
+        };
+      }
       setActiveSavedRef((prev) =>
         prev &&
         prev.collectionId === collectionId &&
@@ -471,6 +725,11 @@ function App() {
     requestId: string
   ): Promise<void> {
     setWorkspaceError(null);
+    let canSwitchToDuplicated = !isDirty;
+    if (isDirty && autoSaveEnabled && activeSavedRef !== null) {
+      canSwitchToDuplicated = await flushAutoSaveIfApplicable();
+    }
+
     try {
       const duplicated = await WorkspaceService.DuplicateRequest(
         collectionId,
@@ -479,7 +738,7 @@ function App() {
       );
       await refreshCollections();
       expandCollection(collectionId);
-      if (!isDirty) {
+      if (canSwitchToDuplicated) {
         loadSavedRequestIntoEditor(collectionId, duplicated);
       }
     } catch (err: unknown) {
@@ -495,6 +754,12 @@ function App() {
     }
 
     const { collection, request } = pendingDeleteRequest;
+    if (
+      activeSavedRef?.collectionId === collection.id &&
+      activeSavedRef.requestId === request.id
+    ) {
+      autoSaveControllerRef.current?.cancelPending();
+    }
     setIsDeletingRequest(true);
     setWorkspaceError(null);
     try {
@@ -516,11 +781,10 @@ function App() {
   }
 
   async function handleSave() {
-    if (isSaving) {
-      return;
-    }
-
     if (!activeSavedRef) {
+      if (isSaving) {
+        return;
+      }
       if (canSaveToWorkspace) {
         setSaveModalError(null);
         setSaveModalMode("save");
@@ -528,32 +792,7 @@ function App() {
       return;
     }
 
-    if (!isDirty) {
-      return;
-    }
-
-    const targetRef = activeSavedRef;
-    const snapshotBeingSaved = currentSnapshot;
-    const payload = toSaveRequestInput(targetRef.name, draft);
-
-    setIsSaving(true);
-    setSaveError(null);
-
-    try {
-      await WorkspaceService.UpdateRequest(
-        targetRef.collectionId,
-        targetRef.requestId,
-        payload
-      );
-      setBaselineSnapshot(snapshotBeingSaved);
-      setSaveStatus("saved");
-      await refreshCollections();
-    } catch (err: unknown) {
-      setSaveStatus("error");
-      setSaveError(extractErrorMessage(err, "Failed to save request."));
-    } finally {
-      setIsSaving(false);
-    }
+    await autoSaveControllerRef.current?.saveManual();
   }
 
   function handleOpenSaveAs() {
@@ -569,6 +808,7 @@ function App() {
       return;
     }
 
+    autoSaveControllerRef.current?.cancelPending();
     const snapshotBeingSaved = currentSnapshot;
     const payload = toSaveRequestInput(name, draft);
 
@@ -582,11 +822,14 @@ function App() {
       );
       await refreshCollections();
       expandCollection(collectionId);
-      setActiveSavedRef({
+      const nextRef: ActiveSavedRef = {
         collectionId,
         requestId: created.id,
         name: created.name,
-      });
+      };
+      activeSavedRefCurrent.current = nextRef;
+      baselineSnapshotRef.current = snapshotBeingSaved;
+      setActiveSavedRef(nextRef);
       setBaselineSnapshot(snapshotBeingSaved);
       setSaveStatus("saved");
       setSaveError(null);
@@ -704,7 +947,35 @@ function App() {
             RequestMonkey
           </span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoSaveEnabled}
+            aria-label="Toggle auto-save"
+            disabled={isUpdatingAutoSave}
+            onClick={() => void handleToggleAutoSave()}
+            title={
+              autoSaveEnabled
+                ? "Auto-save is on (saves dirty requests after 5s of inactivity)"
+                : "Auto-save is off (use Ctrl+S or Save button to save)"
+            }
+            className="inline-flex cursor-pointer items-center gap-2 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <span>Auto-save</span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                autoSaveEnabled ? "bg-blue-600" : "bg-slate-600"
+              }`}
+            >
+              <span
+                className={`inline-block h-3 w-3 rounded-full bg-white transition-transform ${
+                  autoSaveEnabled ? "translate-x-3.5" : "translate-x-0.5"
+                }`}
+              />
+            </span>
+          </button>
           <div className="rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-400">
             Environment: None
           </div>
@@ -728,11 +999,13 @@ function App() {
           isPickingWorkspace={isPickingWorkspace}
           error={workspaceError}
           onDismissError={() => setWorkspaceError(null)}
-          onSelectWorkspace={handleRequestSelectWorkspace}
+          onSelectWorkspace={() => void handleRequestSelectWorkspace()}
           onCreateCollection={handleCreateCollection}
           onRenameCollection={handleRenameCollection}
           onRequestDeleteCollection={setPendingDeleteCollection}
-          onSelectRequest={handleSelectRequest}
+          onSelectRequest={(collectionId, requestId, requestName) =>
+            void handleSelectRequest(collectionId, requestId, requestName)
+          }
           onCreateRequest={handleCreateRequest}
           onRenameRequest={handleRenameRequest}
           onDuplicateRequest={handleDuplicateRequest}
@@ -762,7 +1035,7 @@ function App() {
             canSaveToWorkspace={canSaveToWorkspace}
             onSave={() => void handleSave()}
             onSaveAs={handleOpenSaveAs}
-            onNewRequest={handleNewRequest}
+            onNewRequest={() => void handleNewRequest()}
             isLoading={isLoading}
             onSend={() => void handleSend()}
             onCancel={handleCancel}
@@ -783,7 +1056,7 @@ function App() {
         missingPath={workspaceState.missingPath}
         isSelecting={isPickingWorkspace}
         error={workspaceError}
-        onSelectWorkspace={handleRequestSelectWorkspace}
+        onSelectWorkspace={() => void handleRequestSelectWorkspace()}
         onDismiss={() => setPromptDismissed(true)}
       />
 

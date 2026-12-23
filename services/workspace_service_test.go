@@ -209,3 +209,45 @@ func TestWorkspaceService_SavedRequestsCRUD(t *testing.T) {
 		t.Errorf("unexpected reloaded request: %+v", reloadedReq)
 	}
 }
+
+func TestWorkspaceService_AutoSaveTogglePersistence(t *testing.T) {
+	svc, configPath := newTestWorkspaceService(t)
+
+	initial, err := svc.GetAutoSave()
+	if err != nil {
+		t.Fatalf("GetAutoSave failed: %v", err)
+	}
+	if !initial {
+		t.Errorf("expected default auto-save true, got false")
+	}
+
+	disabled, err := svc.SetAutoSave(false)
+	if err != nil {
+		t.Fatalf("SetAutoSave(false) failed: %v", err)
+	}
+	if disabled {
+		t.Errorf("expected SetAutoSave(false) to return false")
+	}
+
+	reloadedStore, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore reload failed: %v", err)
+	}
+	reloadedSvc := NewWorkspaceService(reloadedStore)
+
+	afterReload, err := reloadedSvc.GetAutoSave()
+	if err != nil {
+		t.Fatalf("reloaded GetAutoSave failed: %v", err)
+	}
+	if afterReload {
+		t.Errorf("expected auto-save false after reload, got true")
+	}
+
+	reenabled, err := reloadedSvc.SetAutoSave(true)
+	if err != nil {
+		t.Fatalf("SetAutoSave(true) failed: %v", err)
+	}
+	if !reenabled {
+		t.Errorf("expected SetAutoSave(true) to return true")
+	}
+}

@@ -50,6 +50,13 @@ export function DuplicateRequest(collectionID: string, requestID: string, newNam
 }
 
 /**
+ * GetAutoSave returns whether auto-save is enabled in the app configuration (default: true).
+ */
+export function GetAutoSave(): $CancellablePromise<boolean> {
+    return $Call.ByID(4006636301);
+}
+
+/**
  * GetRequest loads a saved request from a collection in the active workspace.
  */
 export function GetRequest(collectionID: string, requestID: string): $CancellablePromise<$models.SavedRequest> {
@@ -89,6 +96,13 @@ export function RenameRequest(collectionID: string, requestID: string, name: str
  */
 export function SelectWorkspace(path: string): $CancellablePromise<$models.WorkspaceState> {
     return $Call.ByID(3835618130, path);
+}
+
+/**
+ * SetAutoSave persists the auto-save preference and returns the updated setting.
+ */
+export function SetAutoSave(enabled: boolean): $CancellablePromise<boolean> {
+    return $Call.ByID(1122911369, enabled);
 }
 
 /**
