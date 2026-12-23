@@ -1,26 +1,37 @@
 # RequestMonkey
 
 [![CI](https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml/badge.svg)](https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml)
+[![Release](https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml/badge.svg)](https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml)
 
 A fast, lightweight, local-first desktop HTTP client built as a focused alternative to Postman. Powered by **Wails v3 (Go)** and **React + TypeScript (Vite)**.
 
 ## Core Principles
 
 - **No account required:** 100% offline and local-first, with zero telemetry or cloud dependency.
-- **Plain, inspectable data:** Collections and saved requests are stored as readable, Git-friendly JSON files in a workspace folder you choose.
+- **Plain, inspectable data:** Collections, requests, and environments are stored as readable, Git-friendly JSON files in a workspace folder you choose.
 - **Native HTTP execution:** All HTTP requests execute in Go (`net/http`), avoiding browser CORS and restricted header limits.
 - **Minimalist by design:** Focused on organizing and running HTTP requests quickly without bloat.
 
-## Current Features (MVP Progress)
+## Download & Releases
 
-- Execute `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS` requests with timeout and in-flight cancellation.
-- Configurable query parameters and custom headers with per-row enable/disable toggles.
-- Request body editor supporting `None`, `Raw` (JSON, Text, XML with CodeMirror 6), `x-www-form-urlencoded`, and `multipart/form-data` (text fields + local file paths via native OS picker).
-- Authentication support for `None`, `Basic Auth`, and `Bearer Token` (with manual `Authorization` header precedence).
-- Response viewer with status code/text, elapsed time, payload size, formatted/raw JSON body viewer, and response headers tab.
-- Local workspace folder selection & switching, plus full CRUD for collections and saved requests (expandable sidebar, open, save with `Ctrl+S`, Save As, duplicate, rename, delete, and unsaved-changes indicators).
+Prebuilt desktop installers and checksums (`SHA256SUMS.txt`) will be published on the [GitHub Releases](https://github.com/guilhermec94/request-monkey/releases) page:
 
-See [docs/SPEC.md](docs/SPEC.md) for the full product specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap and slice-by-slice progress.
+- **Windows:** NSIS installer (`RequestMonkey-<version>-windows-amd64-installer.exe`) and standalone portable binary (`RequestMonkey-<version>-windows-amd64-portable.exe`)
+- **macOS:** Universal Apple Silicon + Intel disk image (`RequestMonkey-<version>-macos-universal.dmg`)
+- **Linux:** `.deb`, `.rpm`, and `.AppImage` packages (`RequestMonkey-<version>-linux-amd64.{deb,rpm,AppImage}`)
+
+## Features (v1 MVP)
+
+- **HTTP Execution:** Send `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS` requests with timeout and in-flight cancellation.
+- **Params, Headers & Bodies:** Key-value editors with per-row enable/disable toggles; `None`, `Raw` (JSON, Text, XML with CodeMirror 6), `x-www-form-urlencoded`, and `multipart/form-data` (text fields + local file paths via native OS picker).
+- **Authentication:** `None`, `Basic Auth`, and `Bearer Token` (with manual `Authorization` header precedence).
+- **Response Viewer:** Status code/text, elapsed time, payload size, formatted/raw JSON body viewer, and response headers tab.
+- **Workspaces, Collections & Auto-Save:** Local workspace folder selection & switching, full CRUD for collections and saved requests, inline save-state indicators (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that flushes pending edits on switch or close.
+- **Environments & Variables:** Full CRUD for environments and enabled/disabled variables, global active environment selector, single-pass `{{var_name}}` interpolation across all request fields (with unresolved-variable warnings), and fresh-per-send built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`).
+- **Import & Export:** Versioned RequestMonkey-native JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles via native OS file dialogs.
+- **Desktop Polish:** Global keyboard shortcuts (`Ctrl/Cmd+Enter` to send even from the raw body editor, `Ctrl/Cmd+S` to save) and dynamic window title reflecting the active request and unsaved state.
+
+See [docs/SPEC.md](docs/SPEC.md) for the full product specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap (including upcoming v2 OpenAPI viewer and v3 local mock servers).
 
 ## Tech Stack & Architecture
 
@@ -31,8 +42,10 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product specification and [docs/BA
 
 ### Local Data Storage
 
-- **App settings:** Minimal settings file stored at `<os.UserConfigDir()>/RequestMonkey/config.json` (remembers the active workspace path).
-- **Workspace data:** Each collection is persisted atomically as an indented JSON file at `<workspace>/collections/<id>.json` (`schemaVersion: 1`).
+- **App settings:** Minimal settings file stored at `<os.UserConfigDir()>/RequestMonkey/config.json` (remembers `workspacePath`, `autoSave`, and `activeEnvironmentId`).
+- **Workspace data:** Persisted atomically as indented JSON files (`schemaVersion: 1`):
+  - Collections & saved requests: `<workspace>/collections/<id>.json`
+  - Environments & variables: `<workspace>/environments/<id>.json`
 
 ## Prerequisites
 
@@ -42,9 +55,9 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product specification and [docs/BA
   ```bash
   go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
   ```
-- **Linux only:** GTK 3 and WebKit2GTK development headers:
+- **Linux only:** GTK 4 and WebKitGTK 6.0 development headers:
   ```bash
-  sudo apt-get install -y pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+  sudo apt-get install -y pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
   ```
 
 ## Getting Started
@@ -73,15 +86,29 @@ gofmt -l main.go main_test.go internal services
 go vet ./...
 go test -race ./...
 
-# Frontend typecheck & production bundle
+# Frontend tests, typecheck & production bundle
+npm --prefix frontend test
 cd frontend && npx tsc --noEmit
 npm --prefix frontend run build
+
+# Release script tests & dry-run version bump
+node --test scripts/bump-version.test.mjs
+node scripts/bump-version.mjs --dry-run patch
 ```
 
-## CI
+## CI & Releases
 
-GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs automatically on pushes and pull requests to `main`:
+### Continuous Integration ([.github/workflows/ci.yml](.github/workflows/ci.yml))
+
+Runs automatically on pushes and pull requests to `main`:
 
 - **Go:** `gofmt`, `go vet`, `golangci-lint`, `go test -race ./...`, and TypeScript binding freshness check.
-- **Frontend:** `npm ci`, `npx tsc --noEmit`, and `npm run build`.
+- **Frontend & Scripts:** `npm ci`, `npx tsc --noEmit`, `npm test`, `node --test scripts/bump-version.test.mjs`, and `npm run build`.
 - **Desktop Build:** Full `wails3 build` matrix across `ubuntu-latest`, `windows-latest`, and `macos-latest`.
+
+### Release Pipeline ([.github/workflows/release.yml](.github/workflows/release.yml))
+
+Supports two release flows:
+
+1. **Manual workflow dispatch (recommended):** Run **Actions → Release → Run workflow** and select `patch`, `minor`, `major`, or `custom` (with an explicit version such as `1.0.0`). The pipeline verifies tests, bumps all version manifests via [scripts/bump-version.mjs](scripts/bump-version.mjs), commits `chore(release): vX.Y.Z`, pushes the annotated `vX.Y.Z` tag, builds installers for Windows, macOS, and Linux, and publishes the GitHub Release with `SHA256SUMS.txt` and auto-generated release notes.
+2. **Tag push:** Pushing any `v*.*.*` tag triggers the verification, cross-platform installer build matrix, and GitHub Release publication automatically.
