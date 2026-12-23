@@ -33,6 +33,18 @@ export interface EnvironmentInput {
 }
 
 /**
+ * ExportResult summarizes a completed collection, environment, or bundle export.
+ */
+export interface ExportResult {
+    "type": string;
+    "path": string;
+    "collectionName": string;
+    "environmentName": string;
+    "requestCount": number;
+    "environmentCount": number;
+}
+
+/**
  * HTTPAuth is the frontend-facing request authentication configuration.
  */
 export interface HTTPAuth {

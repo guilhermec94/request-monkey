@@ -22,6 +22,7 @@ interface WorkspaceSidebarProps {
   onSelectWorkspace: () => void;
   onCreateCollection: (name: string) => Promise<boolean>;
   onRenameCollection: (id: string, name: string) => Promise<boolean>;
+  onExportCollection: (collection: CollectionSummary) => void;
   onRequestDeleteCollection: (collection: CollectionSummary) => void;
   onSelectRequest: (
     collectionId: string,
@@ -71,6 +72,7 @@ export function WorkspaceSidebar({
   onSelectWorkspace,
   onCreateCollection,
   onRenameCollection,
+  onExportCollection,
   onRequestDeleteCollection,
   onSelectRequest,
   onCreateRequest,
@@ -332,6 +334,7 @@ export function WorkspaceSidebar({
                       setRenamingCollectionId(null)
                     }
                     onRenameCollection={onRenameCollection}
+                    onExportCollection={onExportCollection}
                     onRequestDeleteCollection={onRequestDeleteCollection}
                     activeCollectionId={activeCollectionId}
                     activeRequestId={activeRequestId}

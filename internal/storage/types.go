@@ -5,10 +5,19 @@ import "errors"
 const (
 	// SchemaVersion is the current on-disk JSON schema version for collections and environments.
 	SchemaVersion = 1
+	// ExportSchemaVersion is the current JSON schema version for RequestMonkey export files.
+	ExportSchemaVersion = 1
 	// CollectionsDirName is the subdirectory inside a workspace where collection JSON files live.
 	CollectionsDirName = "collections"
 	// EnvironmentsDirName is the subdirectory inside a workspace where environment JSON files live.
 	EnvironmentsDirName = "environments"
+)
+
+// Export document types supported by RequestMonkey's native export format.
+const (
+	ExportTypeCollection  = "collection"
+	ExportTypeEnvironment = "environment"
+	ExportTypeBundle      = "bundle"
 )
 
 // Workspace availability statuses returned by GetWorkspaceState and SelectWorkspace.
@@ -20,18 +29,21 @@ const (
 
 // Sentinel errors returned by Store operations.
 var (
-	ErrNoWorkspace            = errors.New("no workspace configured")
-	ErrWorkspaceNotFound      = errors.New("workspace folder not found")
-	ErrWorkspaceNotDir        = errors.New("workspace path is not a directory")
-	ErrCollectionNotFound     = errors.New("collection not found")
-	ErrInvalidCollectionName  = errors.New("collection name is required")
-	ErrInvalidCollectionID    = errors.New("invalid collection id")
-	ErrRequestNotFound        = errors.New("request not found")
-	ErrInvalidRequestName     = errors.New("request name is required")
-	ErrInvalidRequestID       = errors.New("invalid request id")
-	ErrEnvironmentNotFound    = errors.New("environment not found")
-	ErrInvalidEnvironmentName = errors.New("environment name is required")
-	ErrInvalidEnvironmentID   = errors.New("invalid environment id")
+	ErrNoWorkspace             = errors.New("no workspace configured")
+	ErrWorkspaceNotFound       = errors.New("workspace folder not found")
+	ErrWorkspaceNotDir         = errors.New("workspace path is not a directory")
+	ErrCollectionNotFound      = errors.New("collection not found")
+	ErrInvalidCollectionName   = errors.New("collection name is required")
+	ErrInvalidCollectionID     = errors.New("invalid collection id")
+	ErrRequestNotFound         = errors.New("request not found")
+	ErrInvalidRequestName      = errors.New("request name is required")
+	ErrInvalidRequestID        = errors.New("invalid request id")
+	ErrEnvironmentNotFound     = errors.New("environment not found")
+	ErrInvalidEnvironmentName  = errors.New("environment name is required")
+	ErrInvalidEnvironmentID    = errors.New("invalid environment id")
+	ErrInvalidExportPath       = errors.New("export file path is required")
+	ErrExportPathIsDirectory   = errors.New("export destination is a directory")
+	ErrEmptyBundleEnvironments = errors.New("at least one environment must be selected for a bundle export")
 )
 
 // KeyValue represents a persisted key-value entry such as a query parameter,

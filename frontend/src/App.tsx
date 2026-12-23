@@ -6,6 +6,7 @@ import {
   type CollectionSummary,
   type Environment,
   type EnvironmentInput,
+  type ExportResult,
   type HTTPResponse,
   type SaveRequestInput,
   type SavedRequest,
@@ -14,6 +15,10 @@ import {
 } from "../bindings/github.com/guilhermec94/request-monkey/services";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { EnvironmentManagerModal } from "./components/EnvironmentManagerModal";
+import {
+  ExportModal,
+  type ExportModalInitialTarget,
+} from "./components/ExportModal";
 import {
   RequestPanel,
   createEmptyRequestDraft,
@@ -125,6 +130,9 @@ function App() {
   const [environmentModalOpen, setEnvironmentModalOpen] = useState(false);
   const [isUpdatingActiveEnvironment, setIsUpdatingActiveEnvironment] =
     useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportInitialTarget, setExportInitialTarget] =
+    useState<ExportModalInitialTarget | null>(null);
 
   const collections = workspaceState.collections ?? [];
   const environments = workspaceState.environments ?? [];
@@ -260,7 +268,8 @@ function App() {
     pendingDeleteCollection !== null ||
     pendingDeleteRequest !== null ||
     pendingDiscardAction !== null ||
-    environmentModalOpen;
+    environmentModalOpen ||
+    exportModalOpen;
 
   useEffect(() => {
     let active = true;
@@ -1019,6 +1028,41 @@ function App() {
     });
   }
 
+  async function handleOpenExportModal(
+    target: ExportModalInitialTarget | null
+  ) {
+    if (!workspaceReady) {
+      return;
+    }
+    if (isDirty && autoSaveEnabled && activeSavedRef !== null) {
+      await flushAutoSaveIfApplicable();
+    }
+    setExportInitialTarget(target);
+    setExportModalOpen(true);
+  }
+
+  async function handleExportCollection(
+    collectionId: string,
+    destPath: string
+  ): Promise<ExportResult> {
+    return WorkspaceService.ExportCollection(collectionId, destPath);
+  }
+
+  async function handleExportEnvironment(
+    environmentId: string,
+    destPath: string
+  ): Promise<ExportResult> {
+    return WorkspaceService.ExportEnvironment(environmentId, destPath);
+  }
+
+  async function handleExportBundle(
+    collectionId: string,
+    environmentIds: string[],
+    destPath: string
+  ): Promise<ExportResult> {
+    return WorkspaceService.ExportBundle(collectionId, environmentIds, destPath);
+  }
+
   const discardDescription = pendingDiscardAction
     ? pendingDiscardAction.type === "open-request"
       ? `You have unsaved changes in ${
@@ -1043,6 +1087,24 @@ function App() {
           </span>
         </div>
         <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={
+              !workspaceReady ||
+              (collections.length === 0 && environments.length === 0)
+            }
+            onClick={() => void handleOpenExportModal(null)}
+            title={
+              !workspaceReady
+                ? "Select a workspace folder to export"
+                : collections.length === 0 && environments.length === 0
+                  ? "Create a collection or environment before exporting"
+                  : "Export a collection, environment, or bundle to JSON"
+            }
+            className="cursor-pointer rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Export
+          </button>
           <button
             type="button"
             role="switch"
@@ -1148,6 +1210,12 @@ function App() {
           onSelectWorkspace={() => void handleRequestSelectWorkspace()}
           onCreateCollection={handleCreateCollection}
           onRenameCollection={handleRenameCollection}
+          onExportCollection={(collection) =>
+            void handleOpenExportModal({
+              mode: "collection",
+              collectionId: collection.id,
+            })
+          }
           onRequestDeleteCollection={setPendingDeleteCollection}
           onSelectRequest={(collectionId, requestId, requestName) =>
             void handleSelectRequest(collectionId, requestId, requestName)
@@ -1283,7 +1351,28 @@ function App() {
         onUpdateEnvironment={handleUpdateEnvironment}
         onDeleteEnvironment={handleDeleteEnvironment}
         onSelectActiveEnvironment={handleSelectActiveEnvironment}
+        onRequestExportEnvironment={(environmentId) => {
+          setEnvironmentModalOpen(false);
+          void handleOpenExportModal({
+            mode: "environment",
+            environmentId,
+          });
+        }}
         onClose={() => setEnvironmentModalOpen(false)}
+      />
+
+      <ExportModal
+        open={exportModalOpen}
+        workspaceReady={workspaceReady}
+        collections={collections}
+        environments={environments}
+        activeEnvironmentId={activeEnvironmentId}
+        initialTarget={exportInitialTarget}
+        unsavedCollectionId={isDirty ? activeSavedRef?.collectionId ?? null : null}
+        onExportCollection={handleExportCollection}
+        onExportEnvironment={handleExportEnvironment}
+        onExportBundle={handleExportBundle}
+        onClose={() => setExportModalOpen(false)}
       />
     </div>
   );

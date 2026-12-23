@@ -25,6 +25,7 @@ interface EnvironmentManagerModalProps {
   ) => Promise<Environment>;
   onDeleteEnvironment: (id: string) => Promise<void>;
   onSelectActiveEnvironment: (id: string) => Promise<void>;
+  onRequestExportEnvironment: (id: string) => void;
   onClose: () => void;
 }
 
@@ -71,6 +72,7 @@ export function EnvironmentManagerModal({
   onUpdateEnvironment,
   onDeleteEnvironment,
   onSelectActiveEnvironment,
+  onRequestExportEnvironment,
   onClose,
 }: EnvironmentManagerModalProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -629,6 +631,21 @@ export function EnvironmentManagerModal({
                         }`}
                       >
                         {isSelectedActive ? "Active" : "Set Active"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onRequestExportEnvironment(selectedEnvironment.id)
+                        }
+                        disabled={isDirty || isSaving || isUpdatingActive}
+                        title={
+                          isDirty
+                            ? "Save changes before exporting this environment"
+                            : "Export this environment as JSON"
+                        }
+                        className="shrink-0 rounded border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-700 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Export
                       </button>
                     </div>
 

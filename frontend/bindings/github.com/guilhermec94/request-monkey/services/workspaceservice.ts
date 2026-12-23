@@ -64,6 +64,27 @@ export function DuplicateRequest(collectionID: string, requestID: string, newNam
 }
 
 /**
+ * ExportBundle exports a collection together with selected environments from the active workspace to destPath.
+ */
+export function ExportBundle(collectionID: string, environmentIDs: string[] | null, destPath: string): $CancellablePromise<$models.ExportResult> {
+    return $Call.ByID(3443165191, collectionID, environmentIDs, destPath);
+}
+
+/**
+ * ExportCollection exports a single collection from the active workspace to destPath.
+ */
+export function ExportCollection(collectionID: string, destPath: string): $CancellablePromise<$models.ExportResult> {
+    return $Call.ByID(1510625343, collectionID, destPath);
+}
+
+/**
+ * ExportEnvironment exports a single environment from the active workspace to destPath.
+ */
+export function ExportEnvironment(environmentID: string, destPath: string): $CancellablePromise<$models.ExportResult> {
+    return $Call.ByID(616064776, environmentID, destPath);
+}
+
+/**
  * GetAutoSave returns whether auto-save is enabled in the app configuration (default: true).
  */
 export function GetAutoSave(): $CancellablePromise<boolean> {

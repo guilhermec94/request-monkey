@@ -1,35 +1,22 @@
 # Handoff
 
-- **Last completed slice:** Slice 10: Built-in dynamic variables
-- **Commits:**
-  - `13f10d0` (`fix: handle deferred Close errors for golangci-lint`)
-  - `33d1975` (`feat: add environment variable interpolation and unresolved warnings`)
-  - `3d1c857` (`ci: install gtk4 and webkitgtk-6.0 dev packages for Wails v3.1.0`)
-  - `e3c205f` (`feat: add environments CRUD and active environment selector`)
+- **Last completed slice:** Slice 11: Export (collection, environment, or bundle)
+- **Commit:** pending (`feat: add JSON export for collections, environments, and bundles`; previous: `0218fae`)
 - **Current state:**
-  - Pure-Go `internal/httpclient` (`types.go`, `request.go`, `body.go`, `auth.go`, `client.go`, `interpolate.go`, `dynamic_vars.go`, `DefaultTimeout = 30s`) supports `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, `none`/`basic`/`bearer` auth, single-pass `{{var_name}}` variable interpolation, and built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`) evaluated fresh on every send (and per occurrence) across URL, enabled query params, enabled headers, active body (`raw`, enabled `x-www-form-urlencoded`, enabled `multipart/form-data` text fields; file paths untouched), and active auth (`basic` username/password, `bearer` token) without mutating input slices or saved requests.
-  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`) persists minimal app settings (`workspacePath`, `autoSave` defaulting to `true`, `activeEnvironmentId`) in `<os.UserConfigDir()>/RequestMonkey/config.json`, stores collections + typed `SavedRequest` arrays at `<workspace>/collections/<id>.json`, stores environments + enabled/disabled `KeyValue` variables at `<workspace>/environments/<id>.json`, and exposes `GetActiveEnvironment()` with safe fallback to `None` when deleted or missing.
-  - Thin Wails v3 service adapters in `services/` wire `WorkspaceService` into `HTTPService` via `NewHTTPServiceWithWorkspace`. Right before executing a request, `HTTPService.SendRequest` resolves built-in dynamic variables and enabled active-environment variables (last enabled key wins on duplicates), returns `unresolvedVariables` on `HTTPResponse`, and appends unresolved variable context to non-cancel execution errors.
-  - Frontend includes `frontend/src/utils/interpolation.ts` (`BUILTIN_DYNAMIC_VARIABLES`, `extractPlaceholders`, `findUnresolvedVariables` + `interpolation.test.mjs`) matching backend scoping and built-in dynamic variable rules, showing a live amber warning bar in `RequestPanel` only for truly unresolved variables (not built-in dynamic variables), plus an amber notice banner in `ResponsePanel` if a sent request had unresolved variables.
-  - Full verification (`gofmt`, `go vet ./...`, `go test ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
+  - Pure-Go `internal/httpclient` supports HTTP methods, query params, headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, `none`/`basic`/`bearer` auth, single-pass `{{var_name}}` interpolation, and built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`).
+  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`, `export.go`) persists workspace settings, collections/requests, environments, and now supports versioned JSON exports (`schemaVersion: 1`, `type: "collection" | "environment" | "bundle"`, `exportedAt` UTC RFC 3339) written atomically via `ExportCollection`, `ExportEnvironment`, and `ExportBundle`.
+  - Thin Wails v3 service adapters in `services/workspace_service.go` expose `ExportCollection`, `ExportEnvironment`, and `ExportBundle` returning `ExportResult`, with regenerated TS bindings under `frontend/bindings/`.
+  - Frontend includes `ExportModal.tsx` (Collection, Environment, and Bundle modes), top-bar `Export` button, per-collection export icon in `CollectionItem.tsx`, per-environment `Export` button in `EnvironmentManagerModal.tsx`, plain-text warning banner whenever environments are included, native `Dialogs.SaveFile` (with `Title`, `Message`, sanitized `.json` `Filename`, and `*.json` filter), and auto-save flushing before opening Export.
+  - Full verification (`gofmt`, `go vet ./...`, `go test -count=1 ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Built-in dynamic variable formats:
-    - `$uuid`: lowercase RFC 4122 v4 UUID via `crypto/rand` (with panic-free `math/rand/v2` fallback).
-    - `$timestamp`: current UTC Unix timestamp in seconds (decimal integer string).
-    - `$isoTimestamp`: current UTC ISO-8601 timestamp with millisecond precision (`2006-01-02T15:04:05.000Z`, valid RFC 3339).
-    - `$randomInt`: random integer in `[0, 1000]` inclusive via `math/rand/v2`.
-  - Built-in dynamic variables are case-sensitive, take precedence over same-named environment variables via `ChainVariableResolvers(DefaultDynamicVariableResolver(), MapVariableResolver(vars))`, and resolve even when no environment is active. Unknown `$` placeholders (e.g., `{{$unknown}}`) remain literal and are flagged as unresolved on both frontend and backend.
-  - Kept `NewDynamicVariableResolver(DynamicVarConfig)` injectable with custom clock/UUID/random hooks for deterministic tests alongside real-randomness tests.
-  - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` when `services/` exported types/methods change, use `import type` for model types, and pass plain objects to service methods.
-- **Exact next step:** Start **Slice 11: Export (collection, environment, or bundle)** — export a single collection, a single environment, or a bundle (collection + selected environments) using a versioned (`schemaVersion: 1`), RequestMonkey-native JSON format (`type: "collection" | "environment" | "bundle"`), pick the destination via native save dialog, show a brief warning that exported environment values are stored in plain text, and add tests covering exported payloads for all three types.
+  - `ExportDocument` (`internal/storage/export.go`) uses `schemaVersion: 1`, `type: "collection" | "environment" | "bundle"`, `exportedAt`, and `omitempty` payload fields: `collection` (for `collection` and `bundle`), `environment` (for `environment`), and `environments` (for `bundle`), reusing `storage.Collection` and `storage.Environment` structs so exported JSON stays 1:1 with workspace files for Slice 12 import.
+  - Bundle exports require at least one environment (`ErrEmptyBundleEnvironments`) and deduplicate environment IDs while preserving selection order.
+  - Suggested filenames follow `<sanitized-name>.<type>.json` (`frontend/src/utils/export.ts`), and `Dialogs.SaveFile` sets both `Title` and `Message` for Windows/Linux/macOS compatibility.
+  - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` when `services/` exported types/methods change.
+- **Exact next step:** Start **Slice 12: Import (collection, environment, or bundle)** — pick a JSON file via native open dialog, validate `schemaVersion: 1` and `type` (`collection | environment | bundle`) with clear error messages for invalid/unsupported files, import safely without overwriting existing collections or environments (avoid ID and name collisions), show a short import summary, and add tests covering all three types, invalid inputs, and collision handling.
 - **Relevant files:**
-  - `internal/httpclient/dynamic_vars.go`
-  - `internal/httpclient/dynamic_vars_test.go`
-  - `internal/httpclient/interpolate.go`
-  - `internal/httpclient/interpolate_test.go`
-  - `services/http_service.go`
-  - `services/http_service_test.go`
-  - `frontend/src/utils/interpolation.ts`
-  - `frontend/src/utils/interpolation.test.mjs`
+  - `internal/storage/export.go`
+  - `internal/storage/export_test.go`
+  - `services/workspace_service.go`
+  - `frontend/src/components/ExportModal.tsx`
   - `docs/BACKLOG.md`
-  - `docs/SPEC.md`

@@ -73,7 +73,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Support `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, and `{{$randomInt}}`, generated fresh on every send.
   - Tests verifying output format and fresh values across executions.
 
-- [ ] **Slice 11: Export (collection, environment, or bundle)**
+- [x] **Slice 11: Export (collection, environment, or bundle)**
   - Export a single collection, a single environment, or a bundle (collection + selected environments) using a versioned, RequestMonkey-native JSON format.
   - Pick the destination via the native save dialog, and show a brief warning that exported environment values are stored in plain text.
   - Tests covering the exported payload for all three types.

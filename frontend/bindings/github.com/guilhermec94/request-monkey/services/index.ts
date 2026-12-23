@@ -12,6 +12,7 @@ export type {
     CollectionSummary,
     Environment,
     EnvironmentInput,
+    ExportResult,
     HTTPAuth,
     HTTPBody,
     HTTPHeader,

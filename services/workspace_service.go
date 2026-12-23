@@ -1,6 +1,7 @@
 package services
 
 import (
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -303,6 +304,67 @@ func (s *WorkspaceService) SetActiveEnvironment(id string) (string, error) {
 	}
 
 	return store.SetActiveEnvironment(id)
+}
+
+// ExportCollection exports a single collection from the active workspace to destPath.
+func (s *WorkspaceService) ExportCollection(collectionID string, destPath string) (ExportResult, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return ExportResult{}, err
+	}
+
+	doc, err := store.ExportCollection(collectionID, destPath)
+	if err != nil {
+		return ExportResult{}, err
+	}
+
+	return ExportResult{
+		Type:           doc.Type,
+		Path:           filepath.Clean(strings.TrimSpace(destPath)),
+		CollectionName: doc.Collection.Name,
+		RequestCount:   len(doc.Collection.Requests),
+	}, nil
+}
+
+// ExportEnvironment exports a single environment from the active workspace to destPath.
+func (s *WorkspaceService) ExportEnvironment(environmentID string, destPath string) (ExportResult, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return ExportResult{}, err
+	}
+
+	doc, err := store.ExportEnvironment(environmentID, destPath)
+	if err != nil {
+		return ExportResult{}, err
+	}
+
+	return ExportResult{
+		Type:             doc.Type,
+		Path:             filepath.Clean(strings.TrimSpace(destPath)),
+		EnvironmentName:  doc.Environment.Name,
+		EnvironmentCount: 1,
+	}, nil
+}
+
+// ExportBundle exports a collection together with selected environments from the active workspace to destPath.
+func (s *WorkspaceService) ExportBundle(collectionID string, environmentIDs []string, destPath string) (ExportResult, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return ExportResult{}, err
+	}
+
+	doc, err := store.ExportBundle(collectionID, environmentIDs, destPath)
+	if err != nil {
+		return ExportResult{}, err
+	}
+
+	return ExportResult{
+		Type:             doc.Type,
+		Path:             filepath.Clean(strings.TrimSpace(destPath)),
+		CollectionName:   doc.Collection.Name,
+		RequestCount:     len(doc.Collection.Requests),
+		EnvironmentCount: len(doc.Environments),
+	}, nil
 }
 
 func (s *WorkspaceService) activeEnvironmentVariables() (map[string]string, error) {

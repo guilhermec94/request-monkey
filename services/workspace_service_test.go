@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -343,5 +344,95 @@ func TestWorkspaceService_EnvironmentsCRUDAndActivePersistence(t *testing.T) {
 	}
 	if len(list) != 0 {
 		t.Fatalf("expected 0 environments from ListEnvironments, got %d", len(list))
+	}
+}
+
+func TestWorkspaceService_ExportAllTypes(t *testing.T) {
+	svc, _ := newTestWorkspaceService(t)
+	wsDir := t.TempDir()
+
+	if _, err := svc.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	col, err := svc.CreateCollection("Orders API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	if _, err := svc.CreateRequest(col.ID, SaveRequestInput{
+		Name:   "Get Order",
+		Method: "GET",
+		URL:    "{{base_url}}/orders/42",
+	}); err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+
+	env1, err := svc.CreateEnvironment("Local")
+	if err != nil {
+		t.Fatalf("CreateEnvironment 1 failed: %v", err)
+	}
+	if _, err := svc.UpdateEnvironment(env1.ID, EnvironmentInput{
+		Name:      "Local",
+		Variables: []KeyValue{{Key: "base_url", Value: "http://localhost:3000", Enabled: true}},
+	}); err != nil {
+		t.Fatalf("UpdateEnvironment 1 failed: %v", err)
+	}
+
+	env2, err := svc.CreateEnvironment("Production")
+	if err != nil {
+		t.Fatalf("CreateEnvironment 2 failed: %v", err)
+	}
+
+	outDir := t.TempDir()
+
+	// 1. Export collection
+	colPath := filepath.Join(outDir, "orders.collection.json")
+	colRes, err := svc.ExportCollection(col.ID, colPath)
+	if err != nil {
+		t.Fatalf("ExportCollection failed: %v", err)
+	}
+	if colRes.Type != storage.ExportTypeCollection || colRes.Path != colPath || colRes.CollectionName != "Orders API" || colRes.RequestCount != 1 {
+		t.Errorf("unexpected collection ExportResult: %+v", colRes)
+	}
+	assertExportFileTypeAndVersion(t, colPath, storage.ExportTypeCollection)
+
+	// 2. Export environment
+	envPath := filepath.Join(outDir, "local.environment.json")
+	envRes, err := svc.ExportEnvironment(env1.ID, envPath)
+	if err != nil {
+		t.Fatalf("ExportEnvironment failed: %v", err)
+	}
+	if envRes.Type != storage.ExportTypeEnvironment || envRes.Path != envPath || envRes.EnvironmentName != "Local" || envRes.EnvironmentCount != 1 {
+		t.Errorf("unexpected environment ExportResult: %+v", envRes)
+	}
+	assertExportFileTypeAndVersion(t, envPath, storage.ExportTypeEnvironment)
+
+	// 3. Export bundle
+	bundlePath := filepath.Join(outDir, "orders.bundle.json")
+	bundleRes, err := svc.ExportBundle(col.ID, []string{env1.ID, env2.ID}, bundlePath)
+	if err != nil {
+		t.Fatalf("ExportBundle failed: %v", err)
+	}
+	if bundleRes.Type != storage.ExportTypeBundle || bundleRes.Path != bundlePath || bundleRes.CollectionName != "Orders API" || bundleRes.RequestCount != 1 || bundleRes.EnvironmentCount != 2 {
+		t.Errorf("unexpected bundle ExportResult: %+v", bundleRes)
+	}
+	assertExportFileTypeAndVersion(t, bundlePath, storage.ExportTypeBundle)
+}
+
+func assertExportFileTypeAndVersion(t *testing.T, path string, wantType string) {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile %q failed: %v", path, err)
+	}
+	var doc storage.ExportDocument
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatalf("json.Unmarshal %q failed: %v", path, err)
+	}
+	if doc.SchemaVersion != storage.ExportSchemaVersion {
+		t.Errorf("%q: expected schemaVersion %d, got %d", path, storage.ExportSchemaVersion, doc.SchemaVersion)
+	}
+	if doc.Type != wantType {
+		t.Errorf("%q: expected type %q, got %q", path, wantType, doc.Type)
 	}
 }

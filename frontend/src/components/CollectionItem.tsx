@@ -13,6 +13,7 @@ interface CollectionItemProps {
   onStartRenameCollection: () => void;
   onCancelRenameCollection: () => void;
   onRenameCollection: (id: string, name: string) => Promise<boolean>;
+  onExportCollection: (collection: CollectionSummary) => void;
   onRequestDeleteCollection: (collection: CollectionSummary) => void;
   activeCollectionId: string | null;
   activeRequestId: string | null;
@@ -46,6 +47,7 @@ export function CollectionItem({
   onStartRenameCollection,
   onCancelRenameCollection,
   onRenameCollection,
+  onExportCollection,
   onRequestDeleteCollection,
   activeCollectionId,
   activeRequestId,
@@ -318,6 +320,28 @@ export function CollectionItem({
               >
                 <path
                   d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.6 12.4 2.5 13.5l1.1-3.1 7.7-7.7Z"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => onExportCollection(collection)}
+              aria-label={`Export ${collection.name}`}
+              title="Export collection"
+              className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100"
+            >
+              <svg
+                className="h-3.5 w-3.5"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                aria-hidden="true"
+              >
+                <path
+                  d="M8 10V2.75M5.25 5.5 8 2.75 10.75 5.5M3 10.25v2.25a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-2.25"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />

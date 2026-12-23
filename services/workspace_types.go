@@ -69,3 +69,13 @@ type WorkspaceState struct {
 	Environments        []Environment       `json:"environments"`
 	ActiveEnvironmentID string              `json:"activeEnvironmentId"`
 }
+
+// ExportResult summarizes a completed collection, environment, or bundle export.
+type ExportResult struct {
+	Type             string `json:"type"`
+	Path             string `json:"path"`
+	CollectionName   string `json:"collectionName"`
+	EnvironmentName  string `json:"environmentName"`
+	RequestCount     int    `json:"requestCount"`
+	EnvironmentCount int    `json:"environmentCount"`
+}
