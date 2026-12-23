@@ -166,11 +166,14 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          sudo apt-get install -y \
             pkg-config \
             libgtk-4-dev \
+            libgtk-4-bin \
+            libgtk-4-media-gstreamer \
             libwebkitgtk-6.0-dev \
             desktop-file-utils
+          ls -la /usr/lib/x86_64-linux-gnu/gtk-4.0
 
       - name: Set up Go
         uses: actions/setup-go@v5
