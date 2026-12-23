@@ -265,6 +265,10 @@ interface RequestPanelProps {
   onSave: () => void;
   onSaveAs: () => void;
   onNewRequest: () => void;
+  activeEnvironmentName: string | null;
+  unresolvedVariables: string[];
+  canManageEnvironments: boolean;
+  onOpenEnvironments: () => void;
   isLoading: boolean;
   onSend: () => void;
   onCancel: () => void;
@@ -285,6 +289,10 @@ export function RequestPanel({
   onSave,
   onSaveAs,
   onNewRequest,
+  activeEnvironmentName,
+  unresolvedVariables,
+  canManageEnvironments,
+  onOpenEnvironments,
   isLoading,
   onSend,
   onCancel,
@@ -508,6 +516,43 @@ export function RequestPanel({
           </button>
         )}
       </form>
+
+      {unresolvedVariables.length > 0 && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-950/35 px-3 py-1.5 text-xs text-amber-200"
+        >
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+            />
+            <span className="text-amber-300">
+              {activeEnvironmentName
+                ? `Unresolved in "${activeEnvironmentName}":`
+                : "Unresolved variables (no active environment):"}
+            </span>
+            {unresolvedVariables.map((name) => (
+              <code
+                key={name}
+                className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] text-amber-100"
+              >
+                {`{{${name}}}`}
+              </code>
+            ))}
+          </div>
+          {canManageEnvironments && (
+            <button
+              type="button"
+              onClick={onOpenEnvironments}
+              className="shrink-0 cursor-pointer rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-200 transition-colors hover:bg-amber-500/20 hover:text-amber-100"
+            >
+              Manage environments
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Request Editor Area */}
       <section className="flex min-h-0 flex-1 flex-col border-b border-slate-800">

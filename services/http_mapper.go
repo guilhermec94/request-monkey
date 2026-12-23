@@ -55,7 +55,7 @@ func toClientMultipartFields(items []MultipartField) []httpclient.MultipartField
 	return result
 }
 
-func toHTTPResponse(resp httpclient.Response) HTTPResponse {
+func toHTTPResponse(resp httpclient.Response, unresolved []string) HTTPResponse {
 	headers := make([]HTTPHeader, len(resp.Headers))
 	for i, h := range resp.Headers {
 		headers[i] = HTTPHeader{
@@ -64,12 +64,16 @@ func toHTTPResponse(resp httpclient.Response) HTTPResponse {
 		}
 	}
 
+	unresolvedCopy := make([]string, len(unresolved))
+	copy(unresolvedCopy, unresolved)
+
 	return HTTPResponse{
-		StatusCode: resp.StatusCode,
-		StatusText: resp.StatusText,
-		Headers:    headers,
-		Body:       resp.Body,
-		ElapsedMs:  resp.ElapsedMs,
-		SizeBytes:  resp.SizeBytes,
+		StatusCode:          resp.StatusCode,
+		StatusText:          resp.StatusText,
+		Headers:             headers,
+		Body:                resp.Body,
+		ElapsedMs:           resp.ElapsedMs,
+		SizeBytes:           resp.SizeBytes,
+		UnresolvedVariables: unresolvedCopy,
 	}
 }

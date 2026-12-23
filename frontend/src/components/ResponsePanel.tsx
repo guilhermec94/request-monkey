@@ -123,6 +123,7 @@ export function ResponsePanel({
     useState<ResponseBodyView>("pretty");
 
   const responseHeaders = response?.headers ?? [];
+  const unresolvedVariables = response?.unresolvedVariables ?? [];
 
   const responseAnalysis = useMemo(() => {
     if (!response) {
@@ -201,6 +202,29 @@ export function ResponsePanel({
           )}
         </div>
       </div>
+
+      {!isLoading && !error && response && unresolvedVariables.length > 0 && (
+        <div
+          role="status"
+          className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-amber-500/30 bg-amber-950/35 px-3 py-1.5 text-xs text-amber-200"
+        >
+          <span
+            aria-hidden="true"
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+          />
+          <span className="text-amber-300">
+            Sent with unresolved variables:
+          </span>
+          {unresolvedVariables.map((name) => (
+            <code
+              key={name}
+              className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] text-amber-100"
+            >
+              {`{{${name}}}`}
+            </code>
+          ))}
+        </div>
+      )}
 
       <div className="min-h-0 flex-1 overflow-hidden">
         {isLoading ? (

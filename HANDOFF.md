@@ -1,34 +1,38 @@
 # Handoff
 
-- **Last completed slice:** Slice 08: Environments CRUD & active selector
+- **Last completed slice:** Slice 09: Variable interpolation
 - **Commits:**
-  - `dfef87c` (`feat: add optional 5s auto-save and flush on switch/close`)
-  - `8a9b851` (`ci: add placeholder frontend/dist for go:embed and run frontend tests`)
+  - `e3c205f` (`feat: add environments CRUD and active environment selector`)
+  - `3d1c857` (`ci: install gtk4 and webkitgtk-6.0 dev packages for Wails v3.1.0`)
 - **Current state:**
-  - Pure-Go `internal/httpclient` (`types.go`, `request.go`, `body.go`, `auth.go`, `client.go`, `DefaultTimeout = 30s`) supports `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, and `none`/`basic`/`bearer` auth with manual header precedence and deterministically sorted response headers.
-  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`) persists minimal app settings (`workspacePath`, `autoSave` defaulting to `true`, `activeEnvironmentId`) in `<os.UserConfigDir()>/RequestMonkey/config.json`, stores collections + typed `SavedRequest` arrays at `<workspace>/collections/<id>.json`, and stores environments + enabled/disabled `KeyValue` variables at `<workspace>/environments/<id>.json` (`schemaVersion: 1`) using atomic writes, stdlib `crypto/rand` UUID v4 IDs, and strict ID validation.
-  - Active environment persistence automatically falls back to `""` (`None`) and cleans up `config.json` when the selected environment is deleted (via `DeleteEnvironment` or externally on disk) or when switching to a workspace that does not contain that ID.
-  - Thin Wails v3 service adapters in `services/` (`HTTPService` and `WorkspaceService`, split into `*_types.go`, `*_mapper.go`, `*_service.go`) expose workspace, collections, saved requests, auto-save, and environments CRUD + active selection (`ListEnvironments`, `GetEnvironment`, `CreateEnvironment`, `RenameEnvironment`, `UpdateEnvironment`, `DeleteEnvironment`, `SetActiveEnvironment`), with interface-based TS bindings regenerated in `frontend/bindings/`.
-  - `main.go` hooks `events.Common.WindowClosing` via `windowCloseCoordinator` so pending dirty auto-saves flush to disk before the app exits.
-  - Frontend includes `AutoSaveController` (`frontend/src/utils/autoSave.ts` + `autoSave.test.mjs`), top-bar global environment `<select>` (`Environment: None` + workspace environments) with active indicator dot and `Manage` button, and `EnvironmentManagerModal` (`frontend/src/components/EnvironmentManagerModal.tsx`) for creating, renaming, editing variables (reusing `KeyValueTable`), setting active, and deleting environments with confirmation and unsaved-changes guards.
+  - Pure-Go `internal/httpclient` (`types.go`, `request.go`, `body.go`, `auth.go`, `client.go`, `interpolate.go`, `DefaultTimeout = 30s`) supports `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, `none`/`basic`/`bearer` auth, and single-pass `{{var_name}}` variable interpolation (`InterpolateRequest` / `InterpolateRequestWithResolver`) across URL, enabled query params (key/value), enabled headers (key/value), active body mode (`raw`, enabled `x-www-form-urlencoded`, enabled `multipart/form-data` text fields; leaving file paths untouched), and active auth (`basic` username/password, `bearer` token) without mutating input slices or saved requests.
+  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`) persists minimal app settings (`workspacePath`, `autoSave` defaulting to `true`, `activeEnvironmentId`) in `<os.UserConfigDir()>/RequestMonkey/config.json`, stores collections + typed `SavedRequest` arrays at `<workspace>/collections/<id>.json`, stores environments + enabled/disabled `KeyValue` variables at `<workspace>/environments/<id>.json`, and exposes `GetActiveEnvironment()` with safe fallback to `None` when deleted or missing.
+  - Thin Wails v3 service adapters in `services/` wire `WorkspaceService` into `HTTPService` via `NewHTTPServiceWithWorkspace` (using an unexported `activeEnvironmentVariables()` helper so no extra TS binding is generated). Right before executing a request, `HTTPService.SendRequest` resolves placeholders using only enabled variables from the active environment (last enabled key wins on duplicates), returns `unresolvedVariables` on `HTTPResponse`, and appends unresolved variable context to execution errors (excluding cancellations).
+  - Frontend includes `frontend/src/utils/interpolation.ts` (`extractPlaceholders`, `findUnresolvedVariables` + `interpolation.test.mjs`) matching backend scoping rules, showing a live amber warning bar in `RequestPanel` with unresolved `{{var_name}}` chips and a `Manage environments` shortcut, plus an amber notice banner in `ResponsePanel` if a sent request had unresolved variables.
+  - `.github/workflows/ci.yml` updated Linux Wails v3.1.0 dependencies from `libgtk-3-dev libwebkit2gtk-4.1-dev` to `libgtk-4-dev libwebkitgtk-6.0-dev`.
   - Full verification (`wails3 generate bindings -clean=true -ts -i`, `gofmt`, `go vet ./...`, `go test ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Included `environments` and `activeEnvironmentId` directly on `WorkspaceState` so workspace load and workspace switching hydrate collections, environments, and the resolved active environment in a single call.
-  - Kept `activeEnvironmentId` in `config.json` alongside `workspacePath` and `autoSave`, never clobbering sibling config keys across updates, and preserving `activeEnvironmentId` on disk if the workspace folder is temporarily missing until a ready workspace resolves it.
-  - Added both `RenameEnvironment` (for quick inline sidebar rename) and `UpdateEnvironment` (for atomic name + variables saves in the editor modal) so the manager UI supports both flows cleanly.
+  - Unresolved placeholders use a non-blocking **warn & still send** flow: live amber warning banner before sending, literal `{{var_name}}` left intact on send, `unresolvedVariables` surfaced on `HTTPResponse` (and appended to non-cancel execution errors such as URL validation failures when `{{base_url}}` is unresolved).
+  - Designed `InterpolateRequestWithResolver(req, VariableResolver)` in `internal/httpclient/interpolate.go` so Slice 10 built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`) can plug directly into the resolver chain without rewriting interpolation logic.
+  - Kept `activeEnvironmentVariables()` unexported on `WorkspaceService` and injected `*WorkspaceService` via `NewHTTPServiceWithWorkspace` in `main.go` to keep TS bindings minimal and `golangci-lint` clean.
   - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` (interface-based), use `import type` for model types, and pass plain objects to service methods.
-- **Exact next step:** Start **Slice 09: Variable interpolation** — resolve `{{var_name}}` placeholders using only enabled variables from the active environment right before sending (without mutating the saved request) across URL, query params, headers, body (raw, urlencoded, and multipart text fields), and auth, clearly indicate or warn when a placeholder cannot be resolved, and add tests covering replacements across fields, disabled/missing variables, no active environment, and non-mutation of the saved request.
+- **Exact next step:** Start **Slice 10: Built-in dynamic variables** — support `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, and `{{$randomInt}}` generated fresh on every send (and recognized by frontend unresolved-variable detection so they don't show as unresolved), with tests verifying output format and fresh values across executions.
 - **Relevant files:**
-  - `internal/storage/types.go`
-  - `internal/storage/config.go`
-  - `internal/storage/store.go`
+  - `internal/httpclient/interpolate.go`
+  - `internal/httpclient/interpolate_test.go`
   - `internal/storage/environments.go`
   - `internal/storage/environments_test.go`
-  - `services/workspace_types.go`
-  - `services/workspace_mapper.go`
   - `services/workspace_service.go`
-  - `services/workspace_service_test.go`
-  - `frontend/src/components/EnvironmentManagerModal.tsx`
+  - `services/http_types.go`
+  - `services/http_mapper.go`
+  - `services/http_service.go`
+  - `services/http_service_test.go`
+  - `main.go`
+  - `frontend/src/utils/interpolation.ts`
+  - `frontend/src/utils/interpolation.test.mjs`
+  - `frontend/src/components/RequestPanel.tsx`
+  - `frontend/src/components/ResponsePanel.tsx`
   - `frontend/src/App.tsx`
+  - `.github/workflows/ci.yml`
   - `docs/BACKLOG.md`
   - `docs/SPEC.md`

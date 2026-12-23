@@ -63,7 +63,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Simple UI to manage environments and their variables.
   - Tests covering CRUD and persistence across reloads.
 
-- [ ] **Slice 09: Variable interpolation**
+- [x] **Slice 09: Variable interpolation**
   - Resolve `{{var_name}}` placeholders using only enabled variables from the active environment right before sending (never mutating the saved request).
   - Apply across all fields: URL, query params, headers, body (raw, urlencoded, and multipart text fields), and auth.
   - Clearly indicate or warn when a placeholder cannot be resolved.

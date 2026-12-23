@@ -23,7 +23,8 @@ export function CancelRequest(): $CancellablePromise<boolean> {
 }
 
 /**
- * SendRequest executes an HTTP request and returns its response metadata, headers, and body.
+ * SendRequest resolves active environment variables and executes an HTTP request,
+ * returning its response metadata, headers, body, and any unresolved placeholders.
  */
 export function SendRequest(req: $models.HTTPRequest): $CancellablePromise<$models.HTTPResponse> {
     return $Call.ByID(3763836237, req);

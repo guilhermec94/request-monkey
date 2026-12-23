@@ -51,10 +51,11 @@ type HTTPRequest struct {
 
 // HTTPResponse is the frontend-facing result of an HTTP request.
 type HTTPResponse struct {
-	StatusCode int          `json:"statusCode"`
-	StatusText string       `json:"statusText"`
-	Headers    []HTTPHeader `json:"headers"`
-	Body       string       `json:"body"`
-	ElapsedMs  int64        `json:"elapsedMs"`
-	SizeBytes  int64        `json:"sizeBytes"`
+	StatusCode          int          `json:"statusCode"`
+	StatusText          string       `json:"statusText"`
+	Headers             []HTTPHeader `json:"headers"`
+	Body                string       `json:"body"`
+	ElapsedMs           int64        `json:"elapsedMs"`
+	SizeBytes           int64        `json:"sizeBytes"`
+	UnresolvedVariables []string     `json:"unresolvedVariables"`
 }

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/guilhermec94/request-monkey/internal/storage"
@@ -302,4 +303,32 @@ func (s *WorkspaceService) SetActiveEnvironment(id string) (string, error) {
 	}
 
 	return store.SetActiveEnvironment(id)
+}
+
+func (s *WorkspaceService) activeEnvironmentVariables() (map[string]string, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return nil, err
+	}
+
+	env, ok, err := store.GetActiveEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, nil
+	}
+
+	vars := make(map[string]string)
+	for _, item := range env.Variables {
+		if !item.Enabled {
+			continue
+		}
+		key := strings.TrimSpace(item.Key)
+		if key == "" {
+			continue
+		}
+		vars[key] = item.Value
+	}
+	return vars, nil
 }

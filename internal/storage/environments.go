@@ -208,39 +208,66 @@ func (s *Store) GetActiveEnvironmentID() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	env, ok, err := s.getActiveEnvironmentLocked()
+	if err != nil || !ok {
+		return "", err
+	}
+	return env.ID, nil
+}
+
+// GetActiveEnvironment loads and returns the active environment for the current workspace.
+// Returns (Environment{}, false, nil) when no environment is active, the workspace is not ready,
+// or the persisted environment no longer exists (in which case config.json is cleaned up).
+func (s *Store) GetActiveEnvironment() (Environment, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.getActiveEnvironmentLocked()
+}
+
+func (s *Store) getActiveEnvironmentLocked() (Environment, bool, error) {
 	cfg, err := loadConfig(s.configPath)
 	if err != nil {
-		return "", err
+		return Environment{}, false, err
 	}
 
 	if strings.TrimSpace(cfg.ActiveEnvironmentID) == "" {
-		return "", nil
+		return Environment{}, false, nil
 	}
 
 	wsPath := strings.TrimSpace(cfg.WorkspacePath)
 	if wsPath == "" {
-		return "", nil
+		return Environment{}, false, nil
 	}
 	if err := validateWorkspaceDir(wsPath); err != nil {
 		if errors.Is(err, ErrWorkspaceNotFound) || errors.Is(err, ErrWorkspaceNotDir) {
-			return "", nil
+			return Environment{}, false, nil
 		}
-		return "", err
+		return Environment{}, false, err
 	}
 
 	environments, err := s.listEnvironmentsLocked(wsPath)
 	if err != nil {
-		return "", err
+		return Environment{}, false, err
 	}
 
 	resolved := resolveActiveEnvironmentID(cfg.ActiveEnvironmentID, environments)
 	if cfg.ActiveEnvironmentID != resolved {
 		cfg.ActiveEnvironmentID = resolved
 		if err := saveConfig(s.configPath, cfg); err != nil {
-			return "", err
+			return Environment{}, false, err
 		}
 	}
-	return resolved, nil
+	if resolved == "" {
+		return Environment{}, false, nil
+	}
+
+	for i := range environments {
+		if environments[i].ID == resolved {
+			return environments[i], true, nil
+		}
+	}
+	return Environment{}, false, nil
 }
 
 // SetActiveEnvironment persists the active environment ID in the app configuration.

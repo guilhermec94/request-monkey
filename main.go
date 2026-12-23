@@ -87,8 +87,8 @@ func (c *windowCloseCoordinator) Complete() {
 
 func defaultAppOptions(assetsFS embed.FS) application.Options {
 	httpClient := httpclient.NewClient(httpclient.DefaultTimeout)
-	httpService := services.NewHTTPService(httpClient)
 	workspaceService := services.NewWorkspaceService(nil)
+	httpService := services.NewHTTPServiceWithWorkspace(httpClient, workspaceService)
 
 	return application.Options{
 		Name:        "RequestMonkey",

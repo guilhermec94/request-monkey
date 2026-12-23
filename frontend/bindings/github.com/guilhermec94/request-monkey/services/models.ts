@@ -83,6 +83,7 @@ export interface HTTPResponse {
     "body": string;
     "elapsedMs": number;
     "sizeBytes": number;
+    "unresolvedVariables": string[] | null;
 }
 
 /**

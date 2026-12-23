@@ -333,3 +333,55 @@ func TestStore_EnvironmentsValidationErrors(t *testing.T) {
 		t.Errorf("DeleteEnvironment missing expected ErrEnvironmentNotFound, got %v", err)
 	}
 }
+
+func TestStore_GetActiveEnvironment(t *testing.T) {
+	store, _ := newTestStore(t)
+
+	// Unconfigured workspace -> (empty, false, nil).
+	if env, ok, err := store.GetActiveEnvironment(); err != nil || ok || env.ID != "" {
+		t.Fatalf("expected no active environment when unconfigured, got env=%+v ok=%v err=%v", env, ok, err)
+	}
+
+	wsDir := t.TempDir()
+	if _, err := store.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	// Ready workspace with None selected -> (empty, false, nil).
+	if env, ok, err := store.GetActiveEnvironment(); err != nil || ok || env.ID != "" {
+		t.Fatalf("expected no active environment by default, got env=%+v ok=%v err=%v", env, ok, err)
+	}
+
+	created, err := store.CreateEnvironment("Local")
+	if err != nil {
+		t.Fatalf("CreateEnvironment failed: %v", err)
+	}
+	if _, err := store.UpdateEnvironment(created.ID, EnvironmentInput{
+		Name: "Local",
+		Variables: []KeyValue{
+			{Key: "BASE_URL", Value: "http://localhost:8080", Enabled: true},
+			{Key: "DISABLED", Value: "nope", Enabled: false},
+		},
+	}); err != nil {
+		t.Fatalf("UpdateEnvironment failed: %v", err)
+	}
+	if _, err := store.SetActiveEnvironment(created.ID); err != nil {
+		t.Fatalf("SetActiveEnvironment failed: %v", err)
+	}
+
+	active, ok, err := store.GetActiveEnvironment()
+	if err != nil {
+		t.Fatalf("GetActiveEnvironment failed: %v", err)
+	}
+	if !ok || active.ID != created.ID || len(active.Variables) != 2 {
+		t.Fatalf("unexpected active environment: ok=%v env=%+v", ok, active)
+	}
+
+	// Deleting active environment externally falls back cleanly to (empty, false, nil).
+	if err := os.Remove(filepath.Join(wsDir, EnvironmentsDirName, created.ID+".json")); err != nil {
+		t.Fatalf("os.Remove failed: %v", err)
+	}
+	if env, ok, err := store.GetActiveEnvironment(); err != nil || ok || env.ID != "" {
+		t.Fatalf("expected fallback after external deletion, got env=%+v ok=%v err=%v", env, ok, err)
+	}
+}

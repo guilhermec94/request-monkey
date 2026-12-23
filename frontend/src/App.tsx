@@ -33,6 +33,7 @@ import {
   type AutoSaveCandidate,
 } from "./utils/autoSave";
 import { extractErrorMessage, isDialogCancelledError } from "./utils/errors";
+import { findUnresolvedVariables } from "./utils/interpolation";
 
 const EVENT_BEFORE_CLOSE = "app:before-close";
 const EVENT_CLOSE_READY = "app:close-ready";
@@ -236,6 +237,16 @@ function App() {
       null
     );
   }, [activeSavedRef, collections]);
+
+  const activeEnvironment = useMemo(
+    () => environments.find((env) => env.id === activeEnvironmentId) ?? null,
+    [environments, activeEnvironmentId]
+  );
+
+  const unresolvedVariables = useMemo(
+    () => findUnresolvedVariables(draft, activeEnvironment?.variables),
+    [draft, activeEnvironment]
+  );
 
   const workspacePromptOpen =
     !workspaceLoading &&
@@ -1171,6 +1182,10 @@ function App() {
             onSave={() => void handleSave()}
             onSaveAs={handleOpenSaveAs}
             onNewRequest={() => void handleNewRequest()}
+            activeEnvironmentName={activeEnvironment?.name ?? null}
+            unresolvedVariables={unresolvedVariables}
+            canManageEnvironments={workspaceReady}
+            onOpenEnvironments={() => setEnvironmentModalOpen(true)}
             isLoading={isLoading}
             onSend={() => void handleSend()}
             onCancel={handleCancel}

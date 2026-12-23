@@ -8,11 +8,13 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/guilhermec94/request-monkey/internal/httpclient"
+	"github.com/guilhermec94/request-monkey/internal/storage"
 )
 
 func TestHTTPService_SendRequest(t *testing.T) {
@@ -267,6 +269,193 @@ func TestHTTPService_SendRequest_Auth(t *testing.T) {
 		}
 		if receivedAuth != "Bearer svc-token-42" {
 			t.Errorf("expected Authorization %q, got %q", "Bearer svc-token-42", receivedAuth)
+		}
+	})
+}
+
+func TestHTTPService_SendRequest_VariableInterpolation(t *testing.T) {
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	store, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore failed: %v", err)
+	}
+	wsDir := t.TempDir()
+	if _, err := store.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	wsSvc := NewWorkspaceService(store)
+	httpSvc := NewHTTPServiceWithWorkspace(httpclient.NewClient(5*time.Second), wsSvc)
+
+	var (
+		gotPath        string
+		gotQuery       string
+		gotHeader      string
+		gotDisabledHdr string
+		gotAuth        string
+		gotBody        string
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		gotQuery = r.URL.RawQuery
+		gotHeader = r.Header.Get("X-Env-Header")
+		gotDisabledHdr = r.Header.Get("X-Missing-Var")
+		gotAuth = r.Header.Get("Authorization")
+		b, _ := io.ReadAll(r.Body)
+		gotBody = string(b)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	env, err := wsSvc.CreateEnvironment("Dev")
+	if err != nil {
+		t.Fatalf("CreateEnvironment failed: %v", err)
+	}
+	if _, err := wsSvc.UpdateEnvironment(env.ID, EnvironmentInput{
+		Name: "Dev",
+		Variables: []KeyValue{
+			{Key: "base_url", Value: "http://overridden.invalid", Enabled: true},
+			{Key: "base_url", Value: server.URL, Enabled: true}, // Duplicate key: last enabled wins.
+			{Key: "base_url", Value: "http://disabled.invalid", Enabled: false},
+			{Key: "resource", Value: "orders", Enabled: true},
+			{Key: "status", Value: "open", Enabled: true},
+			{Key: "hdr_val", Value: "from-dev", Enabled: true},
+			{Key: "api_token", Value: "dev-secret", Enabled: true},
+			{Key: "body_val", Value: "monkey", Enabled: true},
+			{Key: "disabled_var", Value: "must-not-resolve", Enabled: false},
+		},
+	}); err != nil {
+		t.Fatalf("UpdateEnvironment failed: %v", err)
+	}
+	if _, err := wsSvc.SetActiveEnvironment(env.ID); err != nil {
+		t.Fatalf("SetActiveEnvironment failed: %v", err)
+	}
+
+	// Save a request containing placeholders in a collection to verify non-mutation on disk.
+	col, err := wsSvc.CreateCollection("API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	saved, err := wsSvc.CreateRequest(col.ID, SaveRequestInput{
+		Name:   "Create Order",
+		Method: http.MethodPost,
+		URL:    "{{base_url}}/{{resource}}",
+		Params: []KeyValue{
+			{Key: "status", Value: "{{status}}", Enabled: true},
+		},
+		Headers: []KeyValue{
+			{Key: "X-Env-Header", Value: "{{hdr_val}}", Enabled: true},
+			{Key: "X-Missing-Var", Value: "{{disabled_var}}-{{unknown_var}}", Enabled: true},
+		},
+		Body: HTTPBody{
+			Mode:    httpclient.BodyModeRaw,
+			RawType: httpclient.RawTypeJSON,
+			Raw:     `{"client":"{{body_val}}"}`,
+		},
+		Auth: HTTPAuth{
+			Type:  httpclient.AuthTypeBearer,
+			Token: "{{api_token}}",
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+
+	t.Run("active environment resolves enabled vars and leaves disabled/missing unresolved without mutating saved request", func(t *testing.T) {
+		resp, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method:  saved.Method,
+			URL:     saved.URL,
+			Params:  saved.Params,
+			Headers: saved.Headers,
+			Body:    saved.Body,
+			Auth:    saved.Auth,
+		})
+		if err != nil {
+			t.Fatalf("SendRequest failed: %v", err)
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+		}
+		if gotPath != "/orders" {
+			t.Errorf("expected path /orders, got %q", gotPath)
+		}
+		if gotQuery != "status=open" {
+			t.Errorf("expected query status=open, got %q", gotQuery)
+		}
+		if gotHeader != "from-dev" {
+			t.Errorf("expected X-Env-Header=from-dev, got %q", gotHeader)
+		}
+		if gotDisabledHdr != "{{disabled_var}}-{{unknown_var}}" {
+			t.Errorf("expected unresolved header literal, got %q", gotDisabledHdr)
+		}
+		if gotAuth != "Bearer dev-secret" {
+			t.Errorf("expected Authorization 'Bearer dev-secret', got %q", gotAuth)
+		}
+		if gotBody != `{"client":"monkey"}` {
+			t.Errorf("expected interpolated body, got %q", gotBody)
+		}
+		wantUnresolved := []string{"disabled_var", "unknown_var"}
+		if !reflect.DeepEqual(resp.UnresolvedVariables, wantUnresolved) {
+			t.Errorf("unresolved mismatch: got %v, want %v", resp.UnresolvedVariables, wantUnresolved)
+		}
+
+		// Reload saved request from disk to verify it was never mutated.
+		reloaded, err := wsSvc.GetRequest(col.ID, saved.ID)
+		if err != nil {
+			t.Fatalf("GetRequest failed: %v", err)
+		}
+		if reloaded.URL != "{{base_url}}/{{resource}}" {
+			t.Errorf("saved request URL was mutated: %q", reloaded.URL)
+		}
+		if reloaded.Params[0].Value != "{{status}}" {
+			t.Errorf("saved request params were mutated: %+v", reloaded.Params)
+		}
+		if reloaded.Headers[0].Value != "{{hdr_val}}" {
+			t.Errorf("saved request headers were mutated: %+v", reloaded.Headers)
+		}
+		if reloaded.Body.Raw != `{"client":"{{body_val}}"}` {
+			t.Errorf("saved request body was mutated: %q", reloaded.Body.Raw)
+		}
+		if reloaded.Auth.Token != "{{api_token}}" {
+			t.Errorf("saved request auth was mutated: %+v", reloaded.Auth)
+		}
+	})
+
+	t.Run("no active environment leaves placeholders unresolved", func(t *testing.T) {
+		if _, err := wsSvc.SetActiveEnvironment(""); err != nil {
+			t.Fatalf("SetActiveEnvironment(\"\") failed: %v", err)
+		}
+
+		// Direct URL with unresolved query/header succeeds and reports unresolved variables.
+		resp, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method: http.MethodGet,
+			URL:    server.URL + "/check",
+			Headers: []KeyValue{
+				{Key: "X-Env-Header", Value: "{{hdr_val}}", Enabled: true},
+			},
+		})
+		if err != nil {
+			t.Fatalf("SendRequest failed: %v", err)
+		}
+		if gotHeader != "{{hdr_val}}" {
+			t.Errorf("expected literal placeholder header, got %q", gotHeader)
+		}
+		if !reflect.DeepEqual(resp.UnresolvedVariables, []string{"hdr_val"}) {
+			t.Errorf("expected unresolved [hdr_val], got %v", resp.UnresolvedVariables)
+		}
+
+		// Unresolved host placeholder fails URL validation with helpful unresolved variable context.
+		_, err = httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method: http.MethodGet,
+			URL:    "{{base_url}}/check",
+		})
+		if err == nil {
+			t.Fatal("expected error when URL has unresolved base_url")
+		}
+		if !strings.Contains(err.Error(), "unresolved variables: base_url") {
+			t.Errorf("expected error to mention unresolved variables: base_url, got %q", err.Error())
 		}
 	})
 }
