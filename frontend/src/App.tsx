@@ -1,8 +1,7 @@
 import { FormEvent, useRef, useState } from "react";
 import {
-  HTTPRequest,
-  HTTPResponse,
   HTTPService,
+  type HTTPResponse,
 } from "../bindings/github.com/guilhermec94/request-monkey/services";
 
 function formatBytes(bytes: number): string {
@@ -64,7 +63,7 @@ function App() {
     setResponse(null);
 
     try {
-      const result = await HTTPService.SendRequest(new HTTPRequest({ url }));
+      const result = await HTTPService.SendRequest({ url });
       if (activeRequestId.current === requestId) {
         setResponse(result);
       }
