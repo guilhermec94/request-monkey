@@ -99,6 +99,38 @@ export interface HTTPResponse {
 }
 
 /**
+ * ImportResult summarizes a completed collection, environment, or bundle import.
+ */
+export interface ImportResult {
+    "type": string;
+    "path": string;
+    "collection"?: ImportedCollection | null;
+    "environments": ImportedEnvironment[] | null;
+}
+
+/**
+ * ImportedCollection summarizes a collection created during an import operation.
+ */
+export interface ImportedCollection {
+    "id": string;
+    "name": string;
+    "originalName": string;
+    "renamed": boolean;
+    "requestCount": number;
+}
+
+/**
+ * ImportedEnvironment summarizes an environment created during an import operation.
+ */
+export interface ImportedEnvironment {
+    "id": string;
+    "name": string;
+    "originalName": string;
+    "renamed": boolean;
+    "variableCount": number;
+}
+
+/**
  * KeyValue is a frontend-facing key-value entry for query params or request headers.
  */
 export interface KeyValue {

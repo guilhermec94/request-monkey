@@ -79,3 +79,29 @@ type ExportResult struct {
 	RequestCount     int    `json:"requestCount"`
 	EnvironmentCount int    `json:"environmentCount"`
 }
+
+// ImportedCollection summarizes a collection created during an import operation.
+type ImportedCollection struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	OriginalName string `json:"originalName"`
+	Renamed      bool   `json:"renamed"`
+	RequestCount int    `json:"requestCount"`
+}
+
+// ImportedEnvironment summarizes an environment created during an import operation.
+type ImportedEnvironment struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	OriginalName  string `json:"originalName"`
+	Renamed       bool   `json:"renamed"`
+	VariableCount int    `json:"variableCount"`
+}
+
+// ImportResult summarizes a completed collection, environment, or bundle import.
+type ImportResult struct {
+	Type         string                `json:"type"`
+	Path         string                `json:"path"`
+	Collection   *ImportedCollection   `json:"collection,omitempty"`
+	Environments []ImportedEnvironment `json:"environments"`
+}

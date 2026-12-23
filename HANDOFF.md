@@ -1,22 +1,23 @@
 # Handoff
 
-- **Last completed slice:** Slice 11: Export (collection, environment, or bundle)
-- **Commit:** pending (`feat: add JSON export for collections, environments, and bundles`; previous: `0218fae`)
+- **Last completed slice:** Slice 12: Import (collection, environment, or bundle) (+ Windows CI fix for `WAILS_VERSION` expansion)
+- **Commit:** pending (`feat: add JSON import for collections, environments, and bundles`; previous: `93b33ae`)
 - **Current state:**
   - Pure-Go `internal/httpclient` supports HTTP methods, query params, headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, `none`/`basic`/`bearer` auth, single-pass `{{var_name}}` interpolation, and built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`).
-  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`, `export.go`) persists workspace settings, collections/requests, environments, and now supports versioned JSON exports (`schemaVersion: 1`, `type: "collection" | "environment" | "bundle"`, `exportedAt` UTC RFC 3339) written atomically via `ExportCollection`, `ExportEnvironment`, and `ExportBundle`.
-  - Thin Wails v3 service adapters in `services/workspace_service.go` expose `ExportCollection`, `ExportEnvironment`, and `ExportBundle` returning `ExportResult`, with regenerated TS bindings under `frontend/bindings/`.
-  - Frontend includes `ExportModal.tsx` (Collection, Environment, and Bundle modes), top-bar `Export` button, per-collection export icon in `CollectionItem.tsx`, per-environment `Export` button in `EnvironmentManagerModal.tsx`, plain-text warning banner whenever environments are included, native `Dialogs.SaveFile` (with `Title`, `Message`, sanitized `.json` `Filename`, and `*.json` filter), and auto-save flushing before opening Export.
+  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`, `export.go`, `import.go`) persists workspace settings, collections/requests, environments, versioned JSON exports (`ExportCollection`, `ExportEnvironment`, `ExportBundle`), and collision-safe versioned JSON imports (`ImportFile`).
+  - Thin Wails v3 service adapters in `services/workspace_service.go` expose `ImportFile` returning `ImportResult` (`ImportedCollection` / `[]ImportedEnvironment`), with regenerated TS bindings under `frontend/bindings/`.
+  - Frontend includes a top-bar `Import` button next to `Export` in `App.tsx`, native `Dialogs.OpenFile` (`*.json` filter), `ImportResultModal.tsx` (summary of imported collection/environments, collision rename notices, clear error display for invalid/unsupported files, and `Import Another...` / `Choose Another File...`), and `utils/import.ts` + `utils/import.test.mjs`.
+  - `.github/workflows/ci.yml` now uses `${{ env.WAILS_VERSION }}` instead of `${WAILS_VERSION}` so `go install` works on Windows PowerShell runners as well as Linux/macOS.
   - Full verification (`gofmt`, `go vet ./...`, `go test -count=1 ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - `ExportDocument` (`internal/storage/export.go`) uses `schemaVersion: 1`, `type: "collection" | "environment" | "bundle"`, `exportedAt`, and `omitempty` payload fields: `collection` (for `collection` and `bundle`), `environment` (for `environment`), and `environments` (for `bundle`), reusing `storage.Collection` and `storage.Environment` structs so exported JSON stays 1:1 with workspace files for Slice 12 import.
-  - Bundle exports require at least one environment (`ErrEmptyBundleEnvironments`) and deduplicate environment IDs while preserving selection order.
-  - Suggested filenames follow `<sanitized-name>.<type>.json` (`frontend/src/utils/export.ts`), and `Dialogs.SaveFile` sets both `Title` and `Message` for Windows/Linux/macOS compatibility.
+  - `Store.ImportFile` validates the entire JSON document (`schemaVersion: 1`, `type: "collection" | "environment" | "bundle"`, non-empty collection/environment/request names, non-empty bundle environments, nested `schemaVersion`) before writing any files, and rolls back newly written files if a later atomic write fails.
+  - Imported collections, requests, and environments always receive fresh UUIDs so existing workspace files are never overwritten; case-insensitive name collisions (including duplicates within the same bundle) are disambiguated with ` (imported)`, ` (imported 2)`, etc., and surfaced in `ImportResult` (`originalName`, `renamed`).
   - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` when `services/` exported types/methods change.
-- **Exact next step:** Start **Slice 12: Import (collection, environment, or bundle)** — pick a JSON file via native open dialog, validate `schemaVersion: 1` and `type` (`collection | environment | bundle`) with clear error messages for invalid/unsupported files, import safely without overwriting existing collections or environments (avoid ID and name collisions), show a short import summary, and add tests covering all three types, invalid inputs, and collision handling.
+- **Exact next step:** Start **Slice 13: v1 polish & smoke check** — confirm `wails3 build` produces a clean working binary, and run a full walkthrough to fix rough edges (empty states, deleting active request/environment, `Ctrl+Enter` to send, `Ctrl+S` to save, window title).
 - **Relevant files:**
-  - `internal/storage/export.go`
-  - `internal/storage/export_test.go`
+  - `internal/storage/import.go`
+  - `internal/storage/import_test.go`
   - `services/workspace_service.go`
-  - `frontend/src/components/ExportModal.tsx`
+  - `frontend/src/components/ImportResultModal.tsx`
+  - `.github/workflows/ci.yml`
   - `docs/BACKLOG.md`

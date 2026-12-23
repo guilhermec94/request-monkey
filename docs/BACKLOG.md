@@ -78,7 +78,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Pick the destination via the native save dialog, and show a brief warning that exported environment values are stored in plain text.
   - Tests covering the exported payload for all three types.
 
-- [ ] **Slice 12: Import (collection, environment, or bundle)**
+- [x] **Slice 12: Import (collection, environment, or bundle)**
   - Pick a file via the native open dialog, validate format and version, and show clear errors for invalid or unsupported files.
   - Import safely without silently overwriting existing collections or environments (avoid ID and name collisions).
   - Show a short summary of what was imported.

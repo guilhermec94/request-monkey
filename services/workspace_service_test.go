@@ -436,3 +436,92 @@ func assertExportFileTypeAndVersion(t *testing.T, path string, wantType string) 
 		t.Errorf("%q: expected type %q, got %q", path, wantType, doc.Type)
 	}
 }
+
+func TestWorkspaceService_ImportAllTypesAndCollisions(t *testing.T) {
+	srcSvc, _ := newTestWorkspaceService(t)
+	if _, err := srcSvc.SelectWorkspace(t.TempDir()); err != nil {
+		t.Fatalf("src SelectWorkspace failed: %v", err)
+	}
+
+	col, err := srcSvc.CreateCollection("Orders API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	if _, err := srcSvc.CreateRequest(col.ID, SaveRequestInput{
+		Name:   "Get Order",
+		Method: "GET",
+		URL:    "{{base_url}}/orders/42",
+	}); err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+
+	env, err := srcSvc.CreateEnvironment("Staging")
+	if err != nil {
+		t.Fatalf("CreateEnvironment failed: %v", err)
+	}
+	if _, err := srcSvc.UpdateEnvironment(env.ID, EnvironmentInput{
+		Name:      "Staging",
+		Variables: []KeyValue{{Key: "base_url", Value: "https://staging.example.com", Enabled: true}},
+	}); err != nil {
+		t.Fatalf("UpdateEnvironment failed: %v", err)
+	}
+
+	exportDir := t.TempDir()
+	colPath := filepath.Join(exportDir, "orders.collection.json")
+	envPath := filepath.Join(exportDir, "staging.environment.json")
+	bundlePath := filepath.Join(exportDir, "orders.bundle.json")
+
+	if _, err := srcSvc.ExportCollection(col.ID, colPath); err != nil {
+		t.Fatalf("ExportCollection failed: %v", err)
+	}
+	if _, err := srcSvc.ExportEnvironment(env.ID, envPath); err != nil {
+		t.Fatalf("ExportEnvironment failed: %v", err)
+	}
+	if _, err := srcSvc.ExportBundle(col.ID, []string{env.ID}, bundlePath); err != nil {
+		t.Fatalf("ExportBundle failed: %v", err)
+	}
+
+	dstSvc, _ := newTestWorkspaceService(t)
+	if _, err := dstSvc.SelectWorkspace(t.TempDir()); err != nil {
+		t.Fatalf("dst SelectWorkspace failed: %v", err)
+	}
+
+	// 1. Import collection
+	colRes, err := dstSvc.ImportFile(colPath)
+	if err != nil {
+		t.Fatalf("ImportFile collection failed: %v", err)
+	}
+	if colRes.Type != storage.ExportTypeCollection || colRes.Collection == nil || colRes.Collection.Name != "Orders API" || colRes.Collection.Renamed || colRes.Collection.RequestCount != 1 {
+		t.Fatalf("unexpected collection ImportResult: %+v", colRes)
+	}
+
+	// 2. Import environment
+	envRes, err := dstSvc.ImportFile(envPath)
+	if err != nil {
+		t.Fatalf("ImportFile environment failed: %v", err)
+	}
+	if envRes.Type != storage.ExportTypeEnvironment || envRes.Collection != nil || len(envRes.Environments) != 1 || envRes.Environments[0].Name != "Staging" || envRes.Environments[0].VariableCount != 1 {
+		t.Fatalf("unexpected environment ImportResult: %+v", envRes)
+	}
+
+	// 3. Import bundle into same workspace -> both collection and environment collide and are renamed
+	bundleRes, err := dstSvc.ImportFile(bundlePath)
+	if err != nil {
+		t.Fatalf("ImportFile bundle failed: %v", err)
+	}
+	if bundleRes.Type != storage.ExportTypeBundle || bundleRes.Collection == nil || !bundleRes.Collection.Renamed || bundleRes.Collection.Name != "Orders API (imported)" {
+		t.Fatalf("unexpected bundle collection ImportResult: %+v", bundleRes)
+	}
+	if len(bundleRes.Environments) != 1 || !bundleRes.Environments[0].Renamed || bundleRes.Environments[0].Name != "Staging (imported)" {
+		t.Fatalf("unexpected bundle environments ImportResult: %+v", bundleRes.Environments)
+	}
+
+	// 4. Invalid file propagates clear error
+	badPath := filepath.Join(exportDir, "bad.json")
+	if err := os.WriteFile(badPath, []byte(`{"schemaVersion":99,"type":"collection"}`), 0o644); err != nil {
+		t.Fatalf("WriteFile bad.json failed: %v", err)
+	}
+	if _, err := dstSvc.ImportFile(badPath); err == nil {
+		t.Fatalf("expected error for unsupported schema version")
+	}
+}

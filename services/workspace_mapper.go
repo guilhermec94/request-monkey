@@ -167,3 +167,34 @@ func toStorageMultipartFields(items []MultipartField) []storage.MultipartField {
 	}
 	return result
 }
+
+func toImportResult(res storage.ImportResult) ImportResult {
+	var col *ImportedCollection
+	if res.Collection != nil {
+		col = &ImportedCollection{
+			ID:           res.Collection.ID,
+			Name:         res.Collection.Name,
+			OriginalName: res.Collection.OriginalName,
+			Renamed:      res.Collection.Renamed,
+			RequestCount: res.Collection.RequestCount,
+		}
+	}
+
+	envs := make([]ImportedEnvironment, len(res.Environments))
+	for i, env := range res.Environments {
+		envs[i] = ImportedEnvironment{
+			ID:            env.ID,
+			Name:          env.Name,
+			OriginalName:  env.OriginalName,
+			Renamed:       env.Renamed,
+			VariableCount: env.VariableCount,
+		}
+	}
+
+	return ImportResult{
+		Type:         res.Type,
+		Path:         res.Path,
+		Collection:   col,
+		Environments: envs,
+	}
+}

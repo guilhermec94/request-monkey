@@ -20,6 +20,10 @@ import {
   type ExportModalInitialTarget,
 } from "./components/ExportModal";
 import {
+  ImportResultModal,
+  type ImportModalState,
+} from "./components/ImportResultModal";
+import {
   RequestPanel,
   createEmptyRequestDraft,
   savedRequestToDraft,
@@ -133,6 +137,9 @@ function App() {
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [exportInitialTarget, setExportInitialTarget] =
     useState<ExportModalInitialTarget | null>(null);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importModalState, setImportModalState] =
+    useState<ImportModalState | null>(null);
 
   const collections = workspaceState.collections ?? [];
   const environments = workspaceState.environments ?? [];
@@ -269,7 +276,8 @@ function App() {
     pendingDeleteRequest !== null ||
     pendingDiscardAction !== null ||
     environmentModalOpen ||
-    exportModalOpen;
+    exportModalOpen ||
+    importModalState !== null;
 
   useEffect(() => {
     let active = true;
@@ -1063,6 +1071,69 @@ function App() {
     return WorkspaceService.ExportBundle(collectionId, environmentIds, destPath);
   }
 
+  async function handleImportFromFile() {
+    if (!workspaceReady || isImporting) {
+      return;
+    }
+
+    setIsImporting(true);
+    let selectedPath = "";
+
+    try {
+      const picked = await Dialogs.OpenFile({
+        Title: "Import RequestMonkey JSON",
+        Message:
+          "Choose a RequestMonkey collection, environment, or bundle JSON file to import.",
+        CanChooseFiles: true,
+        CanChooseDirectories: false,
+        AllowsMultipleSelection: false,
+        Filters: [
+          {
+            DisplayName: "JSON Files (*.json)",
+            Pattern: "*.json",
+          },
+        ],
+      });
+
+      if (typeof picked !== "string" || picked.trim() === "") {
+        return;
+      }
+
+      selectedPath = picked;
+      const result = await WorkspaceService.ImportFile(selectedPath);
+
+      try {
+        await Promise.all([refreshCollections(), refreshEnvironments()]);
+      } catch (refreshErr: unknown) {
+        setWorkspaceError(
+          extractErrorMessage(
+            refreshErr,
+            "Imported successfully, but failed to refresh workspace view."
+          )
+        );
+      }
+
+      if (result.collection?.id) {
+        expandCollection(result.collection.id);
+      }
+
+      setImportModalState({
+        status: "success",
+        result,
+      });
+    } catch (err: unknown) {
+      if (!isDialogCancelledError(err)) {
+        setImportModalState({
+          status: "error",
+          filePath: selectedPath,
+          error: extractErrorMessage(err, "Failed to import JSON file."),
+        });
+      }
+    } finally {
+      setIsImporting(false);
+    }
+  }
+
   const discardDescription = pendingDiscardAction
     ? pendingDiscardAction.type === "open-request"
       ? `You have unsaved changes in ${
@@ -1087,24 +1158,39 @@ function App() {
           </span>
         </div>
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={
-              !workspaceReady ||
-              (collections.length === 0 && environments.length === 0)
-            }
-            onClick={() => void handleOpenExportModal(null)}
-            title={
-              !workspaceReady
-                ? "Select a workspace folder to export"
-                : collections.length === 0 && environments.length === 0
-                  ? "Create a collection or environment before exporting"
-                  : "Export a collection, environment, or bundle to JSON"
-            }
-            className="cursor-pointer rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Export
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!workspaceReady || isImporting}
+              onClick={() => void handleImportFromFile()}
+              title={
+                !workspaceReady
+                  ? "Select a workspace folder to import"
+                  : "Import a RequestMonkey collection, environment, or bundle JSON file"
+              }
+              className="cursor-pointer rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isImporting ? "Importing..." : "Import"}
+            </button>
+            <button
+              type="button"
+              disabled={
+                !workspaceReady ||
+                (collections.length === 0 && environments.length === 0)
+              }
+              onClick={() => void handleOpenExportModal(null)}
+              title={
+                !workspaceReady
+                  ? "Select a workspace folder to export"
+                  : collections.length === 0 && environments.length === 0
+                    ? "Create a collection or environment before exporting"
+                    : "Export a collection, environment, or bundle to JSON"
+              }
+              className="cursor-pointer rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Export
+            </button>
+          </div>
           <button
             type="button"
             role="switch"
@@ -1373,6 +1459,13 @@ function App() {
         onExportEnvironment={handleExportEnvironment}
         onExportBundle={handleExportBundle}
         onClose={() => setExportModalOpen(false)}
+      />
+
+      <ImportResultModal
+        state={importModalState}
+        busy={isImporting}
+        onImportAnother={() => void handleImportFromFile()}
+        onClose={() => setImportModalState(null)}
       />
     </div>
   );
