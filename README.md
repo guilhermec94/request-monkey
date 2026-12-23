@@ -1,22 +1,34 @@
 <p align="center">
-  <img src="docs/logo.png" alt="RequestMonkey logo" width="260" />
-</p>
-
-<h1 align="center">RequestMonkey</h1>
-
-<p align="center">
-  <a href="https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml">
-    <img src="https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml/badge.svg" alt="CI" />
-  </a>
-  <a href="https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml">
-    <img src="https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml/badge.svg" alt="Release" />
-  </a>
+  <img src="docs/logo.png" alt="Request Monkey" width="280" />
 </p>
 
 <p align="center">
   A fast, lightweight, local-first desktop HTTP client built as a focused alternative to Postman.<br />
   Powered by <strong>Wails v3 (Go)</strong> and <strong>React + TypeScript (Vite)</strong>.
 </p>
+
+<p align="center">
+  <a href="https://github.com/guilhermec94/request-monkey/releases">
+    <img src="https://img.shields.io/github/v/release/guilhermec94/request-monkey?label=Release&color=4f46e5" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml">
+    <img src="https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  </a>
+  <a href="https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml">
+    <img src="https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml/badge.svg" alt="Release Pipeline" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="#download--install">Download</a> •
+  <a href="#features">Features</a> •
+  <a href="#shortcuts--dynamic-variables">Shortcuts & Variables</a> •
+  <a href="#getting-started">Development</a> •
+  <a href="docs/SPEC.md">Specification</a> •
+  <a href="docs/BACKLOG.md">Roadmap</a>
+</p>
+
+---
 
 ## Core Principles
 
@@ -25,28 +37,51 @@
 - **Native HTTP execution:** All HTTP requests execute in Go (`net/http`), avoiding browser CORS and restricted header limits.
 - **Minimalist by design:** Focused on organizing and running HTTP requests quickly without bloat.
 
+---
+
 ## Download & Install
 
-You can download and install **RequestMonkey** for **Windows**, **macOS**, and **Linux** from the [GitHub Releases](https://github.com/guilhermec94/request-monkey/releases) page:
+Download prebuilt installers for **Request Monkey** from the **[GitHub Releases](https://github.com/guilhermec94/request-monkey/releases)** page:
 
-- **Windows (x64):** Download and run `RequestMonkey-<version>-windows-amd64-installer.exe` to install, or download `RequestMonkey-<version>-windows-amd64-portable.exe` to run without installing.
-- **macOS (Apple Silicon & Intel):** When included in a release, download `RequestMonkey-<version>-macos-universal.dmg`, open it, and drag **RequestMonkey** to your **Applications** folder (or build locally with `wails3 task darwin:package:dmg`).
-- **Linux (x64):** Download and install the `.deb` package (Ubuntu/Debian) or `.rpm` package (Fedora/RHEL), or download `RequestMonkey-<version>-linux-amd64.AppImage`, make it executable (`chmod +x`), and run it.
+| OS | Artifacts | How to install |
+| --- | --- | --- |
+| **Windows (x64)** | `RequestMonkey-<version>-windows-amd64-installer.exe`<br />`RequestMonkey-<version>-windows-amd64-portable.exe` | Run the installer `.exe`, or run the portable `.exe` directly without installing. |
+| **Linux (x64)** | `RequestMonkey-<version>-linux-amd64.deb`<br />`RequestMonkey-<version>-linux-amd64.rpm`<br />`RequestMonkey-<version>-linux-amd64.AppImage` | Install the `.deb` (Ubuntu/Debian) or `.rpm` (Fedora/RHEL), or `chmod +x` and run the `.AppImage`. |
+| **macOS (Universal)** | `RequestMonkey-<version>-macos-universal.dmg` *(when included)* | Open the `.dmg` and drag **Request Monkey** to **Applications** (or build locally with `wails3 task darwin:package:dmg`). |
 
-Each release also includes a `SHA256SUMS.txt` file to verify download integrity.
+Each release also ships a `SHA256SUMS.txt` file to verify download integrity.
 
-## Features (v1 MVP)
+---
 
-- **HTTP Execution:** Send `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS` requests with timeout and in-flight cancellation.
-- **Params, Headers & Bodies:** Key-value editors with per-row enable/disable toggles; `None`, `Raw` (JSON, Text, XML with CodeMirror 6), `x-www-form-urlencoded`, and `multipart/form-data` (text fields + local file paths via native OS picker).
-- **Authentication:** `None`, `Basic Auth`, and `Bearer Token` (with manual `Authorization` header precedence).
-- **Response Viewer:** Status code/text, elapsed time, payload size, formatted/raw JSON body viewer, and response headers tab.
-- **Workspaces, Collections & Auto-Save:** Local workspace folder selection & switching, full CRUD for collections and saved requests, inline save-state indicators (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that flushes pending edits on switch or close.
-- **Environments & Variables:** Full CRUD for environments and enabled/disabled variables, global active environment selector, single-pass `{{var_name}}` interpolation across all request fields (with unresolved-variable warnings), and fresh-per-send built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`).
-- **Import & Export:** Versioned RequestMonkey-native JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles via native OS file dialogs.
-- **Desktop Polish:** Global keyboard shortcuts (`Ctrl/Cmd+Enter` to send even from the raw body editor, `Ctrl/Cmd+S` to save) and dynamic window title reflecting the active request and unsaved state.
+## Features
 
-See [docs/SPEC.md](docs/SPEC.md) for the full product specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap (including upcoming v2 OpenAPI viewer and v3 local mock servers).
+- **HTTP Execution:** `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS` with timeouts and in-flight cancellation.
+- **Params, Headers & Bodies:** Per-row enable/disable toggles; `None`, `Raw` (JSON, Text, XML with CodeMirror 6), `x-www-form-urlencoded`, and `multipart/form-data` (text fields + local file paths via native OS picker).
+- **Authentication:** `None`, `Basic Auth`, and `Bearer Token` with clear manual `Authorization` header precedence.
+- **Response Viewer:** Status code/text, elapsed time, payload size, pretty/raw JSON body viewer, and response headers table.
+- **Workspaces, Collections & Auto-Save:** Local folder switching, full CRUD for collections and saved requests, inline save states (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that flushes pending edits on switch or close.
+- **Environments & Interpolation:** Full CRUD for environments and enabled/disabled variables, active environment selector, single-pass `{{var_name}}` interpolation across every request field, and unresolved-variable warnings.
+- **Import & Export:** Versioned Request Monkey JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles via native file dialogs.
+
+See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap (including upcoming v2 OpenAPI viewer and v3 local mock servers).
+
+---
+
+## Shortcuts & Dynamic Variables
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+Enter` / `Cmd+Enter` | Send request (works from anywhere, including the raw body editor) |
+| `Ctrl+S` / `Cmd+S` | Save current request (or save active environment inside the Environments modal) |
+
+| Built-in Variable | Evaluated fresh on every send |
+| --- | --- |
+| `{{$uuid}}` | Random RFC 4122 v4 UUID |
+| `{{$timestamp}}` | Current Unix timestamp in seconds |
+| `{{$isoTimestamp}}` | Current UTC ISO-8601 timestamp |
+| `{{$randomInt}}` | Random integer between `0` and `1000` |
+
+---
 
 ## Tech Stack & Architecture
 
@@ -57,12 +92,16 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product specification and [docs/BA
 
 ### Local Data Storage
 
-- **App settings:** Minimal settings file stored at `<os.UserConfigDir()>/RequestMonkey/config.json` (remembers `workspacePath`, `autoSave`, and `activeEnvironmentId`).
-- **Workspace data:** Persisted atomically as indented JSON files (`schemaVersion: 1`):
+- **App settings:** `<os.UserConfigDir()>/RequestMonkey/config.json` (`workspacePath`, `autoSave`, `activeEnvironmentId`).
+- **Workspace data:** Atomic, indented JSON files (`schemaVersion: 1`):
   - Collections & saved requests: `<workspace>/collections/<id>.json`
   - Environments & variables: `<workspace>/environments/<id>.json`
 
-## Prerequisites
+---
+
+## Getting Started
+
+### Prerequisites
 
 - **Go** `1.26+` (see [go.mod](go.mod))
 - **Node.js** `22+` and **npm**
@@ -75,22 +114,20 @@ See [docs/SPEC.md](docs/SPEC.md) for the full product specification and [docs/BA
   sudo apt-get install -y pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
   ```
 
-## Getting Started
+### Run & Build
 
-1. Install frontend dependencies:
-   ```bash
-   npm --prefix frontend install
-   ```
-2. Run in development mode (hot reload):
-   ```bash
-   wails3 dev
-   ```
-3. Build a production desktop binary (outputs to `bin/`):
-   ```bash
-   wails3 build
-   ```
+```bash
+# 1. Install frontend dependencies
+npm --prefix frontend install
 
-## Verification & Development Commands
+# 2. Run in development mode (hot reload)
+wails3 dev
+
+# 3. Build a production desktop binary (outputs to bin/)
+wails3 build
+```
+
+### Verification Commands
 
 ```bash
 # Regenerate TypeScript bindings after changing exported structs/methods in services/
@@ -111,6 +148,8 @@ node --test scripts/bump-version.test.mjs
 node scripts/bump-version.mjs --dry-run patch
 ```
 
+---
+
 ## CI & Releases
 
 ### Continuous Integration ([.github/workflows/ci.yml](.github/workflows/ci.yml))
@@ -119,11 +158,9 @@ Runs automatically on pushes and pull requests to `main`:
 
 - **Go:** `gofmt`, `go vet`, `golangci-lint`, `go test -race ./...`, and TypeScript binding freshness check.
 - **Frontend & Scripts:** `npm ci`, `npx tsc --noEmit`, `npm test`, `node --test scripts/bump-version.test.mjs`, and `npm run build`.
-- **Desktop Build:** Full `wails3 build` matrix across `ubuntu-latest` and `windows-latest` (with an optional `macos-15` build via `workflow_dispatch` → `include_macos`).
+- **Desktop Build:** `wails3 build` across `ubuntu-latest` and `windows-latest` (with an optional `macos-15` build via `workflow_dispatch` → `include_macos`).
 
 ### Release Pipeline ([.github/workflows/release.yml](.github/workflows/release.yml))
 
-Supports two release flows:
-
-1. **Manual workflow dispatch (recommended):** Run **Actions → Release → Run workflow** and select `patch`, `minor`, `major`, or `custom` (with an explicit version such as `1.0.0`), plus optional `include_macos` to also build the macOS Universal `.dmg`. The pipeline verifies tests, bumps all version manifests via [scripts/bump-version.mjs](scripts/bump-version.mjs), commits `chore(release): vX.Y.Z`, pushes the annotated `vX.Y.Z` tag, builds installers for Windows and Linux (plus macOS when enabled), and publishes the GitHub Release with `SHA256SUMS.txt` and auto-generated release notes.
-2. **Tag push:** Pushing any `v*.*.*` tag triggers the verification, Windows & Linux installer build matrix, and GitHub Release publication automatically.
+1. **Manual workflow dispatch (recommended):** Run **Actions → Release → Run workflow**, choose `patch`, `minor`, `major`, or `custom` (e.g. `1.0.0`), and optionally enable `include_macos`. The pipeline verifies tests, bumps all version manifests via [scripts/bump-version.mjs](scripts/bump-version.mjs), commits `chore(release): vX.Y.Z`, pushes the annotated tag, builds installers, and publishes the GitHub Release with `SHA256SUMS.txt` and auto-generated notes.
+2. **Tag push:** Pushing any `v*.*.*` tag triggers verification, Windows & Linux installer packaging, and GitHub Release publication automatically.
