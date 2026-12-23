@@ -386,7 +386,7 @@ func (s *WorkspaceService) ExportBundle(collectionID string, environmentIDs []st
 }
 
 // ImportFile validates and imports a RequestMonkey JSON export file (collection, environment, or bundle)
-// into the active workspace without overwriting existing collections or environments.
+// or a Postman Collection v2.1 JSON file into the active workspace without overwriting existing items.
 func (s *WorkspaceService) ImportFile(srcPath string) (ImportResult, error) {
 	store, err := s.ensureStore()
 	if err != nil {

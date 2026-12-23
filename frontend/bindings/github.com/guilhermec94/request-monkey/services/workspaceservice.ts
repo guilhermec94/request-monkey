@@ -121,7 +121,7 @@ export function GetWorkspaceState(): $CancellablePromise<$models.WorkspaceState>
 
 /**
  * ImportFile validates and imports a RequestMonkey JSON export file (collection, environment, or bundle)
- * into the active workspace without overwriting existing collections or environments.
+ * or a Postman Collection v2.1 JSON file into the active workspace without overwriting existing items.
  */
 export function ImportFile(srcPath: string): $CancellablePromise<$models.ImportResult> {
     return $Call.ByID(1088659462, srcPath);

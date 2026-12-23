@@ -191,10 +191,15 @@ func toImportResult(res storage.ImportResult) ImportResult {
 		}
 	}
 
+	warnings := make([]string, len(res.Warnings))
+	copy(warnings, res.Warnings)
+
 	return ImportResult{
 		Type:         res.Type,
+		SourceFormat: res.SourceFormat,
 		Path:         res.Path,
 		Collection:   col,
 		Environments: envs,
+		Warnings:     warnings,
 	}
 }

@@ -32,13 +32,16 @@ type ImportedEnvironment struct {
 // ImportResult summarizes a completed collection, environment, or bundle import.
 type ImportResult struct {
 	Type         string                `json:"type"`
+	SourceFormat string                `json:"sourceFormat"`
 	Path         string                `json:"path"`
 	Collection   *ImportedCollection   `json:"collection,omitempty"`
 	Environments []ImportedEnvironment `json:"environments"`
+	Warnings     []string              `json:"warnings"`
 }
 
 // ImportFile reads, validates, and imports a RequestMonkey JSON export file (collection,
-// environment, or bundle) into the active workspace without overwriting existing items.
+// environment, or bundle) or a Postman Collection v2.1 JSON file into the active workspace
+// without overwriting existing items.
 func (s *Store) ImportFile(srcPath string) (ImportResult, error) {
 	cleanPath, err := validateImportSourcePath(srcPath)
 	if err != nil {
@@ -53,7 +56,7 @@ func (s *Store) ImportFile(srcPath string) (ImportResult, error) {
 		return ImportResult{}, fmt.Errorf("failed to read import file %q: %w", cleanPath, err)
 	}
 
-	doc, err := parseAndValidateImportDocument(data)
+	doc, sourceFormat, warnings, err := parseAndValidateImportDocument(data)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -97,11 +100,17 @@ func (s *Store) ImportFile(srcPath string) (ImportResult, error) {
 		payload any
 	}
 
+	if warnings == nil {
+		warnings = make([]string, 0)
+	}
+
 	writes := make([]plannedWrite, 0, 1+len(doc.Environments))
 	result := ImportResult{
 		Type:         doc.Type,
+		SourceFormat: sourceFormat,
 		Path:         cleanPath,
 		Environments: make([]ImportedEnvironment, 0),
+		Warnings:     warnings,
 	}
 
 	if doc.Type == ExportTypeCollection || doc.Type == ExportTypeBundle {
@@ -171,65 +180,93 @@ func validateImportSourcePath(srcPath string) (string, error) {
 	return cleanPath, nil
 }
 
-func parseAndValidateImportDocument(data []byte) (ExportDocument, error) {
+func parseAndValidateImportDocument(data []byte) (ExportDocument, string, []string, error) {
 	trimmed := bytes.TrimSpace(bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF}))
 	if len(trimmed) == 0 {
-		return ExportDocument{}, fmt.Errorf("%w: file is empty", ErrInvalidImportFormat)
+		return ExportDocument{}, "", nil, fmt.Errorf("%w: file is empty", ErrInvalidImportFormat)
 	}
 	if trimmed[0] != '{' {
-		return ExportDocument{}, fmt.Errorf("%w: expected a JSON object", ErrInvalidImportFormat)
+		return ExportDocument{}, "", nil, fmt.Errorf("%w: expected a JSON object", ErrInvalidImportFormat)
+	}
+
+	var topLevel map[string]json.RawMessage
+	if err := json.Unmarshal(trimmed, &topLevel); err != nil {
+		return ExportDocument{}, "", nil, fmt.Errorf("%w: %v", ErrInvalidImportFormat, err)
+	}
+
+	// Detect Postman Collection format when there is no RequestMonkey schemaVersion.
+	if _, hasSchemaVersion := topLevel["schemaVersion"]; !hasSchemaVersion {
+		if _, hasInfo := topLevel["info"]; hasInfo {
+			col, env, warnings, err := parseAndConvertPostmanCollection(trimmed)
+			if err != nil {
+				return ExportDocument{}, "", nil, err
+			}
+			doc := ExportDocument{
+				SchemaVersion: ExportSchemaVersion,
+				Type:          ExportTypeCollection,
+				Collection:    &col,
+			}
+			if env != nil {
+				doc.Type = ExportTypeBundle
+				doc.Environments = []Environment{*env}
+			}
+			return doc, ImportFormatPostmanV21, warnings, nil
+		}
+		if isPostmanCollectionV1(topLevel) {
+			return ExportDocument{}, "", nil, fmt.Errorf("%w: Postman Collection v1 is not supported (only Postman Collection v2.1 is supported)", ErrUnsupportedImportVersion)
+		}
 	}
 
 	var doc ExportDocument
 	if err := json.Unmarshal(trimmed, &doc); err != nil {
-		return ExportDocument{}, fmt.Errorf("%w: %v", ErrInvalidImportFormat, err)
+		return ExportDocument{}, "", nil, fmt.Errorf("%w: %v", ErrInvalidImportFormat, err)
 	}
 
 	if doc.SchemaVersion == 0 {
-		return ExportDocument{}, fmt.Errorf("%w: missing schemaVersion (expected %d)", ErrUnsupportedImportVersion, ExportSchemaVersion)
+		return ExportDocument{}, "", nil, fmt.Errorf("%w: missing schemaVersion (expected %d)", ErrUnsupportedImportVersion, ExportSchemaVersion)
 	}
 	if doc.SchemaVersion != ExportSchemaVersion {
-		return ExportDocument{}, fmt.Errorf("%w: schemaVersion %d is not supported (supported: %d)", ErrUnsupportedImportVersion, doc.SchemaVersion, ExportSchemaVersion)
+		return ExportDocument{}, "", nil, fmt.Errorf("%w: schemaVersion %d is not supported (supported: %d)", ErrUnsupportedImportVersion, doc.SchemaVersion, ExportSchemaVersion)
 	}
 
 	doc.Type = strings.TrimSpace(doc.Type)
 	switch doc.Type {
 	case ExportTypeCollection:
 		if doc.Collection == nil {
-			return ExportDocument{}, fmt.Errorf("%w: collection export is missing \"collection\" data", ErrInvalidImportFormat)
+			return ExportDocument{}, "", nil, fmt.Errorf("%w: collection export is missing \"collection\" data", ErrInvalidImportFormat)
 		}
 		if err := validateImportedCollection(*doc.Collection); err != nil {
-			return ExportDocument{}, err
+			return ExportDocument{}, "", nil, err
 		}
 	case ExportTypeEnvironment:
 		if doc.Environment == nil {
-			return ExportDocument{}, fmt.Errorf("%w: environment export is missing \"environment\" data", ErrInvalidImportFormat)
+			return ExportDocument{}, "", nil, fmt.Errorf("%w: environment export is missing \"environment\" data", ErrInvalidImportFormat)
 		}
 		if err := validateImportedEnvironment(*doc.Environment, -1); err != nil {
-			return ExportDocument{}, err
+			return ExportDocument{}, "", nil, err
 		}
 	case ExportTypeBundle:
 		if doc.Collection == nil {
-			return ExportDocument{}, fmt.Errorf("%w: bundle export is missing \"collection\" data", ErrInvalidImportFormat)
+			return ExportDocument{}, "", nil, fmt.Errorf("%w: bundle export is missing \"collection\" data", ErrInvalidImportFormat)
 		}
 		if err := validateImportedCollection(*doc.Collection); err != nil {
-			return ExportDocument{}, err
+			return ExportDocument{}, "", nil, err
 		}
 		if len(doc.Environments) == 0 {
-			return ExportDocument{}, fmt.Errorf("%w: bundle export must include at least one environment", ErrInvalidImportFormat)
+			return ExportDocument{}, "", nil, fmt.Errorf("%w: bundle export must include at least one environment", ErrInvalidImportFormat)
 		}
 		for i, env := range doc.Environments {
 			if err := validateImportedEnvironment(env, i); err != nil {
-				return ExportDocument{}, err
+				return ExportDocument{}, "", nil, err
 			}
 		}
 	case "":
-		return ExportDocument{}, fmt.Errorf("%w: missing \"type\" field (expected \"collection\", \"environment\", or \"bundle\")", ErrUnsupportedImportType)
+		return ExportDocument{}, "", nil, fmt.Errorf("%w: missing \"type\" field (expected \"collection\", \"environment\", or \"bundle\")", ErrUnsupportedImportType)
 	default:
-		return ExportDocument{}, fmt.Errorf("%w: %q (expected \"collection\", \"environment\", or \"bundle\")", ErrUnsupportedImportType, doc.Type)
+		return ExportDocument{}, "", nil, fmt.Errorf("%w: %q (expected \"collection\", \"environment\", or \"bundle\")", ErrUnsupportedImportType, doc.Type)
 	}
 
-	return doc, nil
+	return doc, ImportFormatRequestMonkey, make([]string, 0), nil
 }
 
 func validateImportedCollection(col Collection) error {

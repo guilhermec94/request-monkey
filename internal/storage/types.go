@@ -20,6 +20,12 @@ const (
 	ExportTypeBundle      = "bundle"
 )
 
+// Import source formats reported by ImportResult.
+const (
+	ImportFormatRequestMonkey = "requestmonkey"
+	ImportFormatPostmanV21    = "postman-v2.1"
+)
+
 // Workspace availability statuses returned by GetWorkspaceState and SelectWorkspace.
 const (
 	WorkspaceStatusReady        = "ready"
@@ -47,7 +53,7 @@ var (
 	ErrInvalidImportPath        = errors.New("import file path is required")
 	ErrImportFileNotFound       = errors.New("import file not found")
 	ErrImportPathIsDirectory    = errors.New("import path is a directory")
-	ErrInvalidImportFormat      = errors.New("invalid RequestMonkey JSON file")
+	ErrInvalidImportFormat      = errors.New("invalid JSON import file")
 	ErrUnsupportedImportVersion = errors.New("unsupported import schema version")
 	ErrUnsupportedImportType    = errors.New("unsupported import type")
 )

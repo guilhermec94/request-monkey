@@ -103,9 +103,11 @@ export interface HTTPResponse {
  */
 export interface ImportResult {
     "type": string;
+    "sourceFormat": string;
     "path": string;
     "collection"?: ImportedCollection | null;
     "environments": ImportedEnvironment[] | null;
+    "warnings": string[] | null;
 }
 
 /**

@@ -14,23 +14,28 @@ export interface ImportSummaryEnvironment {
 
 export interface ImportSummaryInput {
   type: string;
+  sourceFormat?: string;
   collection?: ImportSummaryCollection | null;
   environments?: ImportSummaryEnvironment[] | null;
+  warnings?: string[] | null;
 }
 
 /**
- * Formats a concise human-readable headline for a completed RequestMonkey import.
+ * Formats a concise human-readable headline for a completed import.
  */
 export function formatImportSummary(result: ImportSummaryInput): string {
   const col = result.collection ?? null;
   const envs = result.environments ?? [];
+  const isPostman = result.sourceFormat === "postman-v2.1";
 
   switch (result.type) {
     case "collection": {
       const name = col?.name || "Collection";
       const reqCount = col?.requestCount ?? 0;
       const reqLabel = `${reqCount} ${reqCount === 1 ? "request" : "requests"}`;
-      return `Imported collection "${name}" (${reqLabel}).`;
+      return isPostman
+        ? `Imported Postman collection "${name}" (${reqLabel}).`
+        : `Imported collection "${name}" (${reqLabel}).`;
     }
     case "environment": {
       const env = envs[0];
@@ -45,11 +50,22 @@ export function formatImportSummary(result: ImportSummaryInput): string {
       const envCount = envs.length;
       const reqLabel = `${reqCount} ${reqCount === 1 ? "request" : "requests"}`;
       const envLabel = `${envCount} ${envCount === 1 ? "environment" : "environments"}`;
-      return `Imported bundle "${name}" (${reqLabel}, ${envLabel}).`;
+      return isPostman
+        ? `Imported Postman collection "${name}" (${reqLabel}, ${envLabel}).`
+        : `Imported bundle "${name}" (${reqLabel}, ${envLabel}).`;
     }
     default:
       return "Import completed.";
   }
+}
+
+/**
+ * Returns non-empty warning messages describing features or items skipped during import.
+ */
+export function collectImportWarnings(result: ImportSummaryInput): string[] {
+  return (result.warnings ?? [])
+    .map((warning) => warning.trim())
+    .filter((warning) => warning.length > 0);
 }
 
 /**

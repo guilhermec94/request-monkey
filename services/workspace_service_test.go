@@ -526,6 +526,85 @@ func TestWorkspaceService_ImportAllTypesAndCollisions(t *testing.T) {
 	}
 }
 
+func TestWorkspaceService_ImportPostmanCollectionV21(t *testing.T) {
+	svc, _ := newTestWorkspaceService(t)
+	if _, err := svc.SelectWorkspace(t.TempDir()); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	postmanPath := filepath.Join(t.TempDir(), "service.postman_collection.json")
+	postmanJSON := `{
+  "info": {
+    "name": "Users API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "tok-1" }]
+  },
+  "variable": [{ "key": "host", "value": "https://api.example.com" }],
+  "item": [
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Get Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{host}}/profile"
+          },
+          "response": [{ "name": "200 OK", "code": 200 }]
+        }
+      ]
+    }
+  ]
+}`
+	if err := os.WriteFile(postmanPath, []byte(postmanJSON), 0o644); err != nil {
+		t.Fatalf("WriteFile postmanPath failed: %v", err)
+	}
+
+	res, err := svc.ImportFile(postmanPath)
+	if err != nil {
+		t.Fatalf("ImportFile Postman failed: %v", err)
+	}
+	if res.SourceFormat != storage.ImportFormatPostmanV21 || res.Type != storage.ExportTypeBundle {
+		t.Fatalf("unexpected Postman ImportResult metadata: %+v", res)
+	}
+	if res.Collection == nil || res.Collection.Name != "Users API" || res.Collection.RequestCount != 1 {
+		t.Fatalf("unexpected Postman collection summary: %+v", res.Collection)
+	}
+	if len(res.Environments) != 1 || res.Environments[0].Name != "Users API" || res.Environments[0].VariableCount != 1 {
+		t.Fatalf("unexpected Postman environment summary: %+v", res.Environments)
+	}
+	if len(res.Warnings) != 1 {
+		t.Fatalf("expected 1 warning for skipped saved example, got %v", res.Warnings)
+	}
+
+	cols, err := svc.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections failed: %v", err)
+	}
+	if len(cols) != 1 || len(cols[0].Requests) != 1 || cols[0].Requests[0].Name != "Admin / Get Profile" {
+		t.Fatalf("unexpected imported collection in sidebar list: %+v", cols)
+	}
+
+	req, err := svc.GetRequest(cols[0].ID, cols[0].Requests[0].ID)
+	if err != nil {
+		t.Fatalf("GetRequest failed: %v", err)
+	}
+	if req.Auth.Type != "bearer" || req.Auth.Token != "tok-1" {
+		t.Fatalf("expected inherited bearer auth on request, got %+v", req.Auth)
+	}
+
+	envs, err := svc.ListEnvironments()
+	if err != nil {
+		t.Fatalf("ListEnvironments failed: %v", err)
+	}
+	if len(envs) != 1 || envs[0].Name != "Users API" || len(envs[0].Variables) != 1 || envs[0].Variables[0].Key != "host" {
+		t.Fatalf("unexpected imported environment: %+v", envs)
+	}
+}
+
 func TestWorkspaceService_SidebarWidthPersistence(t *testing.T) {
 	svc, configPath := newTestWorkspaceService(t)
 

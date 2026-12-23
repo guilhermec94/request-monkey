@@ -101,7 +101,9 @@ type ImportedEnvironment struct {
 // ImportResult summarizes a completed collection, environment, or bundle import.
 type ImportResult struct {
 	Type         string                `json:"type"`
+	SourceFormat string                `json:"sourceFormat"`
 	Path         string                `json:"path"`
 	Collection   *ImportedCollection   `json:"collection,omitempty"`
 	Environments []ImportedEnvironment `json:"environments"`
+	Warnings     []string              `json:"warnings"`
 }

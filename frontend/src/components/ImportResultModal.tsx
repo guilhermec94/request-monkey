@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import type { ImportResult } from "../../bindings/github.com/guilhermec94/request-monkey/services";
 import {
   collectImportRenameNotices,
+  collectImportWarnings,
   formatImportSummary,
 } from "../utils/import";
 
@@ -48,10 +49,13 @@ export function ImportResultModal({
   }
 
   const isSuccess = state.status === "success";
+  const isPostman =
+    isSuccess && state.result.sourceFormat === "postman-v2.1";
   const importedEnvs = isSuccess ? (state.result.environments ?? []) : [];
   const renameNotices = isSuccess
     ? collectImportRenameNotices(state.result)
     : [];
+  const skippedWarnings = isSuccess ? collectImportWarnings(state.result) : [];
 
   return (
     <div
@@ -122,6 +126,11 @@ export function ImportResultModal({
                       <span className="mr-1.5 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-blue-300">
                         Collection
                       </span>
+                      {isPostman && (
+                        <span className="mr-1.5 rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-orange-300">
+                          Postman v2.1
+                        </span>
+                      )}
                       <span className="font-medium">
                         {state.result.collection.name}
                       </span>
@@ -153,6 +162,27 @@ export function ImportResultModal({
                   </div>
                 ))}
               </div>
+
+              {/* Skipped unsupported features summary */}
+              {skippedWarnings.length > 0 && (
+                <div
+                  role="note"
+                  className="space-y-1.5 rounded border border-amber-500/30 bg-amber-950/30 px-3 py-2.5 text-xs text-amber-200"
+                >
+                  <div className="font-semibold text-amber-100">
+                    Skipped unsupported features ({skippedWarnings.length})
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-amber-200/85">
+                    The collection was imported, but the following Postman
+                    features are not supported and were omitted:
+                  </p>
+                  <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed">
+                    {skippedWarnings.map((warning) => (
+                      <li key={warning}>{warning}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {/* Collision rename notices */}
               {renameNotices.length > 0 && (
@@ -192,7 +222,11 @@ export function ImportResultModal({
                 <code className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[11px] text-slate-200">
                   schemaVersion: 1
                 </code>
-                ) for collections, environments, and bundles.
+                ) for collections, environments, and bundles, as well as{" "}
+                <span className="font-medium text-slate-300">
+                  Postman Collection v2.1
+                </span>{" "}
+                JSON files.
               </p>
             </>
           )}

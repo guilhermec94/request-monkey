@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   collectImportRenameNotices,
+  collectImportWarnings,
   formatImportSummary,
 } from "./import.ts";
 
@@ -44,6 +45,57 @@ describe("formatImportSummary", () => {
         ],
       }),
       'Imported bundle "Orders (imported)" (4 requests, 2 environments).'
+    );
+
+    assert.equal(
+      formatImportSummary({
+        type: "collection",
+        sourceFormat: "postman-v2.1",
+        collection: { name: "Petstore", requestCount: 5 },
+        environments: [],
+      }),
+      'Imported Postman collection "Petstore" (5 requests).'
+    );
+
+    assert.equal(
+      formatImportSummary({
+        type: "bundle",
+        sourceFormat: "postman-v2.1",
+        collection: { name: "My First Collection", requestCount: 1 },
+        environments: [{ name: "My First Collection", variableCount: 1 }],
+      }),
+      'Imported Postman collection "My First Collection" (1 request, 1 environment).'
+    );
+  });
+});
+
+describe("collectImportWarnings", () => {
+  it("returns empty array when warnings are missing or blank", () => {
+    assert.deepEqual(
+      collectImportWarnings({ type: "collection", warnings: null }),
+      []
+    );
+    assert.deepEqual(
+      collectImportWarnings({ type: "collection", warnings: ["", "   "] }),
+      []
+    );
+  });
+
+  it("trims and returns non-empty skipped feature warnings", () => {
+    assert.deepEqual(
+      collectImportWarnings({
+        type: "collection",
+        sourceFormat: "postman-v2.1",
+        warnings: [
+          " Collection-level auth (bearer) was skipped. ",
+          "",
+          "GraphQL body was skipped in 1 request: Query Users.",
+        ],
+      }),
+      [
+        "Collection-level auth (bearer) was skipped.",
+        "GraphQL body was skipped in 1 request: Query Users.",
+      ]
     );
   });
 });

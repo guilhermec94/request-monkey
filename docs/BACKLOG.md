@@ -95,13 +95,19 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Remove the duplicated app title from the top-left corner inside the app; display `Request Monkey` (with a space) only in the native window title bar.
   - App log on windows task bar is not updated. Must use the new one.
 
-- [ ] **Slice 15: Postman collection importer**
+- [x] **Slice 15: Postman collection importer**
   - Import Postman Collection v2.1 JSON files via the native open dialog (via the existing import flow detect if is native JSON or Postman), converting them to the RequestMonkey schema and saving them.
   - Show the imported collection in the sidebar, avoiding silent overwrites or ID/name collisions when importing the same collection again.
   - Flatten nested Postman folders into the collection using a readable prefix (e.g., `Folder / Request Name`).
-  - Convert supported fields (method, URL, query params, headers, supported bodies, Basic/Bearer auth) and skip unsupported features (scripts, other auth types, collection-level auth/variables, GraphQL, examples) without failing the import.
-  - Show a toast notification on success or error; if any fields or items were skipped, show a clear, readable summary of what was omitted (dismissible so it is not missed).
-  - Tests covering valid v2.1 import, nested folders, skipped unsupported features, collision handling on re-import, and invalid JSON or unsupported Postman versions.
+  - Convert supported fields (method, URL, query params, headers, supported bodies, Basic/Bearer auth including collection/folder auth inheritance, and collection-level variables imported as an environment) and skip unsupported features (scripts, other auth types, GraphQL, binary file bodies, examples) without failing the import.
+  - Show import results, errors, and a clear, readable summary of skipped features inside the dismissible `ImportResultModal`.
+  - Tests covering valid v2.1 import, nested folders, auth inheritance, collection variables, skipped unsupported features, collision handling on re-import, and invalid JSON or unsupported Postman versions.
+
+- [ ] **Slice 16: Inline variable highlighting**
+  - Visually highlight `{{variable}}` placeholders inline (instead of plain text) across the URL bar, query params, headers, auth fields, form/multipart text fields, and the raw request body editor (CodeMirror).
+  - Differentiate resolved variables (from enabled active-environment variables and built-in dynamic variables like `{{$uuid}}`) from unresolved variables with clear color styling.
+  - Show a quick hover/focus preview or tooltip indicating the resolved value (or why it is unresolved) without breaking text selection, cursor alignment, or editing performance.
+  - Tests covering placeholder tokenization, resolution status classification (resolved, dynamic, unresolved), and edge cases (nested/malformed braces, disabled variables, empty active environment).
 
 ---
 
