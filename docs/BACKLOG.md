@@ -28,69 +28,65 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Tests: verify body payloads and `Content-Type` behavior for each mode.
   
 - [ ] **Slice 04b: Multipart form-data (file uploads)**
-  - Add `multipart/form-data` option to the `Body` tab with a table supporting `text` and `file` rows (plus enable/disable toggle).
-  - Use Wails v3 native open file dialog to pick attached files and store only their file paths on the request.
-  - Build the MIME multipart payload in `internal/httpclient` (letting Go's `multipart.Writer` set the boundary `Content-Type` header) and return a clear error if a file does not exist or cannot be read.
-  - Tests: `httptest` coverage verifying mixed text + file fields (using `t.TempDir()`) and missing-file error handling.
+  - Support `multipart/form-data` in the Body tab with enabled/disabled text and file rows.
+  - Pick files via the native open dialog and store only local file paths on the request, not file contents.
+  - Fail cleanly with a clear error if an attached file is missing or unreadable when sending.
+  - Tests covering mixed text/file uploads and missing-file errors.
 
 - [ ] **Slice 05: Authentication (Basic & Bearer Token)**
-  - Add `Auth` tab to request editor: `None`, `Basic Auth` (username/password), and `Bearer Token`.
-  - Apply the appropriate `Authorization` header in `internal/httpclient` (explicitly document precedence if the user also adds a manual `Authorization` header).
-  - Tests: verify Base64 encoding for Basic Auth, Bearer formatting, and `None`.
+  - Add an Auth tab supporting None, Basic Auth (username/password), and Bearer Token.
+  - Apply the `Authorization` header on send, with clear precedence if the user also sets one manually.
+  - Tests covering Basic, Bearer, None, and header precedence.
 
-- [ ] **Slice 06: Workspace selection, local storage & Collections CRUD**
-  - Persist the selected workspace path in a minimal app config file under `os.UserConfigDir()`.
-  - Prompt the user to choose a workspace folder on first launch (via Wails v3 native directory dialog) and provide an option to switch workspaces later.
-  - Define domain models and JSON persistence under `internal/storage` inside the chosen workspace folder (atomic file writes to avoid corruption).
-  - Expose `services/collection_service.go` for listing, creating, renaming, and deleting collections.
-  - UI: sidebar showing the active workspace name and collections with create, rename, and delete (with confirmation) actions.
-  - Tests: unit tests using `t.TempDir()` covering CRUD, workspace reload persistence, and missing-workspace handling.
+- [ ] **Slice 06: Workspace & Collections CRUD**
+  - Prompt the user to pick a workspace folder on first launch, remember it across restarts, and allow switching later.
+  - Store collections as readable JSON files inside that folder without corrupting files if a write is interrupted.
+  - Sidebar showing the active workspace and collections with create, rename, and delete (with confirmation).
+  - Tests covering CRUD, persistence across reloads, and a missing workspace folder.
 
-- [ ] **Slice 07: Saved requests CRUD inside collections**
-  - Add methods to create, load, update (Save), duplicate (Save As), rename, and delete requests inside a collection.
-  - UI: expandable collections listing their requests; clicking loads a request into the editor; Save button (plus `Ctrl+S`) and unsaved-changes indicator.
-  - Tests: CRUD round-trip preserving method, URL, params, headers, body, and auth.
+- [ ] **Slice 07: Saved requests CRUD**
+  - Create, open, save, duplicate (Save As), rename, and delete requests inside a collection.
+  - Expandable collections in the sidebar; clicking loads a request into the editor.
+  - Manual save (`Ctrl+S` / button) with a clear indicator when the open request has unsaved changes.
+  - Tests ensuring saved requests preserve all fields (method, URL, params, headers, body, auth) across reloads.
 
 - [ ] **Slice 07b: Auto-save (optional, 5s)**
-  - Add an `autoSave` boolean flag (default: `true`) to the minimal app config file under `os.UserConfigDir()` and expose read/update via a service method.
-  - Add a subtle `Auto-save` toggle in the UI and update the request status indicator (`Unsaved`, `Saving...`, `Saved`, `Save failed`).
-  - When enabled, automatically save the active request **5 seconds after the last edit** (debounced) only when dirty and only for requests already stored in a collection.
-  - Cancel the pending timer on manual save (`Ctrl+S`), and flush pending changes targeting the previous request ID before switching to another request or closing the window (preventing stale writes across requests).
-  - On save failure, keep the request marked dirty, show a non-blocking `Save failed` error indicator, and do not trigger modal alerts.
-  - Tests: verify config persistence of `autoSave` in Go, and frontend unit tests (or clean extracted hook/helper tests) covering debounce timing, skipping when not dirty, cancellation on manual save, and flushing on request switch.
+  - Add an optional `Auto-save` toggle remembered across restarts (default: on).
+  - When enabled, save already-saved requests automatically 5 seconds after the last edit, only when dirty.
+  - Show save state inline (`Unsaved`, `Saving...`, `Saved`, `Save failed`); on failure, keep it marked unsaved without blocking popups.
+  - Cancel pending saves on manual save, and flush pending changes to the original request before switching requests or closing the app.
+  - Tests covering toggle persistence, debounce timing, skipping clean requests, manual-save cancellation, and flushing on switch.
 
 - [ ] **Slice 08: Environments CRUD & active selector**
-  - Extend `internal/storage` and expose `services/environment_service.go` for creating, listing, updating, renaming, and deleting environments (each holding enabled/disabled key-value variables).
-  - UI: active environment dropdown in the top bar (including `None`) and a simple modal/panel to manage environments and their variables.
-  - Persist the last selected active environment (or default to `None` cleanly if deleted).
-  - Tests: environment CRUD and reload persistence using `t.TempDir()`.
+  - Create, rename, edit, and delete environments, each with enabled/disabled key-value variables.
+  - Global dropdown in the top bar to pick the active environment (or `None`), persisted across restarts (falling back to `None` if deleted).
+  - Simple UI to manage environments and their variables.
+  - Tests covering CRUD and persistence across reloads.
 
 - [ ] **Slice 09: Variable interpolation**
-  - Create `internal/vars` (pure Go) to resolve `{{var_name}}` placeholders against the active environment (enabled variables only).
-  - Apply resolution right before execution (without mutating the saved request) across the configured fields from `SPEC.md`.
-  - Return a clear warning/indicator when a placeholder cannot be resolved.
-  - Tests: single/multiple replacements, disabled variables ignored, missing variables detected, empty environment, and non-mutation of original request.
+  - Resolve `{{var_name}}` placeholders using only enabled variables from the active environment right before sending (never mutating the saved request).
+  - Apply across all fields: URL, query params, headers, body (raw, urlencoded, and multipart text fields), and auth.
+  - Clearly indicate or warn when a placeholder cannot be resolved.
+  - Tests covering replacements across fields, disabled/missing variables, no active environment, and non-mutation of the saved request.
 
 - [ ] **Slice 10: Built-in dynamic variables**
-  - Support `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, and `{{$randomInt}}` evaluated fresh on every request execution.
-  - Tests: format validation and uniqueness/determinism with injected clock/RNG or pattern checks.
+  - Support `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, and `{{$randomInt}}`, generated fresh on every send.
+  - Tests verifying output format and fresh values across executions.
 
 - [ ] **Slice 11: Export (collection, environment, or bundle)**
-  - Define `schemaVersion: 1` export payload supporting `collection`, `environment`, and `bundle` (collection + selected environments).
-  - Use Wails v3 native save file dialog to write the JSON file.
-  - UI: export dialog/menu allowing the user to pick what to export, with a brief plain-text warning whenever environments are included.
-  - Tests: serialization output and schema fields for all three export types.
+  - Export a single collection, a single environment, or a bundle (collection + selected environments) using a versioned, RequestMonkey-native JSON format.
+  - Pick the destination via the native save dialog, and show a brief warning that exported environment values are stored in plain text.
+  - Tests covering the exported payload for all three types.
 
 - [ ] **Slice 12: Import (collection, environment, or bundle)**
-  - Parse and validate `schemaVersion: 1` JSON files (reject unknown versions, malformed JSON, or missing required fields with clear errors).
-  - Use Wails v3 native open file dialog to select a file and import its contents without overwriting existing items (new IDs + safe name suffix on collision).
-  - UI: import button, clear success summary (e.g., what was imported), and clear error feedback on failure.
-  - Tests: valid imports for all three types, malformed/unsupported inputs, and collision handling.
+  - Pick a file via the native open dialog, validate format and version, and show clear errors for invalid or unsupported files.
+  - Import safely without silently overwriting existing collections or environments (avoid ID and name collisions).
+  - Show a short summary of what was imported.
+  - Tests covering valid imports for all three types, invalid inputs, and collision handling.
 
 - [ ] **Slice 13: v1 polish & smoke check**
-  - Verify `wails3 build` produces a clean working binary.
-  - Check edge cases: empty states, deleting the active request/environment, keyboard shortcuts (`Ctrl+Enter` to send, `Ctrl+S` to save), and window title.
-  - Fix minor UX rough edges discovered during a full manual walkthrough.
+  - Confirm the production build produces a clean, working binary.
+  - Run a full manual walkthrough and fix rough edges (empty states, deleting the active request/environment, `Ctrl+Enter` to send, `Ctrl+S` to save, window title).
 
 ---
 
