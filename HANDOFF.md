@@ -1,27 +1,32 @@
 # Handoff
 
-- **Last completed slice:** Cross-platform Release CI Pipeline (after Slice 13: v1 polish & smoke check)
-- **Commit:** pending (`ci: add cross-platform release workflow with version bump and installers`; previous: `8c2d07c`)
+- **Last completed slice:** v1 MVP Complete (Slice 13) + Cross-platform Release Pipeline + Custom Branding/Icons
+- **Commit:** pending (`docs: update HANDOFF after v1 release pipeline and branding`; previous: `645ee78`)
 - **Current state:**
-  - All 13 v1 MVP slices from `docs/BACKLOG.md` are complete (`8c2d07c`).
-  - Added `.github/workflows/release.yml` supporting both manual `workflow_dispatch` (bumps version via `patch`/`minor`/`major`/`custom`, verifies Go + frontend tests, commits `chore(release): vX.Y.Z`, tags `vX.Y.Z`, and pushes) and automatic `v*.*.*` tag pushes.
-  - Release matrix builds and attaches installers + `SHA256SUMS.txt` to a GitHub Release with auto-generated notes:
-    - Windows (`windows-latest`): NSIS installer (`RequestMonkey-<version>-windows-amd64-installer.exe`) + portable binary (`RequestMonkey-<version>-windows-amd64-portable.exe`)
-    - macOS (`macos-latest`): Universal (arm64 + amd64) styled DMG (`RequestMonkey-<version>-macos-universal.dmg`)
-    - Linux (`ubuntu-latest`): `.deb`, `.rpm`, and `.AppImage` (`RequestMonkey-<version>-linux-amd64.{deb,rpm,AppImage}`)
-  - Added zero-dependency `scripts/bump-version.mjs` + `scripts/bump-version.test.mjs` (also wired into `.github/workflows/ci.yml`) to keep `build/config.yml`, `build/windows/info.json`, `build/windows/nsis/wails_tools.nsh`, `build/darwin/Info.plist`, `build/darwin/Info.dev.plist`, `build/linux/nfpm/nfpm.yaml`, `frontend/package.json`, and `frontend/package-lock.json` in sync (using numeric-only `core` version for Windows `fixed`/`VIProductVersion` fields when prereleases are used).
-  - Fixed Windows-scaffolded `.exe` suffixes in `build/linux/nfpm/nfpm.yaml`, `build/darwin/Info.plist`, and `build/darwin/Info.dev.plist`, plus leftover template copyright/comment strings in `build/darwin/Info.dev.plist` and `build/windows/nsis/wails_tools.nsh`.
-  - Full verification (`node --test scripts/bump-version.test.mjs`, `go vet ./...`, `go test -count=1 ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `wails3 build`) passes cleanly.
+  - All 13 v1 MVP slices in `docs/BACKLOG.md` are complete and verified (`8c2d07c`), with app version bumped to `1.0.0` (`cb2bbb1`).
+  - **Release & CI workflows:**
+    - `.github/workflows/ci.yml` runs Go lint/vet/tests/bindings, frontend typecheck/tests/build, `scripts/bump-version.test.mjs`, and desktop builds on `ubuntu-latest` + `windows-latest` (with optional `macos-15` via `workflow_dispatch` -> `include_macos`).
+    - `.github/workflows/release.yml` supports both `workflow_dispatch` (`patch`/`minor`/`major`/`custom`, `prerelease`, `draft`, optional `include_macos`) and `v*.*.*` tag pushes. Builds Windows NSIS installer + portable `.exe`, Linux `.deb` + `.rpm` + `.AppImage` (with full GTK 4 runtime modules `libgtk-4-bin` and `libgtk-4-media-gstreamer` so `linuxdeploy-plugin-gtk` finds `/usr/lib/x86_64-linux-gnu/gtk-4.0`), and optional macOS Universal `.dmg` (`macos-15`), then publishes a GitHub Release with `SHA256SUMS.txt` and auto-generated notes.
+    - `scripts/bump-version.mjs` + `scripts/bump-version.test.mjs` keep all 8 version manifests in sync (`build/config.yml`, `build/windows/info.json`, `build/windows/nsis/wails_tools.nsh`, `build/darwin/Info.plist`, `build/darwin/Info.dev.plist`, `build/linux/nfpm/nfpm.yaml`, `frontend/package.json`, `frontend/package-lock.json`).
+  - **Branding & Docs:**
+    - Replaced default Wails `W` assets (`build/darwin/Assets.car`, `build/appicon.icon/`) with custom RequestMonkey logo (`build/appicon.png`, regenerated `build/windows/icon.ico` and `build/darwin/icons.icns`, `frontend/public/logo.png` in top bar & favicon, and `docs/logo.png` in `README.md`).
+    - `README.md` updated with all v1 MVP features, Download & Install instructions per OS pointing to GitHub Releases, GTK 4 Linux prerequisites, and CI/Release documentation.
+  - Full verification (`go vet ./...`, `go test -count=1 ./...`, `npm --prefix frontend test` 31/31, `node --test scripts/bump-version.test.mjs` 6/6, `npx tsc --noEmit`, `wails3 build`) passes cleanly.
 - **Decisions made:**
-  - Single `.github/workflows/release.yml` handles both `workflow_dispatch` and `push: tags: ['v*.*.*']` because pushing a tag with `GITHUB_TOKEN` does not trigger another tag-push workflow run.
-  - Linux packaging exports `GOARCH=amd64`, `GIT_COMMITTER_NAME/EMAIL`, and `APPIMAGE_EXTRACT_AND_RUN=1` (avoiding FUSE dependency issues on Ubuntu 24.04 runners).
-- **Exact next step:** Review `git diff`, commit and push the release pipeline, then trigger the **Release** workflow from GitHub Actions (e.g., `custom` -> `1.0.0` or `patch`) to cut the first release, and plan v2 (OpenAPI specification viewer) in `docs/BACKLOG.md`.
+  - macOS builds in CI and Release are opt-in (`include_macos`, default `false`, targeting `macos-15`) to avoid GitHub-hosted macOS runner queue delays blocking pushes and releases.
+  - Single `.github/workflows/release.yml` handles both `workflow_dispatch` and `push: tags: ['v*.*.*']` because pushing a tag with `GITHUB_TOKEN` does not trigger another tag-push workflow.
+  - Keep user-supplied transparent PNG logos unmodified (`build/appicon.png` / `frontend/public/logo.png` from emblem, `docs/logo.png` from full brand logo).
+- **Exact next step:**
+  1. Optional: cut a release with the new logo (`v1.0.1` via **Actions -> Release -> Run workflow** -> `patch`, or re-tag `v1.0.0`), and optionally add app screenshots to `docs/screenshots/` + `README.md`.
+  2. Begin planning **v2 — OpenAPI specification viewer** slices in `docs/BACKLOG.md` before starting implementation.
 - **Relevant files:**
-  - `.github/workflows/release.yml`
   - `.github/workflows/ci.yml`
+  - `.github/workflows/release.yml`
   - `scripts/bump-version.mjs`
   - `scripts/bump-version.test.mjs`
-  - `build/linux/nfpm/nfpm.yaml`
-  - `build/darwin/Info.plist`
-  - `build/darwin/Info.dev.plist`
-  - `build/windows/nsis/wails_tools.nsh`
+  - `README.md`
+  - `docs/BACKLOG.md`
+  - `docs/SPEC.md`
+  - `docs/logo.png`
+  - `build/appicon.png`
+  - `frontend/public/logo.png`
