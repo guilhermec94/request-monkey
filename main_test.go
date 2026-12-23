@@ -14,6 +14,9 @@ func TestDefaultAppOptions(t *testing.T) {
 	if opts.Assets.Handler == nil {
 		t.Error("expected non-nil Assets.Handler")
 	}
+	if len(opts.Services) == 0 {
+		t.Error("expected at least one registered service")
+	}
 }
 
 func TestDefaultWindowOptions(t *testing.T) {

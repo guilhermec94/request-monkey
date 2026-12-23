@@ -4,6 +4,8 @@ import (
 	"embed"
 	"log"
 
+	"github.com/guilhermec94/request-monkey/internal/httpclient"
+	"github.com/guilhermec94/request-monkey/services"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -11,9 +13,15 @@ import (
 var assets embed.FS
 
 func defaultAppOptions(assetsFS embed.FS) application.Options {
+	httpClient := httpclient.NewClient(httpclient.DefaultTimeout)
+	httpService := services.NewHTTPService(httpClient)
+
 	return application.Options{
 		Name:        "RequestMonkey",
 		Description: "Lightweight, local-first desktop HTTP client",
+		Services: []application.Service{
+			application.NewService(httpService),
+		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assetsFS),
 		},
