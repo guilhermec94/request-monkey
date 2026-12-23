@@ -38,6 +38,14 @@ type HTTPBody struct {
 	MultipartFields []MultipartField `json:"multipartFields"`
 }
 
+// HTTPAuth is the frontend-facing request authentication configuration.
+type HTTPAuth struct {
+	Type     string `json:"type"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Token    string `json:"token"`
+}
+
 // HTTPRequest is the frontend-facing payload for executing an HTTP request.
 type HTTPRequest struct {
 	Method  string     `json:"method"`
@@ -45,6 +53,7 @@ type HTTPRequest struct {
 	Params  []KeyValue `json:"params"`
 	Headers []KeyValue `json:"headers"`
 	Body    HTTPBody   `json:"body"`
+	Auth    HTTPAuth   `json:"auth"`
 }
 
 // HTTPResponse is the frontend-facing result of an HTTP request.
@@ -114,6 +123,12 @@ func (s *HTTPService) SendRequest(ctx context.Context, req HTTPRequest) (HTTPRes
 			Raw:             req.Body.Raw,
 			FormFields:      toClientKeyValues(req.Body.FormFields),
 			MultipartFields: toClientMultipartFields(req.Body.MultipartFields),
+		},
+		Auth: httpclient.Auth{
+			Type:     req.Auth.Type,
+			Username: req.Auth.Username,
+			Password: req.Auth.Password,
+			Token:    req.Auth.Token,
 		},
 	})
 	if err != nil {

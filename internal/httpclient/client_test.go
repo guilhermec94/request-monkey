@@ -932,3 +932,266 @@ func TestExecute_InvalidBodyConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestExecute_AuthNone(t *testing.T) {
+	cases := []struct {
+		name string
+		auth Auth
+	}{
+		{
+			name: "empty auth type",
+			auth: Auth{
+				Username: "alice",
+				Password: "secret",
+				Token:    "ignored-token",
+			},
+		},
+		{
+			name: "explicit none auth type",
+			auth: Auth{
+				Type:     AuthTypeNone,
+				Username: "alice",
+				Password: "secret",
+				Token:    "ignored-token",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var receivedAuthValues []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				receivedAuthValues = r.Header.Values("Authorization")
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+
+			client := NewClient(5 * time.Second)
+			_, err := client.Execute(context.Background(), Request{
+				Method: http.MethodGet,
+				URL:    server.URL,
+				Auth:   tc.auth,
+			})
+			if err != nil {
+				t.Fatalf("expected no error, got %v", err)
+			}
+			if len(receivedAuthValues) != 0 {
+				t.Errorf("expected no Authorization header, got %v", receivedAuthValues)
+			}
+		})
+	}
+}
+
+func TestExecute_AuthBasic(t *testing.T) {
+	cases := []struct {
+		name     string
+		username string
+		password string
+	}{
+		{
+			name:     "username and password",
+			username: "alice",
+			password: "s3cr3t:password!",
+		},
+		{
+			name:     "username with empty password",
+			username: "api-key-only",
+			password: "",
+		},
+		{
+			name:     "empty username and password",
+			username: "",
+			password: "",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotUser, gotPass string
+			var gotOK bool
+			var rawHeader string
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotUser, gotPass, gotOK = r.BasicAuth()
+				rawHeader = r.Header.Get("Authorization")
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+
+			client := NewClient(5 * time.Second)
+			_, err := client.Execute(context.Background(), Request{
+				Method: http.MethodGet,
+				URL:    server.URL,
+				Auth: Auth{
+					Type:     AuthTypeBasic,
+					Username: tc.username,
+					Password: tc.password,
+				},
+			})
+			if err != nil {
+				t.Fatalf("expected no error, got %v", err)
+			}
+			if !gotOK {
+				t.Fatalf("expected valid Basic Auth header, got %q", rawHeader)
+			}
+			if gotUser != tc.username || gotPass != tc.password {
+				t.Errorf("expected basic auth (%q, %q), got (%q, %q)", tc.username, tc.password, gotUser, gotPass)
+			}
+		})
+	}
+}
+
+func TestExecute_AuthBearer(t *testing.T) {
+	t.Run("sends trimmed bearer token", func(t *testing.T) {
+		var receivedAuth string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedAuth = r.Header.Get("Authorization")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodGet,
+			URL:    server.URL,
+			Auth: Auth{
+				Type:  AuthTypeBearer,
+				Token: "  my-jwt-token.123  ",
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if receivedAuth != "Bearer my-jwt-token.123" {
+			t.Errorf("expected Authorization %q, got %q", "Bearer my-jwt-token.123", receivedAuth)
+		}
+	})
+
+	t.Run("omits header when bearer token is empty or whitespace", func(t *testing.T) {
+		var receivedAuthValues []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedAuthValues = r.Header.Values("Authorization")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodGet,
+			URL:    server.URL,
+			Auth: Auth{
+				Type:  AuthTypeBearer,
+				Token: "   ",
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if len(receivedAuthValues) != 0 {
+			t.Errorf("expected no Authorization header for empty bearer token, got %v", receivedAuthValues)
+		}
+	})
+}
+
+func TestExecute_AuthPrecedence(t *testing.T) {
+	t.Run("enabled manual Authorization header overrides Basic Auth (case-insensitive)", func(t *testing.T) {
+		var receivedAuthValues []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedAuthValues = r.Header.Values("Authorization")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodGet,
+			URL:    server.URL,
+			Headers: []KeyValue{
+				{Key: "authorization", Value: "Custom manual-token", Enabled: true},
+			},
+			Auth: Auth{
+				Type:     AuthTypeBasic,
+				Username: "alice",
+				Password: "secret",
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if !reflect.DeepEqual(receivedAuthValues, []string{"Custom manual-token"}) {
+			t.Errorf("expected manual Authorization header to win, got %v", receivedAuthValues)
+		}
+	})
+
+	t.Run("enabled manual Authorization header overrides Bearer Auth", func(t *testing.T) {
+		var receivedAuthValues []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedAuthValues = r.Header.Values("Authorization")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodGet,
+			URL:    server.URL,
+			Headers: []KeyValue{
+				{Key: "Authorization", Value: "Bearer manual-override", Enabled: true},
+			},
+			Auth: Auth{
+				Type:  AuthTypeBearer,
+				Token: "auth-tab-token",
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if !reflect.DeepEqual(receivedAuthValues, []string{"Bearer manual-override"}) {
+			t.Errorf("expected manual Authorization header to win, got %v", receivedAuthValues)
+		}
+	})
+
+	t.Run("disabled manual Authorization header does not suppress Auth tab", func(t *testing.T) {
+		var receivedAuthValues []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedAuthValues = r.Header.Values("Authorization")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodGet,
+			URL:    server.URL,
+			Headers: []KeyValue{
+				{Key: "Authorization", Value: "Bearer disabled-token", Enabled: false},
+			},
+			Auth: Auth{
+				Type:  AuthTypeBearer,
+				Token: "active-token",
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if !reflect.DeepEqual(receivedAuthValues, []string{"Bearer active-token"}) {
+			t.Errorf("expected Auth tab Bearer header, got %v", receivedAuthValues)
+		}
+	})
+}
+
+func TestExecute_InvalidAuthConfig(t *testing.T) {
+	client := NewClient(5 * time.Second)
+
+	_, err := client.Execute(context.Background(), Request{
+		Method: http.MethodGet,
+		URL:    "https://example.com",
+		Auth:   Auth{Type: "oauth2"},
+	})
+	if err == nil {
+		t.Fatal("expected error for unsupported auth type, got nil")
+	}
+	if !strings.Contains(err.Error(), "unsupported auth type") {
+		t.Errorf("expected unsupported auth type error, got %q", err.Error())
+	}
+}

@@ -214,3 +214,59 @@ func TestHTTPService_SendRequest_Multipart(t *testing.T) {
 		t.Errorf("unexpected response: %+v", resp)
 	}
 }
+
+func TestHTTPService_SendRequest_Auth(t *testing.T) {
+	t.Run("basic auth", func(t *testing.T) {
+		var gotUser, gotPass string
+		var gotOK bool
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotUser, gotPass, gotOK = r.BasicAuth()
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		svc := NewHTTPService(httpclient.NewClient(5 * time.Second))
+		_, err := svc.SendRequest(context.Background(), HTTPRequest{
+			Method: http.MethodGet,
+			URL:    server.URL,
+			Auth: HTTPAuth{
+				Type:     httpclient.AuthTypeBasic,
+				Username: "bob",
+				Password: "pw",
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if !gotOK || gotUser != "bob" || gotPass != "pw" {
+			t.Errorf("expected basic auth (bob, pw), got ok=%v (%q, %q)", gotOK, gotUser, gotPass)
+		}
+	})
+
+	t.Run("bearer auth", func(t *testing.T) {
+		var receivedAuth string
+
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedAuth = r.Header.Get("Authorization")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		svc := NewHTTPService(httpclient.NewClient(5 * time.Second))
+		_, err := svc.SendRequest(context.Background(), HTTPRequest{
+			Method: http.MethodGet,
+			URL:    server.URL,
+			Auth: HTTPAuth{
+				Type:  httpclient.AuthTypeBearer,
+				Token: "svc-token-42",
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if receivedAuth != "Bearer svc-token-42" {
+			t.Errorf("expected Authorization %q, got %q", "Bearer svc-token-42", receivedAuth)
+		}
+	})
+}

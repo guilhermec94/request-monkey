@@ -41,6 +41,21 @@ const (
 	MultipartFieldTypeFile = "file"
 )
 
+// Supported authentication types.
+const (
+	AuthTypeNone   = "none"
+	AuthTypeBasic  = "basic"
+	AuthTypeBearer = "bearer"
+)
+
+// Auth represents the request authentication configuration.
+type Auth struct {
+	Type     string `json:"type"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Token    string `json:"token"`
+}
+
 // KeyValue represents a configurable key-value entry such as a query parameter,
 // request header, or URL-encoded form field.
 type KeyValue struct {
@@ -80,6 +95,7 @@ type Request struct {
 	QueryParams []KeyValue `json:"queryParams"`
 	Headers     []KeyValue `json:"headers"`
 	Body        Body       `json:"body"`
+	Auth        Auth       `json:"auth"`
 }
 
 // Response represents the completed result of an HTTP request.
@@ -143,6 +159,10 @@ func (c *Client) Execute(ctx context.Context, req Request) (Response, error) {
 		return Response{}, err
 	}
 
+	if err := validateAuth(req.Auth); err != nil {
+		return Response{}, err
+	}
+
 	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
@@ -155,6 +175,7 @@ func (c *Client) Execute(ctx context.Context, req Request) (Response, error) {
 	if defaultContentType != "" && len(httpReq.Header.Values("Content-Type")) == 0 {
 		httpReq.Header.Set("Content-Type", defaultContentType)
 	}
+	applyAuth(httpReq, req.Auth)
 
 	start := time.Now()
 	resp, err := c.httpClient.Do(httpReq)
@@ -245,6 +266,36 @@ func applyHeaders(httpReq *http.Request, headers []KeyValue) {
 			continue
 		}
 		httpReq.Header.Add(key, h.Value)
+	}
+}
+
+func validateAuth(auth Auth) error {
+	authType := strings.ToLower(strings.TrimSpace(auth.Type))
+	switch authType {
+	case "", AuthTypeNone, AuthTypeBasic, AuthTypeBearer:
+		return nil
+	default:
+		return fmt.Errorf("unsupported auth type %q", auth.Type)
+	}
+}
+
+func applyAuth(httpReq *http.Request, auth Auth) {
+	if len(httpReq.Header.Values("Authorization")) > 0 {
+		return
+	}
+
+	authType := strings.ToLower(strings.TrimSpace(auth.Type))
+	switch authType {
+	case "", AuthTypeNone:
+		return
+	case AuthTypeBasic:
+		httpReq.SetBasicAuth(auth.Username, auth.Password)
+	case AuthTypeBearer:
+		token := strings.TrimSpace(auth.Token)
+		if token == "" {
+			return
+		}
+		httpReq.Header.Set("Authorization", "Bearer "+token)
 	}
 }
 

@@ -7,6 +7,11 @@ import {
   type MultipartField,
 } from "../bindings/github.com/guilhermec94/request-monkey/services";
 import {
+  AuthEditor,
+  DEFAULT_AUTH_CONFIG,
+  type AuthConfig,
+} from "./components/AuthEditor";
+import {
   CodeEditor,
   type CodeEditorLanguage,
 } from "./components/CodeEditor";
@@ -47,7 +52,7 @@ const RAW_BODY_TYPES = [
 type HTTPMethod = (typeof HTTP_METHODS)[number];
 type BodyMode = (typeof BODY_MODES)[number]["value"];
 type RawBodyType = (typeof RAW_BODY_TYPES)[number]["value"];
-type RequestTab = "params" | "headers" | "body";
+type RequestTab = "params" | "headers" | "body" | "auth";
 type ResponseTab = "body" | "headers";
 type ResponseBodyView = "pretty" | "raw";
 
@@ -246,6 +251,9 @@ function App() {
   const [multipartFields, setMultipartFields] = useState<MultipartRow[]>(() => [
     createMultipartRow(),
   ]);
+  const [auth, setAuth] = useState<AuthConfig>(() => ({
+    ...DEFAULT_AUTH_CONFIG,
+  }));
   const [activeRequestTab, setActiveRequestTab] =
     useState<RequestTab>("params");
   const [activeResponseTab, setActiveResponseTab] =
@@ -265,6 +273,9 @@ function App() {
 
   const hasManualContentType = headers.some(
     (h) => h.enabled && h.key.trim().toLowerCase() === "content-type"
+  );
+  const hasManualAuthorization = headers.some(
+    (h) => h.enabled && h.key.trim().toLowerCase() === "authorization"
   );
   const autoContentType = getDefaultContentType(bodyMode, rawType);
 
@@ -301,6 +312,7 @@ function App() {
           formFields: toKeyValuePayload(formFields),
           multipartFields: toMultipartPayload(multipartFields),
         },
+        auth,
       });
       if (activeRequestId.current === requestId) {
         setResponse(result);
@@ -495,11 +507,22 @@ function App() {
               </button>
               <button
                 type="button"
-                disabled
-                title="Coming in Slice 05"
-                className="cursor-not-allowed border-b-2 border-transparent px-3 py-2 text-xs font-medium text-slate-600"
+                role="tab"
+                aria-selected={activeRequestTab === "auth"}
+                onClick={() => setActiveRequestTab("auth")}
+                className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+                  activeRequestTab === "auth"
+                    ? "border-blue-500 text-slate-100"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
               >
-                Auth
+                <span>Auth</span>
+                {auth.type !== "none" && (
+                  <span
+                    aria-label="Auth active"
+                    className="h-1.5 w-1.5 rounded-full bg-blue-400"
+                  />
+                )}
               </button>
             </div>
 
@@ -523,6 +546,12 @@ function App() {
                   addButtonLabel="Add header"
                   emptyMessage="No request headers configured."
                   itemLabel="request header"
+                />
+              ) : activeRequestTab === "auth" ? (
+                <AuthEditor
+                  auth={auth}
+                  onChange={setAuth}
+                  hasManualAuthorization={hasManualAuthorization}
                 />
               ) : (
                 <div className="flex h-full flex-col">

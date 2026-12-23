@@ -33,7 +33,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Fail cleanly with a clear error if an attached file is missing or unreadable when sending.
   - Tests covering mixed text/file uploads and missing-file errors.
 
-- [ ] **Slice 05: Authentication (Basic & Bearer Token)**
+- [x] **Slice 05: Authentication (Basic & Bearer Token)**
   - Add an Auth tab supporting None, Basic Auth (username/password), and Bearer Token.
   - Apply the `Authorization` header on send, with clear precedence if the user also sets one manually.
   - Tests covering Basic, Bearer, None, and header precedence.
