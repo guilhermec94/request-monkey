@@ -12,13 +12,15 @@ A fast, lightweight, local-first desktop HTTP client built as a focused alternat
 - **Native HTTP execution:** All HTTP requests execute in Go (`net/http`), avoiding browser CORS and restricted header limits.
 - **Minimalist by design:** Focused on organizing and running HTTP requests quickly without bloat.
 
-## Download & Releases
+## Download & Install
 
-Prebuilt desktop installers and checksums (`SHA256SUMS.txt`) will be published on the [GitHub Releases](https://github.com/guilhermec94/request-monkey/releases) page:
+You can download and install **RequestMonkey** for **Windows**, **macOS**, and **Linux** from the [GitHub Releases](https://github.com/guilhermec94/request-monkey/releases) page:
 
-- **Windows:** NSIS installer (`RequestMonkey-<version>-windows-amd64-installer.exe`) and standalone portable binary (`RequestMonkey-<version>-windows-amd64-portable.exe`)
-- **macOS:** Universal Apple Silicon + Intel disk image (`RequestMonkey-<version>-macos-universal.dmg`)
-- **Linux:** `.deb`, `.rpm`, and `.AppImage` packages (`RequestMonkey-<version>-linux-amd64.{deb,rpm,AppImage}`)
+- **Windows (x64):** Download and run `RequestMonkey-<version>-windows-amd64-installer.exe` to install, or download `RequestMonkey-<version>-windows-amd64-portable.exe` to run without installing.
+- **macOS (Apple Silicon & Intel):** Download `RequestMonkey-<version>-macos-universal.dmg`, open it, and drag **RequestMonkey** to your **Applications** folder.
+- **Linux (x64):** Download and install the `.deb` package (Ubuntu/Debian) or `.rpm` package (Fedora/RHEL), or download `RequestMonkey-<version>-linux-amd64.AppImage`, make it executable (`chmod +x`), and run it.
+
+Each release also includes a `SHA256SUMS.txt` file to verify download integrity.
 
 ## Features (v1 MVP)
 
