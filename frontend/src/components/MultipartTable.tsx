@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Dialogs } from "@wailsio/runtime";
+import { extractErrorMessage, isDialogCancelledError } from "../utils/errors";
 
 export type MultipartFieldType = "text" | "file";
 
@@ -30,28 +31,6 @@ function getFileBaseName(filePath: string): string {
   const normalized = filePath.replace(/\\/g, "/");
   const lastSlash = normalized.lastIndexOf("/");
   return lastSlash >= 0 ? normalized.slice(lastSlash + 1) : normalized;
-}
-
-function isDialogCancelledError(err: unknown): boolean {
-  const message =
-    err instanceof Error ? err.message : typeof err === "string" ? err : "";
-  const lower = message.toLowerCase();
-  return (
-    lower.includes("cancelled by user") ||
-    lower.includes("canceled by user") ||
-    lower.includes("user cancelled") ||
-    lower.includes("user canceled")
-  );
-}
-
-function extractDialogError(err: unknown): string {
-  if (err instanceof Error && err.message) {
-    return err.message;
-  }
-  if (typeof err === "string" && err.trim() !== "") {
-    return err;
-  }
-  return "Failed to open file dialog.";
 }
 
 interface MultipartTableProps {
@@ -113,7 +92,9 @@ export function MultipartTable({ rows, onChange }: MultipartTableProps) {
       }
     } catch (err: unknown) {
       if (!isDialogCancelledError(err)) {
-        setDialogError(extractDialogError(err));
+        setDialogError(
+          extractErrorMessage(err, "Failed to open file dialog.")
+        );
       }
     } finally {
       setPickingRowId(null);

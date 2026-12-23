@@ -1,0 +1,527 @@
+import { FormEvent, useState } from "react";
+import type {
+  HTTPRequest,
+  KeyValue,
+  MultipartField,
+} from "../../bindings/github.com/guilhermec94/request-monkey/services";
+import {
+  AuthEditor,
+  DEFAULT_AUTH_CONFIG,
+  type AuthConfig,
+} from "./AuthEditor";
+import { CodeEditor } from "./CodeEditor";
+import {
+  KeyValueTable,
+  createKeyValueRow,
+  type KeyValueRow,
+} from "./KeyValueTable";
+import {
+  MultipartTable,
+  createMultipartRow,
+  type MultipartRow,
+} from "./MultipartTable";
+
+export const HTTP_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+] as const;
+
+export const BODY_MODES = [
+  { value: "none", label: "None" },
+  { value: "raw", label: "Raw" },
+  { value: "x-www-form-urlencoded", label: "x-www-form-urlencoded" },
+  { value: "multipart/form-data", label: "multipart/form-data" },
+] as const;
+
+export const RAW_BODY_TYPES = [
+  { value: "json", label: "JSON", contentType: "application/json" },
+  { value: "text", label: "Text", contentType: "text/plain" },
+  { value: "xml", label: "XML", contentType: "application/xml" },
+] as const;
+
+export type HTTPMethod = (typeof HTTP_METHODS)[number];
+export type BodyMode = (typeof BODY_MODES)[number]["value"];
+export type RawBodyType = (typeof RAW_BODY_TYPES)[number]["value"];
+type RequestTab = "params" | "headers" | "body" | "auth";
+
+export interface RequestDraft {
+  method: HTTPMethod;
+  url: string;
+  params: KeyValueRow[];
+  headers: KeyValueRow[];
+  bodyMode: BodyMode;
+  rawType: RawBodyType;
+  rawBody: string;
+  formFields: KeyValueRow[];
+  multipartFields: MultipartRow[];
+  auth: AuthConfig;
+}
+
+export function createEmptyRequestDraft(): RequestDraft {
+  return {
+    method: "GET",
+    url: "",
+    params: [createKeyValueRow()],
+    headers: [createKeyValueRow()],
+    bodyMode: "none",
+    rawType: "json",
+    rawBody: "",
+    formFields: [createKeyValueRow()],
+    multipartFields: [createMultipartRow()],
+    auth: { ...DEFAULT_AUTH_CONFIG },
+  };
+}
+
+function toKeyValuePayload(rows: KeyValueRow[]): KeyValue[] {
+  return rows.map(({ key, value, enabled }) => ({ key, value, enabled }));
+}
+
+function toMultipartPayload(rows: MultipartRow[]): MultipartField[] {
+  return rows.map(({ key, type, value, enabled }) => ({
+    key,
+    type,
+    value,
+    enabled,
+  }));
+}
+
+export function toHTTPRequestPayload(draft: RequestDraft): HTTPRequest {
+  return {
+    method: draft.method,
+    url: draft.url,
+    params: toKeyValuePayload(draft.params),
+    headers: toKeyValuePayload(draft.headers),
+    body: {
+      mode: draft.bodyMode,
+      rawType: draft.rawType,
+      raw: draft.rawBody,
+      formFields: toKeyValuePayload(draft.formFields),
+      multipartFields: toMultipartPayload(draft.multipartFields),
+    },
+    auth: draft.auth,
+  };
+}
+
+function getMethodTextClass(method: HTTPMethod): string {
+  switch (method) {
+    case "GET":
+      return "text-emerald-400";
+    case "POST":
+      return "text-amber-400";
+    case "PUT":
+      return "text-sky-400";
+    case "PATCH":
+      return "text-violet-400";
+    case "DELETE":
+      return "text-rose-400";
+    case "HEAD":
+      return "text-cyan-400";
+    case "OPTIONS":
+      return "text-slate-300";
+  }
+}
+
+function countActiveRows(
+  rows: ReadonlyArray<{ enabled: boolean; key: string }>
+): number {
+  return rows.filter((row) => row.enabled && row.key.trim() !== "").length;
+}
+
+function getDefaultContentType(
+  mode: BodyMode,
+  rawType: RawBodyType
+): string | null {
+  if (mode === "none") {
+    return null;
+  }
+  if (mode === "x-www-form-urlencoded") {
+    return "application/x-www-form-urlencoded";
+  }
+  if (mode === "multipart/form-data") {
+    return "multipart/form-data";
+  }
+  const match = RAW_BODY_TYPES.find((item) => item.value === rawType);
+  return match ? match.contentType : "text/plain";
+}
+
+function getRawPlaceholder(rawType: RawBodyType): string {
+  switch (rawType) {
+    case "json":
+      return '{\n  "key": "value"\n}';
+    case "xml":
+      return "<request>\n  <item>value</item>\n</request>";
+    case "text":
+      return "Enter plain text request body...";
+  }
+}
+
+interface RequestPanelProps {
+  draft: RequestDraft;
+  onChange: (updater: (prev: RequestDraft) => RequestDraft) => void;
+  isLoading: boolean;
+  onSend: () => void;
+  onCancel: () => void;
+}
+
+export function RequestPanel({
+  draft,
+  onChange,
+  isLoading,
+  onSend,
+  onCancel,
+}: RequestPanelProps) {
+  const [activeRequestTab, setActiveRequestTab] =
+    useState<RequestTab>("params");
+  const [rawFormatError, setRawFormatError] = useState<string | null>(null);
+
+  const activeParamsCount = countActiveRows(draft.params);
+  const activeHeadersCount = countActiveRows(draft.headers);
+  const activeFormFieldsCount = countActiveRows(draft.formFields);
+  const activeMultipartFieldsCount = countActiveRows(draft.multipartFields);
+
+  const hasManualContentType = draft.headers.some(
+    (h) => h.enabled && h.key.trim().toLowerCase() === "content-type"
+  );
+  const hasManualAuthorization = draft.headers.some(
+    (h) => h.enabled && h.key.trim().toLowerCase() === "authorization"
+  );
+  const autoContentType = getDefaultContentType(draft.bodyMode, draft.rawType);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onSend();
+  }
+
+  function handleFormatRawJson() {
+    if (draft.rawBody.trim() === "") {
+      setRawFormatError(null);
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(draft.rawBody);
+      const formatted = JSON.stringify(parsed, null, 2);
+      onChange((prev) => ({ ...prev, rawBody: formatted }));
+      setRawFormatError(null);
+    } catch {
+      setRawFormatError("Invalid JSON");
+    }
+  }
+
+  return (
+    <>
+      {/* Request Bar */}
+      <form
+        onSubmit={handleSubmit}
+        className="flex items-center gap-2 border-b border-slate-800 bg-slate-900/30 p-3"
+      >
+        <select
+          value={draft.method}
+          onChange={(e) =>
+            onChange((prev) => ({
+              ...prev,
+              method: e.target.value as HTTPMethod,
+            }))
+          }
+          aria-label="HTTP Method"
+          className={`cursor-pointer rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs font-semibold focus:border-blue-500 focus:outline-none ${getMethodTextClass(
+            draft.method
+          )}`}
+        >
+          {HTTP_METHODS.map((m) => (
+            <option
+              key={m}
+              value={m}
+              className="bg-slate-900 text-slate-100"
+            >
+              {m}
+            </option>
+          ))}
+        </select>
+        <input
+          type="text"
+          value={draft.url}
+          onChange={(e) =>
+            onChange((prev) => ({ ...prev, url: e.target.value }))
+          }
+          placeholder="https://api.example.com/v1/resource"
+          aria-label="Request URL"
+          spellCheck={false}
+          className="flex-1 rounded border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-sm text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+        />
+        <button
+          type="submit"
+          disabled={isLoading || draft.url.trim() === ""}
+          className="inline-flex items-center gap-2 rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isLoading ? "Sending..." : "Send"}
+        </button>
+        {isLoading && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-sm font-medium text-rose-300 transition-colors hover:bg-rose-500/25"
+          >
+            Cancel
+          </button>
+        )}
+      </form>
+
+      {/* Request Editor Area */}
+      <section className="flex min-h-0 flex-1 flex-col border-b border-slate-800">
+        <div
+          role="tablist"
+          aria-label="Request configuration tabs"
+          className="flex shrink-0 items-center gap-1 border-b border-slate-800 px-3"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeRequestTab === "params"}
+            onClick={() => setActiveRequestTab("params")}
+            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+              activeRequestTab === "params"
+                ? "border-blue-500 text-slate-100"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <span>Params</span>
+            {activeParamsCount > 0 && (
+              <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                {activeParamsCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeRequestTab === "headers"}
+            onClick={() => setActiveRequestTab("headers")}
+            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+              activeRequestTab === "headers"
+                ? "border-blue-500 text-slate-100"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <span>Headers</span>
+            {activeHeadersCount > 0 && (
+              <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                {activeHeadersCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeRequestTab === "body"}
+            onClick={() => setActiveRequestTab("body")}
+            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+              activeRequestTab === "body"
+                ? "border-blue-500 text-slate-100"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <span>Body</span>
+            {draft.bodyMode === "x-www-form-urlencoded" &&
+            activeFormFieldsCount > 0 ? (
+              <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                {activeFormFieldsCount}
+              </span>
+            ) : draft.bodyMode === "multipart/form-data" &&
+              activeMultipartFieldsCount > 0 ? (
+              <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                {activeMultipartFieldsCount}
+              </span>
+            ) : draft.bodyMode !== "none" ? (
+              <span
+                aria-label="Body active"
+                className="h-1.5 w-1.5 rounded-full bg-blue-400"
+              />
+            ) : null}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeRequestTab === "auth"}
+            onClick={() => setActiveRequestTab("auth")}
+            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+              activeRequestTab === "auth"
+                ? "border-blue-500 text-slate-100"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <span>Auth</span>
+            {draft.auth.type !== "none" && (
+              <span
+                aria-label="Auth active"
+                className="h-1.5 w-1.5 rounded-full bg-blue-400"
+              />
+            )}
+          </button>
+        </div>
+
+        <div className="min-h-0 flex-1">
+          {activeRequestTab === "params" ? (
+            <KeyValueTable
+              rows={draft.params}
+              onChange={(params) => onChange((prev) => ({ ...prev, params }))}
+              keyPlaceholder="Query param"
+              valuePlaceholder="Value"
+              addButtonLabel="Add parameter"
+              emptyMessage="No query parameters configured."
+              itemLabel="query parameter"
+            />
+          ) : activeRequestTab === "headers" ? (
+            <KeyValueTable
+              rows={draft.headers}
+              onChange={(headers) => onChange((prev) => ({ ...prev, headers }))}
+              keyPlaceholder="Header name"
+              valuePlaceholder="Value"
+              addButtonLabel="Add header"
+              emptyMessage="No request headers configured."
+              itemLabel="request header"
+            />
+          ) : activeRequestTab === "auth" ? (
+            <AuthEditor
+              auth={draft.auth}
+              onChange={(auth) => onChange((prev) => ({ ...prev, auth }))}
+              hasManualAuthorization={hasManualAuthorization}
+            />
+          ) : (
+            <div className="flex h-full flex-col">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/30 px-3 py-1.5">
+                <div className="flex items-center gap-3">
+                  <div
+                    role="radiogroup"
+                    aria-label="Request body mode"
+                    className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950 p-0.5"
+                  >
+                    {BODY_MODES.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={draft.bodyMode === option.value}
+                        onClick={() => {
+                          onChange((prev) => ({
+                            ...prev,
+                            bodyMode: option.value,
+                          }));
+                          setRawFormatError(null);
+                        }}
+                        className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                          draft.bodyMode === option.value
+                            ? "bg-slate-800 text-slate-100"
+                            : "text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {draft.bodyMode === "raw" && (
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={draft.rawType}
+                        onChange={(e) => {
+                          onChange((prev) => ({
+                            ...prev,
+                            rawType: e.target.value as RawBodyType,
+                          }));
+                          setRawFormatError(null);
+                        }}
+                        aria-label="Raw body format"
+                        className="cursor-pointer rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-200 focus:border-blue-500 focus:outline-none"
+                      >
+                        {RAW_BODY_TYPES.map((option) => (
+                          <option
+                            key={option.value}
+                            value={option.value}
+                            className="bg-slate-900 text-slate-100"
+                          >
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+
+                      {draft.rawType === "json" && (
+                        <button
+                          type="button"
+                          onClick={handleFormatRawJson}
+                          className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100"
+                        >
+                          Format
+                        </button>
+                      )}
+
+                      {rawFormatError && (
+                        <span className="text-xs text-rose-400">
+                          {rawFormatError}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {autoContentType && (
+                  <div className="font-mono text-[11px] text-slate-500">
+                    {hasManualContentType ? (
+                      <span>Content-Type overridden in Headers</span>
+                    ) : (
+                      <span>Auto Content-Type: {autoContentType}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="min-h-0 flex-1">
+                {draft.bodyMode === "none" ? (
+                  <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
+                    This request does not have a body.
+                  </div>
+                ) : draft.bodyMode === "raw" ? (
+                  <CodeEditor
+                    value={draft.rawBody}
+                    onChange={(next) => {
+                      onChange((prev) => ({ ...prev, rawBody: next }));
+                      if (rawFormatError) {
+                        setRawFormatError(null);
+                      }
+                    }}
+                    language={draft.rawType}
+                    placeholder={getRawPlaceholder(draft.rawType)}
+                    ariaLabel="Request raw body editor"
+                  />
+                ) : draft.bodyMode === "x-www-form-urlencoded" ? (
+                  <KeyValueTable
+                    rows={draft.formFields}
+                    onChange={(formFields) =>
+                      onChange((prev) => ({ ...prev, formFields }))
+                    }
+                    keyPlaceholder="Field name"
+                    valuePlaceholder="Value"
+                    addButtonLabel="Add field"
+                    emptyMessage="No URL-encoded form fields configured."
+                    itemLabel="form field"
+                  />
+                ) : (
+                  <MultipartTable
+                    rows={draft.multipartFields}
+                    onChange={(multipartFields) =>
+                      onChange((prev) => ({ ...prev, multipartFields }))
+                    }
+                  />
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
