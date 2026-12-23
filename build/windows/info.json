@@ -9,9 +9,9 @@
 			"ProductVersion": "0.1.0",
 			"CompanyName": "RequestMonkey",
 			"FileDescription": "Lightweight, local-first desktop HTTP client",
-			"LegalCopyright": "© 2026, My Company",
+			"LegalCopyright": "(c) 2026, RequestMonkey",
 			"ProductName": "RequestMonkey",
-			"Comments": "This is a comment"
+			"Comments": "Lightweight, local-first desktop HTTP client"
 		}
 	}
 }

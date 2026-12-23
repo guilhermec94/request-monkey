@@ -8,7 +8,7 @@
     "build:dev": "tsc && vite build --minify false --mode development",
     "build": "tsc && vite build --mode production",
     "preview": "vite preview",
-    "test": "node --test src/utils/autoSave.test.mjs src/utils/interpolation.test.mjs src/utils/export.test.mjs src/utils/import.test.mjs"
+    "test": "node --test src/utils/autoSave.test.mjs src/utils/interpolation.test.mjs src/utils/export.test.mjs src/utils/import.test.mjs src/utils/shortcuts.test.mjs src/utils/windowTitle.test.mjs"
   },
   "dependencies": {
     "@codemirror/lang-json": "^6.0.2",

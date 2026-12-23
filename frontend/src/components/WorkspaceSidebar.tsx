@@ -17,9 +17,11 @@ interface WorkspaceSidebarProps {
   activeRequestDirty: boolean;
   isLoading: boolean;
   isPickingWorkspace: boolean;
+  isImporting: boolean;
   error: string | null;
   onDismissError: () => void;
   onSelectWorkspace: () => void;
+  onImportFromFile: () => void;
   onCreateCollection: (name: string) => Promise<boolean>;
   onRenameCollection: (id: string, name: string) => Promise<boolean>;
   onExportCollection: (collection: CollectionSummary) => void;
@@ -67,9 +69,11 @@ export function WorkspaceSidebar({
   activeRequestDirty,
   isLoading,
   isPickingWorkspace,
+  isImporting,
   error,
   onDismissError,
   onSelectWorkspace,
+  onImportFromFile,
   onCreateCollection,
   onRenameCollection,
   onExportCollection,
@@ -305,13 +309,23 @@ export function WorkspaceSidebar({
             {collections.length === 0 && !isCreating ? (
               <div className="flex flex-col items-center justify-center gap-2.5 px-3 py-10 text-center">
                 <p className="text-xs text-slate-500">No collections yet.</p>
-                <button
-                  type="button"
-                  onClick={startCreate}
-                  className="rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800"
-                >
-                  + Create collection
-                </button>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={startCreate}
+                    className="rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800"
+                  >
+                    + Create collection
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isImporting}
+                    onClick={onImportFromFile}
+                    className="rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isImporting ? "Importing..." : "Import JSON"}
+                  </button>
+                </div>
               </div>
             ) : (
               <ul className="space-y-0.5" aria-label="Collections list">

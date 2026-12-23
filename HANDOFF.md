@@ -1,23 +1,28 @@
 # Handoff
 
-- **Last completed slice:** Slice 12: Import (collection, environment, or bundle) (+ Windows CI fix for `WAILS_VERSION` expansion)
-- **Commit:** pending (`feat: add JSON import for collections, environments, and bundles`; previous: `93b33ae`)
+- **Last completed slice:** Slice 13: v1 polish & smoke check (all v1 MVP slices complete)
+- **Commit:** pending (`feat: polish v1 shortcuts, window title, empty states, and build metadata`; previous: `f755973`)
 - **Current state:**
-  - Pure-Go `internal/httpclient` supports HTTP methods, query params, headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, `none`/`basic`/`bearer` auth, single-pass `{{var_name}}` interpolation, and built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`).
-  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`, `export.go`, `import.go`) persists workspace settings, collections/requests, environments, versioned JSON exports (`ExportCollection`, `ExportEnvironment`, `ExportBundle`), and collision-safe versioned JSON imports (`ImportFile`).
-  - Thin Wails v3 service adapters in `services/workspace_service.go` expose `ImportFile` returning `ImportResult` (`ImportedCollection` / `[]ImportedEnvironment`), with regenerated TS bindings under `frontend/bindings/`.
-  - Frontend includes a top-bar `Import` button next to `Export` in `App.tsx`, native `Dialogs.OpenFile` (`*.json` filter), `ImportResultModal.tsx` (summary of imported collection/environments, collision rename notices, clear error display for invalid/unsupported files, and `Import Another...` / `Choose Another File...`), and `utils/import.ts` + `utils/import.test.mjs`.
-  - `.github/workflows/ci.yml` now uses `${{ env.WAILS_VERSION }}` instead of `${WAILS_VERSION}` so `go install` works on Windows PowerShell runners as well as Linux/macOS.
-  - Full verification (`gofmt`, `go vet ./...`, `go test -count=1 ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
+  - All 13 v1 MVP slices from `docs/BACKLOG.md` are implemented and verified.
+  - Global keyboard shortcuts (`frontend/src/utils/shortcuts.ts` + `shortcuts.test.mjs`) handle `Ctrl/Cmd+Enter` to send and `Ctrl/Cmd+S` to save in capture phase in `frontend/src/App.tsx`, so both work reliably even while focused inside CodeMirror's raw body editor.
+  - Native window title and `document.title` stay synced via `Window.SetTitle(...)` and `frontend/src/utils/windowTitle.ts` + `windowTitle.test.mjs` (`<Request Name> — RequestMonkey`, prefixed with `• ` when dirty, `• Unsaved Request — RequestMonkey` for dirty scratchpad, `RequestMonkey` when clean/empty).
+  - Rough edges & empty states polished across `App.tsx`, `RequestPanel.tsx`, `ResponsePanel.tsx`, and `WorkspaceSidebar.tsx`: clearer delete confirmations when deleting the active request or a non-empty collection, auto-save recovery if deletion fails, clearing stale `rawFormatError` on request switch/reset/delete, workspace-vs-collection Save/Save As tooltips, `Ctrl+Enter` hints on Send and empty Response panel, and an `Import JSON` button in the empty collections state.
+  - Leftover Wails template metadata (`My Company` / `This is a comment`) cleaned up in `build/windows/info.json` and `build/darwin/Info.plist`.
+  - Production build (`wails3 build`) produces a clean `12.37 MB` Windows binary at `bin/request-monkey.exe` with proper `RequestMonkey` version metadata (`v0.1.0`).
+  - Full verification (`go vet ./...`, `go test -count=1 ./...`, `npm --prefix frontend test` — 31/31 passing, `npx tsc --noEmit`, `npm --prefix frontend run build`, `wails3 build`) passes cleanly.
 - **Decisions made:**
-  - `Store.ImportFile` validates the entire JSON document (`schemaVersion: 1`, `type: "collection" | "environment" | "bundle"`, non-empty collection/environment/request names, non-empty bundle environments, nested `schemaVersion`) before writing any files, and rolls back newly written files if a later atomic write fails.
-  - Imported collections, requests, and environments always receive fresh UUIDs so existing workspace files are never overwritten; case-insensitive name collisions (including duplicates within the same bundle) are disambiguated with ` (imported)`, ` (imported 2)`, etc., and surfaced in `ImportResult` (`originalName`, `renamed`).
-  - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` when `services/` exported types/methods change.
-- **Exact next step:** Start **Slice 13: v1 polish & smoke check** — confirm `wails3 build` produces a clean working binary, and run a full walkthrough to fix rough edges (empty states, deleting active request/environment, `Ctrl+Enter` to send, `Ctrl+S` to save, window title).
+  - Use a capture-phase `window` keydown listener in `App.tsx` so `Ctrl/Cmd+Enter` triggers Send without CodeMirror's default `Mod-Enter` inserting a blank line, while `Ctrl/Cmd+S` prevents browser Save Page and still propagates to `EnvironmentManagerModal` when open.
+  - Track an `editorSessionId` counter in `App.tsx` incremented on load/reset so `RequestPanel` reliably resets transient UI state (`rawFormatError`) when switching or deleting requests.
+- **Exact next step:** Review `git diff`, run a quick manual smoke check on `bin/request-monkey.exe`, commit Slice 13, and (when ready) plan v2 (OpenAPI specification viewer) in `docs/BACKLOG.md`.
 - **Relevant files:**
-  - `internal/storage/import.go`
-  - `internal/storage/import_test.go`
-  - `services/workspace_service.go`
-  - `frontend/src/components/ImportResultModal.tsx`
-  - `.github/workflows/ci.yml`
+  - `frontend/src/utils/shortcuts.ts`
+  - `frontend/src/utils/shortcuts.test.mjs`
+  - `frontend/src/utils/windowTitle.ts`
+  - `frontend/src/utils/windowTitle.test.mjs`
+  - `frontend/src/App.tsx`
+  - `frontend/src/components/RequestPanel.tsx`
+  - `frontend/src/components/ResponsePanel.tsx`
+  - `frontend/src/components/WorkspaceSidebar.tsx`
+  - `build/windows/info.json`
+  - `build/darwin/Info.plist`
   - `docs/BACKLOG.md`

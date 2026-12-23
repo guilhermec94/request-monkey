@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialogs, Events } from "@wailsio/runtime";
+import { Dialogs, Events, Window } from "@wailsio/runtime";
 import {
   HTTPService,
   WorkspaceService,
@@ -43,6 +43,8 @@ import {
 } from "./utils/autoSave";
 import { extractErrorMessage, isDialogCancelledError } from "./utils/errors";
 import { findUnresolvedVariables } from "./utils/interpolation";
+import { matchAppShortcut } from "./utils/shortcuts";
+import { formatWindowTitle } from "./utils/windowTitle";
 
 const EVENT_BEFORE_CLOSE = "app:before-close";
 const EVENT_CLOSE_READY = "app:close-ready";
@@ -88,6 +90,7 @@ function App() {
   const [activeSavedRef, setActiveSavedRef] = useState<ActiveSavedRef | null>(
     null
   );
+  const [editorSessionId, setEditorSessionId] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saved" | "error">(
     "idle"
@@ -325,6 +328,17 @@ function App() {
   }, []);
 
   useEffect(() => {
+    const title = formatWindowTitle({
+      activeRequestName: activeSavedRef?.name ?? null,
+      isDirty,
+    });
+    document.title = title;
+    void Window.SetTitle(title).catch(() => {
+      // Ignore outside native Wails runtime (e.g., Vite browser preview).
+    });
+  }, [activeSavedRef?.name, isDirty]);
+
+  useEffect(() => {
     const controller = autoSaveControllerRef.current;
     if (!controller) {
       return;
@@ -393,6 +407,7 @@ function App() {
     setDraft(nextDraft);
     setBaselineSnapshot(nextSnapshot);
     setActiveSavedRef(nextRef);
+    setEditorSessionId((prev) => prev + 1);
     setSaveStatus("idle");
     setSaveError(null);
   }
@@ -409,6 +424,7 @@ function App() {
     setDraft(emptyDraft);
     setBaselineSnapshot(emptySnapshot);
     setActiveSavedRef(null);
+    setEditorSessionId((prev) => prev + 1);
     setSaveStatus("idle");
     setSaveError(null);
   }
@@ -662,7 +678,9 @@ function App() {
     }
 
     const deletedId = pendingDeleteCollection.id;
-    if (activeSavedRef?.collectionId === deletedId) {
+    const affectsActive =
+      activeSavedRefCurrent.current?.collectionId === deletedId;
+    if (affectsActive) {
       autoSaveControllerRef.current?.cancelPending();
     }
     setIsDeletingCollection(true);
@@ -678,11 +696,14 @@ function App() {
         next.delete(deletedId);
         return next;
       });
-      if (activeSavedRef?.collectionId === deletedId) {
+      if (activeSavedRefCurrent.current?.collectionId === deletedId) {
         resetEditorToEmpty();
       }
       setPendingDeleteCollection(null);
     } catch (err: unknown) {
+      if (affectsActive) {
+        autoSaveControllerRef.current?.notifyChange();
+      }
       setWorkspaceError(
         extractErrorMessage(err, "Failed to delete collection.")
       );
@@ -866,10 +887,10 @@ function App() {
     }
 
     const { collection, request } = pendingDeleteRequest;
-    if (
-      activeSavedRef?.collectionId === collection.id &&
-      activeSavedRef.requestId === request.id
-    ) {
+    const affectsActive =
+      activeSavedRefCurrent.current?.collectionId === collection.id &&
+      activeSavedRefCurrent.current?.requestId === request.id;
+    if (affectsActive) {
       autoSaveControllerRef.current?.cancelPending();
     }
     setIsDeletingRequest(true);
@@ -878,13 +899,16 @@ function App() {
       await WorkspaceService.DeleteRequest(collection.id, request.id);
       await refreshCollections();
       if (
-        activeSavedRef?.collectionId === collection.id &&
-        activeSavedRef.requestId === request.id
+        activeSavedRefCurrent.current?.collectionId === collection.id &&
+        activeSavedRefCurrent.current?.requestId === request.id
       ) {
         resetEditorToEmpty();
       }
       setPendingDeleteRequest(null);
     } catch (err: unknown) {
+      if (affectsActive) {
+        autoSaveControllerRef.current?.notifyChange();
+      }
       setWorkspaceError(extractErrorMessage(err, "Failed to delete request."));
       setPendingDeleteRequest(null);
     } finally {
@@ -975,23 +999,29 @@ function App() {
 
   const saveShortcutRef = useRef(handleSave);
   saveShortcutRef.current = handleSave;
+  const sendShortcutRef = useRef(handleSend);
+  sendShortcutRef.current = handleSend;
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (
-        (event.ctrlKey || event.metaKey) &&
-        !event.altKey &&
-        event.key.toLowerCase() === "s"
-      ) {
+      const shortcut = matchAppShortcut(event);
+      if (shortcut === "save") {
         event.preventDefault();
         if (!anyModalOpen) {
           void saveShortcutRef.current();
         }
+        return;
+      }
+      if (shortcut === "send" && !anyModalOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        void sendShortcutRef.current();
       }
     }
 
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    // Use capture phase so Ctrl/Cmd+Enter and Ctrl/Cmd+S work reliably inside CodeMirror.
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [anyModalOpen]);
 
   async function handleSend() {
@@ -1133,6 +1163,39 @@ function App() {
       setIsImporting(false);
     }
   }
+
+  const deleteCollectionDescription = pendingDeleteCollection
+    ? (() => {
+        const count = pendingDeleteCollection.requestCount;
+        const reqPart =
+          count > 0
+            ? ` and its ${count} saved ${count === 1 ? "request" : "requests"}`
+            : "";
+        const isActiveCol =
+          activeSavedRef?.collectionId === pendingDeleteCollection.id;
+        const activePart = isActiveCol
+          ? isDirty
+            ? " The currently open request belongs to this collection and its unsaved changes will be discarded."
+            : " The currently open request belongs to this collection and will be cleared from the editor."
+          : "";
+        return `Are you sure you want to delete "${pendingDeleteCollection.name}"${reqPart}? This permanently removes its JSON file from your workspace folder.${activePart}`;
+      })()
+    : "";
+
+  const deleteRequestDescription = pendingDeleteRequest
+    ? (() => {
+        const isActiveReq =
+          activeSavedRef?.collectionId ===
+            pendingDeleteRequest.collection.id &&
+          activeSavedRef?.requestId === pendingDeleteRequest.request.id;
+        const activePart = isActiveReq
+          ? isDirty
+            ? " This request is currently open with unsaved changes and will be cleared from the editor."
+            : " This request is currently open and will be cleared from the editor."
+          : "";
+        return `Are you sure you want to delete "${pendingDeleteRequest.request.name}" from "${pendingDeleteRequest.collection.name}"?${activePart}`;
+      })()
+    : "";
 
   const discardDescription = pendingDiscardAction
     ? pendingDiscardAction.type === "open-request"
@@ -1291,9 +1354,11 @@ function App() {
           activeRequestDirty={isDirty}
           isLoading={workspaceLoading}
           isPickingWorkspace={isPickingWorkspace}
+          isImporting={isImporting}
           error={workspaceError}
           onDismissError={() => setWorkspaceError(null)}
           onSelectWorkspace={() => void handleRequestSelectWorkspace()}
+          onImportFromFile={() => void handleImportFromFile()}
           onCreateCollection={handleCreateCollection}
           onRenameCollection={handleRenameCollection}
           onExportCollection={(collection) =>
@@ -1317,6 +1382,7 @@ function App() {
         {/* Request & Response Area */}
         <main className="flex min-w-0 flex-1 flex-col">
           <RequestPanel
+            editorSessionId={editorSessionId}
             draft={draft}
             onChange={updateDraft}
             activeCollectionName={activeCollectionName}
@@ -1332,6 +1398,7 @@ function App() {
                 setSaveStatus("idle");
               }
             }}
+            workspaceReady={workspaceReady}
             canSaveToWorkspace={canSaveToWorkspace}
             onSave={() => void handleSave()}
             onSaveAs={handleOpenSaveAs}
@@ -1390,11 +1457,7 @@ function App() {
       <ConfirmDialog
         open={pendingDeleteCollection !== null}
         title="Delete collection"
-        description={
-          pendingDeleteCollection
-            ? `Are you sure you want to delete "${pendingDeleteCollection.name}"? This permanently removes its JSON file from your workspace folder.`
-            : ""
-        }
+        description={deleteCollectionDescription}
         confirmLabel={isDeletingCollection ? "Deleting..." : "Delete"}
         destructive
         busy={isDeletingCollection}
@@ -1405,11 +1468,7 @@ function App() {
       <ConfirmDialog
         open={pendingDeleteRequest !== null}
         title="Delete request"
-        description={
-          pendingDeleteRequest
-            ? `Are you sure you want to delete "${pendingDeleteRequest.request.name}" from "${pendingDeleteRequest.collection.name}"?`
-            : ""
-        }
+        description={deleteRequestDescription}
         confirmLabel={isDeletingRequest ? "Deleting..." : "Delete"}
         destructive
         busy={isDeletingRequest}

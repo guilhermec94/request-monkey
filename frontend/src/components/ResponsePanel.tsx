@@ -354,7 +354,7 @@ export function ResponsePanel({
           )
         ) : (
           <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
-            Enter a URL above and click Send to execute a request.
+            Enter a URL above and click Send (Ctrl+Enter) to execute a request.
           </div>
         )}
       </div>

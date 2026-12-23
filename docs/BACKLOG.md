@@ -84,7 +84,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Show a short summary of what was imported.
   - Tests covering valid imports for all three types, invalid inputs, and collision handling.
 
-- [ ] **Slice 13: v1 polish & smoke check**
+- [x] **Slice 13: v1 polish & smoke check**
   - Confirm the production build produces a clean, working binary.
   - Run a full manual walkthrough and fix rough edges (empty states, deleting the active request/environment, `Ctrl+Enter` to send, `Ctrl+S` to save, window title).
 

@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import type {
   HTTPRequest,
   KeyValue,
@@ -251,6 +251,7 @@ function getRawPlaceholder(rawType: RawBodyType): string {
 }
 
 interface RequestPanelProps {
+  editorSessionId: number;
   draft: RequestDraft;
   onChange: (updater: (prev: RequestDraft) => RequestDraft) => void;
   activeCollectionName: string | null;
@@ -261,6 +262,7 @@ interface RequestPanelProps {
   saveStatus: "idle" | "saved" | "error";
   saveError: string | null;
   onDismissSaveError: () => void;
+  workspaceReady: boolean;
   canSaveToWorkspace: boolean;
   onSave: () => void;
   onSaveAs: () => void;
@@ -275,6 +277,7 @@ interface RequestPanelProps {
 }
 
 export function RequestPanel({
+  editorSessionId,
   draft,
   onChange,
   activeCollectionName,
@@ -285,6 +288,7 @@ export function RequestPanel({
   saveStatus,
   saveError,
   onDismissSaveError,
+  workspaceReady,
   canSaveToWorkspace,
   onSave,
   onSaveAs,
@@ -300,6 +304,10 @@ export function RequestPanel({
   const [activeRequestTab, setActiveRequestTab] =
     useState<RequestTab>("params");
   const [rawFormatError, setRawFormatError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRawFormatError(null);
+  }, [editorSessionId]);
 
   const activeParamsCount = countActiveRows(draft.params);
   const activeHeadersCount = countActiveRows(draft.headers);
@@ -415,9 +423,11 @@ export function RequestPanel({
             disabled={!canTriggerSave}
             onClick={onSave}
             title={
-              !isSavedRequest && !canSaveToWorkspace
-                ? "Create a collection first to save requests"
-                : "Save request (Ctrl+S)"
+              !isSavedRequest && !workspaceReady
+                ? "Select a workspace folder first to save requests"
+                : !isSavedRequest && !canSaveToWorkspace
+                  ? "Create a collection first to save requests"
+                  : "Save request (Ctrl+S)"
             }
             className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               isDirty && canTriggerSave
@@ -432,9 +442,11 @@ export function RequestPanel({
             disabled={!canSaveToWorkspace || isSaving}
             onClick={onSaveAs}
             title={
-              canSaveToWorkspace
-                ? "Save a copy into a collection"
-                : "Create a collection first to save requests"
+              !workspaceReady
+                ? "Select a workspace folder first to save requests"
+                : canSaveToWorkspace
+                  ? "Save a copy into a collection"
+                  : "Create a collection first to save requests"
             }
             className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
           >
@@ -502,6 +514,7 @@ export function RequestPanel({
         <button
           type="submit"
           disabled={isLoading || draft.url.trim() === ""}
+          title="Send request (Ctrl+Enter)"
           className="inline-flex items-center gap-2 rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isLoading ? "Sending..." : "Send"}
