@@ -1,40 +1,39 @@
 # Handoff
 
-- **Last completed slice:** Slice 06: Workspace & Collections CRUD
+- **Last completed slice:** Slice 07: Saved requests CRUD (plus GitHub Actions CI & README)
 - **Commits:**
-  - `f147b9d` (`refactor: split httpclient and http service into focused files`)
-  - `ee222c5` (`feat: add workspace selection and collections CRUD`)
-  - `ad6e02d` (`refactor: extract RequestPanel, ResponsePanel, and shared error utils`)
+  - `c1cbddf` (`feat: add saved requests CRUD and manual save`)
+  - `44ae68b` (`ci: add GitHub Actions workflow and update README`)
 - **Current state:**
-  - Pure-Go `internal/httpclient` is split into `types.go`, `request.go`, `body.go`, `auth.go`, and `client.go` (`DefaultTimeout = 30s`), supporting `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, and `none`/`basic`/`bearer` auth with manual header precedence and deterministically sorted response headers.
-  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`) persists minimal app settings (`workspacePath`) in `<os.UserConfigDir()>/RequestMonkey/config.json` and stores collections as indented, readable JSON files at `<workspace>/collections/<id>.json` (`schemaVersion: 1`, `id`, `name`, `requests: []`, `createdAt`, `updatedAt`) using atomic writes (same-dir temp file + `Sync` + `Close` + `os.Rename`), stdlib `crypto/rand` UUID v4 IDs, strict ID validation, deterministic case-insensitive sorting, and graceful handling of `unconfigured` / `missing` workspace folders.
-  - Thin Wails v3 service adapters in `services/` (`http_types.go`/`http_service.go` and `workspace_types.go`/`workspace_service.go`) are both wired in `main.go` with interface-based TS bindings generated in `frontend/bindings/`.
-  - Frontend is organized around a slim `App.tsx` (308 lines) coordinating `WorkspaceSidebar.tsx` (active workspace display, switch/select folder, inline create/rename collections, delete trigger), `WorkspacePromptModal.tsx` (first-launch & missing-folder prompt via `@wailsio/runtime` `Dialogs.OpenFile` directory picker), `ConfirmDialog.tsx` (collection deletion confirmation), `RequestPanel.tsx` (`RequestDraft` state model + URL bar + `Params`/`Headers`/`Body`/`Auth` tabs), `ResponsePanel.tsx` (read-only CodeMirror 6 `Pretty`/`Raw` viewer + `Headers` tab), `AuthEditor.tsx`, `CodeEditor.tsx`, `KeyValueTable.tsx`, `MultipartTable.tsx`, and shared `utils/errors.ts`.
-  - Full verification (`wails3 generate bindings -clean=true -ts -i`, `go test ./...`, `go vet ./...`, `cd frontend && npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
+  - Pure-Go `internal/httpclient` (`types.go`, `request.go`, `body.go`, `auth.go`, `client.go`, `DefaultTimeout = 30s`) supports `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, and `none`/`basic`/`bearer` auth with manual header precedence and deterministically sorted response headers.
+  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`) persists minimal app settings (`workspacePath`) in `<os.UserConfigDir()>/RequestMonkey/config.json` and stores collections + typed `SavedRequest` arrays as indented, readable JSON files at `<workspace>/collections/<id>.json` (`schemaVersion: 1`) using atomic writes, stdlib `crypto/rand` UUID v4 IDs, strict ID validation, and full CRUD for both collections and saved requests (`GetRequest`, `CreateRequest`, `UpdateRequest`, `RenameRequest`, `DuplicateRequest`, `DeleteRequest`).
+  - Thin Wails v3 service adapters in `services/` are split cleanly into `*_types.go` (DTOs only), `*_mapper.go` (internal ↔ service converters), and `*_service.go` (`HTTPService` and `WorkspaceService`), wired in `main.go` with interface-based TS bindings regenerated in `frontend/bindings/`.
+  - Frontend coordinates expandable collections (`WorkspaceSidebar.tsx` + `CollectionItem.tsx`) with inline create/rename/duplicate/delete for requests and collections, `SaveRequestModal.tsx` (Save for scratchpad + Save As into any collection), `RequestPanel.tsx` (context header bar with `Collection / Request`, `Unsaved`/`Saving...`/`Saved`/`Save failed` status pills, `New`/`Save`/`Save As`, `RequestDraft` ↔ `SavedRequest` mapping & canonical snapshot serialization), `App.tsx` (active request tracking, `Ctrl+S`/`Cmd+S` manual save, discard-unsaved-changes `ConfirmDialog` guard, delete confirmations), `ResponsePanel.tsx`, `WorkspacePromptModal.tsx`, `AuthEditor.tsx`, `CodeEditor.tsx`, `KeyValueTable.tsx`, `MultipartTable.tsx`, and `utils/errors.ts`.
+  - GitHub Actions CI (`.github/workflows/ci.yml`) runs `gofmt` (app code only, excluding `build/`), `go vet`, `golangci-lint`, `go test -race -v ./...`, TS binding drift check, frontend `tsc --noEmit` & Vite production build, and a 3-OS `wails3 build` matrix (`ubuntu-latest`, `windows-latest`, `macos-latest`). `README.md` documents the project, setup, verification commands, and CI.
+  - Full verification (`wails3 generate bindings -clean=true -ts -i`, `gofmt`, `go test ./...`, `go vet ./...`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Stored app-level preferences in `<os.UserConfigDir()>/RequestMonkey/config.json` (`AppConfig` ready to grow `activeEnvironmentId` and `autoSave` in later slices) while keeping all user data inside the chosen workspace folder.
-  - Named collection files `<workspace>/collections/<id>.json` using RFC 4122 UUID v4 generated with stdlib `crypto/rand` (no new Go/npm dependencies) so renames never collide or break on OS filename rules.
-  - Preserved `Collection.Requests` as `[]json.RawMessage` in Slice 06 so renaming a collection preserves any request entries; Slice 07 will replace `[]json.RawMessage` with a typed `SavedRequest` model.
-  - Kept stateful handles (`Client`, `Store`, `HTTPService`, `WorkspaceService`) beside their constructors while placing pure models, constants, errors, and mappers in `types.go` / `*_types.go`.
-  - Used `RequestPanel.tsx`'s `RequestDraft` shape and `toHTTPRequestPayload` to isolate request editor state cleanly ahead of Slice 07's saved-request loading and dirty-state tracking.
+  - Separated `services/` into `*_types.go` (pure DTO structs), `*_mapper.go` (internal ↔ service conversion helpers), and `*_service.go` (thin Wails service methods) for both HTTP and Workspace services.
+  - Kept storage request models (`SavedRequest`, `RequestInput`, `RequestBody`, `RequestAuth`, `KeyValue`, `MultipartField`) owned by `internal/storage` so the on-disk schema stays decoupled from `internal/httpclient`, normalizing empty slices to `[]` and blank defaults (`GET`, `none`, `json`, `text`).
+  - Embedded `Requests []SavedRequestSummary` inside `CollectionSummary` so the expandable sidebar loads collections and their request items in a single IPC call, while full request payloads are fetched via `GetRequest` on open.
+  - Tracked dirty state in the frontend by comparing `serializeRequestDraft(draft)` against `baselineSnapshot` (captured right before async saves so edits typed during an in-flight save remain marked dirty).
+  - Scoped CI `gofmt` and `golangci-lint` to application Go code (excluding Wails's generated `build/` mobile template scripts).
   - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` (interface-based), use `import type` for model types, and pass plain objects to service methods.
-- **Exact next step:** Start **Slice 07: Saved requests CRUD** — define the typed `SavedRequest` schema inside `Collection` in `internal/storage/requests.go` (preserving method, URL, params, headers, body, auth), expose request CRUD (create, get/open, save/update, duplicate/Save As, rename, delete) in `WorkspaceService` and regenerate TS bindings, make collections expandable in `WorkspaceSidebar.tsx` (consider extracting `CollectionItem.tsx`), load clicked requests into `RequestPanel.tsx`, add manual save (`Ctrl+S` / Save button) with clear dirty/unsaved indicator, and add Go tests verifying full field fidelity across reloads.
+- **Exact next step:** Start **Slice 07b: Auto-save (optional, 5s)** — add `autoSave` (default `true`, persisted across restarts) to `AppConfig` in `internal/storage/config.go` and expose get/set via `WorkspaceService` (regenerate TS bindings), add an `Auto-save` toggle in the UI, debounce automatic saves 5 seconds after the last edit only for already-saved dirty requests, update inline save state (`Unsaved`, `Saving...`, `Saved`, `Save failed`) keeping failed saves marked unsaved without blocking popups, cancel pending auto-save timers on manual save (`Ctrl+S` / Save button), flush pending dirty changes to the original request before switching requests or closing the app, and add Go/frontend tests covering toggle persistence, debounce timing, clean-request skipping, manual-save cancellation, and flushing on switch.
 - **Relevant files:**
-  - `internal/storage/types.go`
-  - `internal/storage/atomic.go`
   - `internal/storage/config.go`
   - `internal/storage/store.go`
-  - `internal/storage/collections.go`
-  - `internal/storage/store_test.go`
+  - `internal/storage/requests.go`
+  - `internal/storage/requests_test.go`
   - `services/workspace_types.go`
+  - `services/workspace_mapper.go`
   - `services/workspace_service.go`
   - `services/workspace_service_test.go`
   - `frontend/src/App.tsx`
-  - `frontend/src/components/WorkspaceSidebar.tsx`
-  - `frontend/src/components/WorkspacePromptModal.tsx`
-  - `frontend/src/components/ConfirmDialog.tsx`
   - `frontend/src/components/RequestPanel.tsx`
-  - `frontend/src/components/ResponsePanel.tsx`
-  - `frontend/src/utils/errors.ts`
+  - `frontend/src/components/WorkspaceSidebar.tsx`
+  - `frontend/src/components/CollectionItem.tsx`
+  - `frontend/src/components/SaveRequestModal.tsx`
+  - `.github/workflows/ci.yml`
+  - `README.md`
   - `docs/BACKLOG.md`
   - `docs/SPEC.md`
