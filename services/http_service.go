@@ -20,12 +20,21 @@ type HTTPHeader struct {
 	Value string `json:"value"`
 }
 
+// HTTPBody is the frontend-facing request body configuration.
+type HTTPBody struct {
+	Mode       string     `json:"mode"`
+	RawType    string     `json:"rawType"`
+	Raw        string     `json:"raw"`
+	FormFields []KeyValue `json:"formFields"`
+}
+
 // HTTPRequest is the frontend-facing payload for executing an HTTP request.
 type HTTPRequest struct {
 	Method  string     `json:"method"`
 	URL     string     `json:"url"`
 	Params  []KeyValue `json:"params"`
 	Headers []KeyValue `json:"headers"`
+	Body    HTTPBody   `json:"body"`
 }
 
 // HTTPResponse is the frontend-facing result of an HTTP request.
@@ -89,6 +98,12 @@ func (s *HTTPService) SendRequest(ctx context.Context, req HTTPRequest) (HTTPRes
 		URL:         req.URL,
 		QueryParams: toClientKeyValues(req.Params),
 		Headers:     toClientKeyValues(req.Headers),
+		Body: httpclient.Body{
+			Mode:       req.Body.Mode,
+			RawType:    req.Body.RawType,
+			Raw:        req.Body.Raw,
+			FormFields: toClientKeyValues(req.Body.FormFields),
+		},
 	})
 	if err != nil {
 		return HTTPResponse{}, err

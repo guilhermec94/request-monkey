@@ -3,6 +3,7 @@ package httpclient
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -380,4 +381,281 @@ func TestExecute_ResponseHeaders(t *testing.T) {
 	if alphaIdx >= zetaIdx {
 		t.Errorf("expected response headers to be sorted alphabetically (X-Alpha before X-Zeta), got indices %d and %d", alphaIdx, zetaIdx)
 	}
+}
+
+func TestExecute_BodyNone(t *testing.T) {
+	var receivedBody string
+	var receivedContentType string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		receivedBody = string(b)
+		receivedContentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := NewClient(5 * time.Second)
+	_, err := client.Execute(context.Background(), Request{
+		Method: http.MethodPost,
+		URL:    server.URL,
+		Body: Body{
+			Mode:    BodyModeNone,
+			RawType: RawTypeJSON,
+			Raw:     `{"ignored":true}`,
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if receivedBody != "" {
+		t.Errorf("expected empty body for none mode, got %q", receivedBody)
+	}
+	if receivedContentType != "" {
+		t.Errorf("expected no Content-Type for none mode, got %q", receivedContentType)
+	}
+}
+
+func TestExecute_BodyRaw(t *testing.T) {
+	cases := []struct {
+		name                string
+		rawType             string
+		payload             string
+		expectedContentType string
+	}{
+		{
+			name:                "JSON",
+			rawType:             RawTypeJSON,
+			payload:             `{"name":"monkey","active":true}`,
+			expectedContentType: "application/json",
+		},
+		{
+			name:                "Text",
+			rawType:             RawTypeText,
+			payload:             "hello plain text",
+			expectedContentType: "text/plain",
+		},
+		{
+			name:                "DefaultEmptyRawTypeToText",
+			rawType:             "",
+			payload:             "default text",
+			expectedContentType: "text/plain",
+		},
+		{
+			name:                "XML",
+			rawType:             RawTypeXML,
+			payload:             `<note><to>Alice</to></note>`,
+			expectedContentType: "application/xml",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var receivedBody string
+			var receivedContentType string
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				receivedBody = string(b)
+				receivedContentType = r.Header.Get("Content-Type")
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+
+			client := NewClient(5 * time.Second)
+			_, err := client.Execute(context.Background(), Request{
+				Method: http.MethodPost,
+				URL:    server.URL,
+				Body: Body{
+					Mode:    BodyModeRaw,
+					RawType: tc.rawType,
+					Raw:     tc.payload,
+				},
+			})
+			if err != nil {
+				t.Fatalf("expected no error, got %v", err)
+			}
+			if receivedBody != tc.payload {
+				t.Errorf("expected body %q, got %q", tc.payload, receivedBody)
+			}
+			if receivedContentType != tc.expectedContentType {
+				t.Errorf("expected Content-Type %q, got %q", tc.expectedContentType, receivedContentType)
+			}
+		})
+	}
+}
+
+func TestExecute_BodyFormURLEncoded(t *testing.T) {
+	var receivedBody string
+	var receivedContentType string
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		receivedBody = string(b)
+		receivedContentType = r.Header.Get("Content-Type")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := NewClient(5 * time.Second)
+	_, err := client.Execute(context.Background(), Request{
+		Method: http.MethodPost,
+		URL:    server.URL,
+		Body: Body{
+			Mode: BodyModeFormURLEncoded,
+			FormFields: []KeyValue{
+				{Key: "name", Value: "Ada Lovelace", Enabled: true},
+				{Key: "tag", Value: "one", Enabled: true},
+				{Key: "tag", Value: "two", Enabled: true},
+				{Key: "empty", Value: "", Enabled: true},
+				{Key: "disabled", Value: "skip", Enabled: false},
+				{Key: "   ", Value: "blank-key", Enabled: true},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if receivedContentType != "application/x-www-form-urlencoded" {
+		t.Errorf("expected Content-Type %q, got %q", "application/x-www-form-urlencoded", receivedContentType)
+	}
+
+	parsed, err := url.ParseQuery(receivedBody)
+	if err != nil {
+		t.Fatalf("failed to parse encoded form body %q: %v", receivedBody, err)
+	}
+	expected := url.Values{
+		"name":  {"Ada Lovelace"},
+		"tag":   {"one", "two"},
+		"empty": {""},
+	}
+	if !reflect.DeepEqual(parsed, expected) {
+		t.Errorf("expected form values %v, got %v", expected, parsed)
+	}
+}
+
+func TestExecute_BodyContentTypePrecedence(t *testing.T) {
+	t.Run("manual Content-Type overrides raw default (case-insensitive)", func(t *testing.T) {
+		var receivedContentType string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedContentType = r.Header.Get("Content-Type")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    server.URL,
+			Headers: []KeyValue{
+				{Key: "content-type", Value: "application/vnd.api+json; charset=utf-8", Enabled: true},
+			},
+			Body: Body{
+				Mode:    BodyModeRaw,
+				RawType: RawTypeJSON,
+				Raw:     `{"ok":true}`,
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if receivedContentType != "application/vnd.api+json; charset=utf-8" {
+			t.Errorf("expected manual Content-Type, got %q", receivedContentType)
+		}
+	})
+
+	t.Run("manual Content-Type overrides form-urlencoded default", func(t *testing.T) {
+		var receivedContentType string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedContentType = r.Header.Get("Content-Type")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    server.URL,
+			Headers: []KeyValue{
+				{Key: "Content-Type", Value: "application/x-www-form-urlencoded; charset=utf-8", Enabled: true},
+			},
+			Body: Body{
+				Mode: BodyModeFormURLEncoded,
+				FormFields: []KeyValue{
+					{Key: "a", Value: "1", Enabled: true},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if receivedContentType != "application/x-www-form-urlencoded; charset=utf-8" {
+			t.Errorf("expected manual Content-Type, got %q", receivedContentType)
+		}
+	})
+
+	t.Run("disabled manual Content-Type does not override auto Content-Type", func(t *testing.T) {
+		var receivedContentType string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedContentType = r.Header.Get("Content-Type")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    server.URL,
+			Headers: []KeyValue{
+				{Key: "Content-Type", Value: "text/custom", Enabled: false},
+			},
+			Body: Body{
+				Mode:    BodyModeRaw,
+				RawType: RawTypeJSON,
+				Raw:     `{"ok":true}`,
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if receivedContentType != "application/json" {
+			t.Errorf("expected automatic Content-Type %q, got %q", "application/json", receivedContentType)
+		}
+	})
+}
+
+func TestExecute_InvalidBodyConfig(t *testing.T) {
+	client := NewClient(5 * time.Second)
+
+	t.Run("unsupported body mode", func(t *testing.T) {
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    "https://example.com",
+			Body:   Body{Mode: "graphql"},
+		})
+		if err == nil {
+			t.Fatal("expected error for unsupported body mode, got nil")
+		}
+		if !strings.Contains(err.Error(), "unsupported body mode") {
+			t.Errorf("expected unsupported body mode error, got %q", err.Error())
+		}
+	})
+
+	t.Run("unsupported raw type", func(t *testing.T) {
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    "https://example.com",
+			Body: Body{
+				Mode:    BodyModeRaw,
+				RawType: "yaml",
+				Raw:     "a: 1",
+			},
+		})
+		if err == nil {
+			t.Fatal("expected error for unsupported raw type, got nil")
+		}
+		if !strings.Contains(err.Error(), "unsupported raw body type") {
+			t.Errorf("expected unsupported raw body type error, got %q", err.Error())
+		}
+	})
 }

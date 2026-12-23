@@ -7,6 +7,7 @@ export {
 };
 
 export type {
+    HTTPBody,
     HTTPHeader,
     HTTPRequest,
     HTTPResponse,

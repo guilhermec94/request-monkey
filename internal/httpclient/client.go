@@ -16,11 +16,34 @@ import (
 // DefaultTimeout is the default timeout applied to outgoing HTTP requests.
 const DefaultTimeout = 30 * time.Second
 
-// KeyValue represents a configurable key-value entry such as a query parameter or request header.
+// Supported request body modes.
+const (
+	BodyModeNone           = "none"
+	BodyModeRaw            = "raw"
+	BodyModeFormURLEncoded = "x-www-form-urlencoded"
+)
+
+// Supported raw request body formats.
+const (
+	RawTypeJSON = "json"
+	RawTypeText = "text"
+	RawTypeXML  = "xml"
+)
+
+// KeyValue represents a configurable key-value entry such as a query parameter,
+// request header, or URL-encoded form field.
 type KeyValue struct {
 	Key     string `json:"key"`
 	Value   string `json:"value"`
 	Enabled bool   `json:"enabled"`
+}
+
+// Body represents the request body configuration and payload.
+type Body struct {
+	Mode       string     `json:"mode"`
+	RawType    string     `json:"rawType"`
+	Raw        string     `json:"raw"`
+	FormFields []KeyValue `json:"formFields"`
 }
 
 // Header represents a single response header name/value pair.
@@ -35,6 +58,7 @@ type Request struct {
 	URL         string     `json:"url"`
 	QueryParams []KeyValue `json:"queryParams"`
 	Headers     []KeyValue `json:"headers"`
+	Body        Body       `json:"body"`
 }
 
 // Response represents the completed result of an HTTP request.
@@ -93,15 +117,23 @@ func (c *Client) Execute(ctx context.Context, req Request) (Response, error) {
 		return Response{}, err
 	}
 
+	bodyReader, defaultContentType, err := prepareBody(req.Body)
+	if err != nil {
+		return Response{}, err
+	}
+
 	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 
-	httpReq, err := http.NewRequestWithContext(reqCtx, method, parsedURL.String(), nil)
+	httpReq, err := http.NewRequestWithContext(reqCtx, method, parsedURL.String(), bodyReader)
 	if err != nil {
 		return Response{}, fmt.Errorf("failed to create request: %w", err)
 	}
 
 	applyHeaders(httpReq, req.Headers)
+	if defaultContentType != "" && len(httpReq.Header.Values("Content-Type")) == 0 {
+		httpReq.Header.Set("Content-Type", defaultContentType)
+	}
 
 	start := time.Now()
 	resp, err := c.httpClient.Do(httpReq)
@@ -192,6 +224,49 @@ func applyHeaders(httpReq *http.Request, headers []KeyValue) {
 			continue
 		}
 		httpReq.Header.Add(key, h.Value)
+	}
+}
+
+func prepareBody(body Body) (io.Reader, string, error) {
+	mode := strings.ToLower(strings.TrimSpace(body.Mode))
+	switch mode {
+	case "", BodyModeNone:
+		return nil, "", nil
+	case BodyModeRaw:
+		contentType, err := rawContentType(body.RawType)
+		if err != nil {
+			return nil, "", err
+		}
+		return strings.NewReader(body.Raw), contentType, nil
+	case BodyModeFormURLEncoded:
+		values := url.Values{}
+		for _, field := range body.FormFields {
+			if !field.Enabled {
+				continue
+			}
+			key := strings.TrimSpace(field.Key)
+			if key == "" {
+				continue
+			}
+			values.Add(key, field.Value)
+		}
+		return strings.NewReader(values.Encode()), "application/x-www-form-urlencoded", nil
+	default:
+		return nil, "", fmt.Errorf("unsupported body mode %q", body.Mode)
+	}
+}
+
+func rawContentType(rawType string) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(rawType))
+	switch normalized {
+	case "", RawTypeText:
+		return "text/plain", nil
+	case RawTypeJSON:
+		return "application/json", nil
+	case RawTypeXML:
+		return "application/xml", nil
+	default:
+		return "", fmt.Errorf("unsupported raw body type %q", rawType)
 	}
 }
 

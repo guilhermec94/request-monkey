@@ -1,9 +1,14 @@
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import {
   HTTPService,
+  type HTTPHeader,
   type HTTPResponse,
   type KeyValue,
 } from "../bindings/github.com/guilhermec94/request-monkey/services";
+import {
+  CodeEditor,
+  type CodeEditorLanguage,
+} from "./components/CodeEditor";
 import {
   KeyValueTable,
   createKeyValueRow,
@@ -20,9 +25,24 @@ const HTTP_METHODS = [
   "OPTIONS",
 ] as const;
 
+const BODY_MODES = [
+  { value: "none", label: "None" },
+  { value: "raw", label: "Raw" },
+  { value: "x-www-form-urlencoded", label: "x-www-form-urlencoded" },
+] as const;
+
+const RAW_BODY_TYPES = [
+  { value: "json", label: "JSON", contentType: "application/json" },
+  { value: "text", label: "Text", contentType: "text/plain" },
+  { value: "xml", label: "XML", contentType: "application/xml" },
+] as const;
+
 type HTTPMethod = (typeof HTTP_METHODS)[number];
-type RequestTab = "params" | "headers";
+type BodyMode = (typeof BODY_MODES)[number]["value"];
+type RawBodyType = (typeof RAW_BODY_TYPES)[number]["value"];
+type RequestTab = "params" | "headers" | "body";
 type ResponseTab = "body" | "headers";
+type ResponseBodyView = "pretty" | "raw";
 
 function getMethodTextClass(method: HTTPMethod): string {
   switch (method) {
@@ -89,6 +109,103 @@ function toKeyValuePayload(rows: KeyValueRow[]): KeyValue[] {
   return rows.map(({ key, value, enabled }) => ({ key, value, enabled }));
 }
 
+function getDefaultContentType(
+  mode: BodyMode,
+  rawType: RawBodyType
+): string | null {
+  if (mode === "none") {
+    return null;
+  }
+  if (mode === "x-www-form-urlencoded") {
+    return "application/x-www-form-urlencoded";
+  }
+  const match = RAW_BODY_TYPES.find((item) => item.value === rawType);
+  return match ? match.contentType : "text/plain";
+}
+
+function getRawPlaceholder(rawType: RawBodyType): string {
+  switch (rawType) {
+    case "json":
+      return '{\n  "key": "value"\n}';
+    case "xml":
+      return "<request>\n  <item>value</item>\n</request>";
+    case "text":
+      return "Enter plain text request body...";
+  }
+}
+
+interface ResponseBodyAnalysis {
+  language: CodeEditorLanguage;
+  formatLabel: string;
+  isJsonHeader: boolean;
+  isValidJson: boolean;
+  prettyBody: string;
+}
+
+function analyzeResponseBody(
+  body: string,
+  headers: HTTPHeader[]
+): ResponseBodyAnalysis {
+  const contentTypeHeader =
+    headers
+      .find((h) => h.key.toLowerCase() === "content-type")
+      ?.value.toLowerCase() ?? "";
+
+  const isJsonHeader =
+    contentTypeHeader.includes("application/json") ||
+    contentTypeHeader.includes("+json") ||
+    contentTypeHeader.includes("text/json");
+  const isXmlHeader =
+    contentTypeHeader.includes("xml") && !isJsonHeader;
+
+  const trimmed = body.trim();
+  const looksLikeJson =
+    trimmed.startsWith("{") || trimmed.startsWith("[");
+
+  if (trimmed !== "" && (isJsonHeader || looksLikeJson)) {
+    try {
+      const parsed: unknown = JSON.parse(body);
+      return {
+        language: "json",
+        formatLabel: "JSON",
+        isJsonHeader,
+        isValidJson: true,
+        prettyBody: JSON.stringify(parsed, null, 2),
+      };
+    } catch {
+      // Fall through when the payload is not valid JSON.
+    }
+  }
+
+  if (isXmlHeader) {
+    return {
+      language: "xml",
+      formatLabel: "XML",
+      isJsonHeader: false,
+      isValidJson: false,
+      prettyBody: body,
+    };
+  }
+
+  if (isJsonHeader) {
+    return {
+      language: "json",
+      formatLabel: "JSON",
+      isJsonHeader: true,
+      isValidJson: false,
+      prettyBody: body,
+    };
+  }
+
+  return {
+    language: "text",
+    formatLabel: "Text",
+    isJsonHeader: false,
+    isValidJson: false,
+    prettyBody: body,
+  };
+}
+
 function App() {
   const [method, setMethod] = useState<HTTPMethod>("GET");
   const [url, setUrl] = useState("");
@@ -98,10 +215,19 @@ function App() {
   const [headers, setHeaders] = useState<KeyValueRow[]>(() => [
     createKeyValueRow(),
   ]);
+  const [bodyMode, setBodyMode] = useState<BodyMode>("none");
+  const [rawType, setRawType] = useState<RawBodyType>("json");
+  const [rawBody, setRawBody] = useState("");
+  const [rawFormatError, setRawFormatError] = useState<string | null>(null);
+  const [formFields, setFormFields] = useState<KeyValueRow[]>(() => [
+    createKeyValueRow(),
+  ]);
   const [activeRequestTab, setActiveRequestTab] =
     useState<RequestTab>("params");
   const [activeResponseTab, setActiveResponseTab] =
     useState<ResponseTab>("body");
+  const [responseBodyView, setResponseBodyView] =
+    useState<ResponseBodyView>("pretty");
   const [isLoading, setIsLoading] = useState(false);
   const [response, setResponse] = useState<HTTPResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -109,7 +235,20 @@ function App() {
 
   const activeParamsCount = countActiveRows(params);
   const activeHeadersCount = countActiveRows(headers);
+  const activeFormFieldsCount = countActiveRows(formFields);
   const responseHeaders = response?.headers ?? [];
+
+  const hasManualContentType = headers.some(
+    (h) => h.enabled && h.key.trim().toLowerCase() === "content-type"
+  );
+  const autoContentType = getDefaultContentType(bodyMode, rawType);
+
+  const responseAnalysis = useMemo(() => {
+    if (!response) {
+      return null;
+    }
+    return analyzeResponseBody(response.body, response.headers ?? []);
+  }, [response]);
 
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -130,6 +269,12 @@ function App() {
         url,
         params: toKeyValuePayload(params),
         headers: toKeyValuePayload(headers),
+        body: {
+          mode: bodyMode,
+          rawType,
+          raw: rawBody,
+          formFields: toKeyValuePayload(formFields),
+        },
       });
       if (activeRequestId.current === requestId) {
         setResponse(result);
@@ -152,6 +297,20 @@ function App() {
     void HTTPService.CancelRequest().catch(() => {
       // Ignore cancel transport errors; SendRequest rejection updates UI state.
     });
+  }
+
+  function handleFormatRawJson() {
+    if (rawBody.trim() === "") {
+      setRawFormatError(null);
+      return;
+    }
+    try {
+      const parsed: unknown = JSON.parse(rawBody);
+      setRawBody(JSON.stringify(parsed, null, 2));
+      setRawFormatError(null);
+    } catch {
+      setRawFormatError("Invalid JSON");
+    }
   }
 
   return (
@@ -281,11 +440,27 @@ function App() {
               </button>
               <button
                 type="button"
-                disabled
-                title="Coming in Slice 04"
-                className="cursor-not-allowed border-b-2 border-transparent px-3 py-2 text-xs font-medium text-slate-600"
+                role="tab"
+                aria-selected={activeRequestTab === "body"}
+                onClick={() => setActiveRequestTab("body")}
+                className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+                  activeRequestTab === "body"
+                    ? "border-blue-500 text-slate-100"
+                    : "border-transparent text-slate-400 hover:text-slate-200"
+                }`}
               >
-                Body
+                <span>Body</span>
+                {bodyMode === "x-www-form-urlencoded" &&
+                activeFormFieldsCount > 0 ? (
+                  <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                    {activeFormFieldsCount}
+                  </span>
+                ) : bodyMode !== "none" ? (
+                  <span
+                    aria-label="Body active"
+                    className="h-1.5 w-1.5 rounded-full bg-blue-400"
+                  />
+                ) : null}
               </button>
               <button
                 type="button"
@@ -308,7 +483,7 @@ function App() {
                   emptyMessage="No query parameters configured."
                   itemLabel="query parameter"
                 />
-              ) : (
+              ) : activeRequestTab === "headers" ? (
                 <KeyValueTable
                   rows={headers}
                   onChange={setHeaders}
@@ -318,6 +493,119 @@ function App() {
                   emptyMessage="No request headers configured."
                   itemLabel="request header"
                 />
+              ) : (
+                <div className="flex h-full flex-col">
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/30 px-3 py-1.5">
+                    <div className="flex items-center gap-3">
+                      <div
+                        role="radiogroup"
+                        aria-label="Request body mode"
+                        className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950 p-0.5"
+                      >
+                        {BODY_MODES.map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={bodyMode === option.value}
+                            onClick={() => {
+                              setBodyMode(option.value);
+                              setRawFormatError(null);
+                            }}
+                            className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                              bodyMode === option.value
+                                ? "bg-slate-800 text-slate-100"
+                                : "text-slate-400 hover:text-slate-200"
+                            }`}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {bodyMode === "raw" && (
+                        <div className="flex items-center gap-2">
+                          <select
+                            value={rawType}
+                            onChange={(e) => {
+                              setRawType(e.target.value as RawBodyType);
+                              setRawFormatError(null);
+                            }}
+                            aria-label="Raw body format"
+                            className="cursor-pointer rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-200 focus:border-blue-500 focus:outline-none"
+                          >
+                            {RAW_BODY_TYPES.map((option) => (
+                              <option
+                                key={option.value}
+                                value={option.value}
+                                className="bg-slate-900 text-slate-100"
+                              >
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+
+                          {rawType === "json" && (
+                            <button
+                              type="button"
+                              onClick={handleFormatRawJson}
+                              className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100"
+                            >
+                              Format
+                            </button>
+                          )}
+
+                          {rawFormatError && (
+                            <span className="text-xs text-rose-400">
+                              {rawFormatError}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {autoContentType && (
+                      <div className="font-mono text-[11px] text-slate-500">
+                        {hasManualContentType ? (
+                          <span>Content-Type overridden in Headers</span>
+                        ) : (
+                          <span>Auto Content-Type: {autoContentType}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-h-0 flex-1">
+                    {bodyMode === "none" ? (
+                      <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
+                        This request does not have a body.
+                      </div>
+                    ) : bodyMode === "raw" ? (
+                      <CodeEditor
+                        value={rawBody}
+                        onChange={(next) => {
+                          setRawBody(next);
+                          if (rawFormatError) {
+                            setRawFormatError(null);
+                          }
+                        }}
+                        language={rawType}
+                        placeholder={getRawPlaceholder(rawType)}
+                        ariaLabel="Request raw body editor"
+                      />
+                    ) : (
+                      <KeyValueTable
+                        rows={formFields}
+                        onChange={setFormFields}
+                        keyPlaceholder="Field name"
+                        valuePlaceholder="Value"
+                        addButtonLabel="Add field"
+                        emptyMessage="No URL-encoded form fields configured."
+                        itemLabel="form field"
+                      />
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           </section>
@@ -397,14 +685,14 @@ function App() {
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div className="min-h-0 flex-1 overflow-hidden">
               {isLoading ? (
                 <div className="flex h-full items-center justify-center gap-2 p-6 text-sm text-slate-400">
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-600 border-t-blue-400" />
                   <span>Waiting for response...</span>
                 </div>
               ) : error ? (
-                <div className="p-4">
+                <div className="h-full overflow-auto p-4">
                   <div
                     role="alert"
                     className="rounded border border-rose-500/30 bg-rose-950/40 p-4 text-sm text-rose-200"
@@ -419,41 +707,105 @@ function App() {
                 </div>
               ) : response ? (
                 activeResponseTab === "body" ? (
-                  response.body.length > 0 ? (
-                    <pre className="p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words text-slate-200 select-text">
-                      {response.body}
-                    </pre>
+                  response.body.length > 0 && responseAnalysis ? (
+                    <div className="flex h-full flex-col">
+                      <div className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/30 px-3 py-1.5">
+                        <div className="flex items-center gap-2">
+                          <div
+                            role="group"
+                            aria-label="Response body view mode"
+                            className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950 p-0.5"
+                          >
+                            <button
+                              type="button"
+                              aria-pressed={responseBodyView === "pretty"}
+                              onClick={() => setResponseBodyView("pretty")}
+                              className={`rounded px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                                responseBodyView === "pretty"
+                                  ? "bg-slate-800 text-slate-100"
+                                  : "text-slate-400 hover:text-slate-200"
+                              }`}
+                            >
+                              Pretty
+                            </button>
+                            <button
+                              type="button"
+                              aria-pressed={responseBodyView === "raw"}
+                              onClick={() => setResponseBodyView("raw")}
+                              className={`rounded px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                                responseBodyView === "raw"
+                                  ? "bg-slate-800 text-slate-100"
+                                  : "text-slate-400 hover:text-slate-200"
+                              }`}
+                            >
+                              Raw
+                            </button>
+                          </div>
+
+                          <span className="rounded border border-slate-800 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+                            {responseAnalysis.formatLabel}
+                          </span>
+                        </div>
+
+                        {responseBodyView === "pretty" &&
+                          responseAnalysis.isJsonHeader &&
+                          !responseAnalysis.isValidJson && (
+                            <span className="text-[11px] text-amber-400/90">
+                              Invalid JSON — showing raw
+                            </span>
+                          )}
+                      </div>
+
+                      <div className="min-h-0 flex-1">
+                        <CodeEditor
+                          value={
+                            responseBodyView === "pretty"
+                              ? responseAnalysis.prettyBody
+                              : response.body
+                          }
+                          language={
+                            responseBodyView === "pretty"
+                              ? responseAnalysis.language
+                              : "text"
+                          }
+                          readOnly
+                          ariaLabel="Response body viewer"
+                        />
+                      </div>
+                    </div>
                   ) : (
                     <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
                       (Empty response body)
                     </div>
                   )
                 ) : responseHeaders.length > 0 ? (
-                  <table className="w-full border-collapse text-left">
-                    <thead className="sticky top-0 z-10 bg-slate-900/95 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-                      <tr className="border-b border-slate-800">
-                        <th className="w-5/12 px-4 py-2">Header</th>
-                        <th className="border-l border-slate-800 px-4 py-2">
-                          Value
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/80 font-mono text-xs">
-                      {responseHeaders.map((header, index) => (
-                        <tr
-                          key={`${header.key}-${index}`}
-                          className="hover:bg-slate-900/40"
-                        >
-                          <td className="px-4 py-2 align-top font-medium text-slate-300 select-text break-words">
-                            {header.key}
-                          </td>
-                          <td className="border-l border-slate-800/80 px-4 py-2 align-top text-slate-200 select-text break-all">
-                            {header.value}
-                          </td>
+                  <div className="h-full overflow-auto">
+                    <table className="w-full border-collapse text-left">
+                      <thead className="sticky top-0 z-10 bg-slate-900/95 text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                        <tr className="border-b border-slate-800">
+                          <th className="w-5/12 px-4 py-2">Header</th>
+                          <th className="border-l border-slate-800 px-4 py-2">
+                            Value
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/80 font-mono text-xs">
+                        {responseHeaders.map((header, index) => (
+                          <tr
+                            key={`${header.key}-${index}`}
+                            className="hover:bg-slate-900/40"
+                          >
+                            <td className="px-4 py-2 align-top font-medium text-slate-300 select-text break-words">
+                              {header.key}
+                            </td>
+                            <td className="border-l border-slate-800/80 px-4 py-2 align-top text-slate-200 select-text break-all">
+                              {header.value}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 ) : (
                   <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
                     (No response headers)

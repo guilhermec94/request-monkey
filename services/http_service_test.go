@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -16,12 +17,17 @@ func TestHTTPService_SendRequest(t *testing.T) {
 	var receivedQuery string
 	var receivedHeader string
 	var receivedDisabledHeader string
+	var receivedContentType string
+	var receivedBody string
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		receivedMethod = r.Method
 		receivedQuery = r.URL.RawQuery
 		receivedHeader = r.Header.Get("X-Client")
 		receivedDisabledHeader = r.Header.Get("X-Disabled")
+		receivedContentType = r.Header.Get("Content-Type")
+		bodyBytes, _ := io.ReadAll(r.Body)
+		receivedBody = string(bodyBytes)
 		w.Header().Set("X-Response-Id", "abc-123")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("pong"))
@@ -40,6 +46,11 @@ func TestHTTPService_SendRequest(t *testing.T) {
 			{Key: "X-Client", Value: "request-monkey", Enabled: true},
 			{Key: "X-Disabled", Value: "nope", Enabled: false},
 		},
+		Body: HTTPBody{
+			Mode:    httpclient.BodyModeRaw,
+			RawType: httpclient.RawTypeJSON,
+			Raw:     `{"ping":true}`,
+		},
 	})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
@@ -55,6 +66,12 @@ func TestHTTPService_SendRequest(t *testing.T) {
 	}
 	if receivedDisabledHeader != "" {
 		t.Errorf("expected disabled header to be omitted, got %q", receivedDisabledHeader)
+	}
+	if receivedContentType != "application/json" {
+		t.Errorf("expected Content-Type %q, got %q", "application/json", receivedContentType)
+	}
+	if receivedBody != `{"ping":true}` {
+		t.Errorf("expected body %q, got %q", `{"ping":true}`, receivedBody)
 	}
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("expected status 200, got %d", resp.StatusCode)
