@@ -4,6 +4,7 @@ import {
   type HTTPHeader,
   type HTTPResponse,
   type KeyValue,
+  type MultipartField,
 } from "../bindings/github.com/guilhermec94/request-monkey/services";
 import {
   CodeEditor,
@@ -14,6 +15,11 @@ import {
   createKeyValueRow,
   type KeyValueRow,
 } from "./components/KeyValueTable";
+import {
+  MultipartTable,
+  createMultipartRow,
+  type MultipartRow,
+} from "./components/MultipartTable";
 
 const HTTP_METHODS = [
   "GET",
@@ -29,6 +35,7 @@ const BODY_MODES = [
   { value: "none", label: "None" },
   { value: "raw", label: "Raw" },
   { value: "x-www-form-urlencoded", label: "x-www-form-urlencoded" },
+  { value: "multipart/form-data", label: "multipart/form-data" },
 ] as const;
 
 const RAW_BODY_TYPES = [
@@ -101,12 +108,23 @@ function extractErrorMessage(err: unknown): string {
   return "An unexpected error occurred while sending the request.";
 }
 
-function countActiveRows(rows: KeyValueRow[]): number {
+function countActiveRows(
+  rows: ReadonlyArray<{ enabled: boolean; key: string }>
+): number {
   return rows.filter((row) => row.enabled && row.key.trim() !== "").length;
 }
 
 function toKeyValuePayload(rows: KeyValueRow[]): KeyValue[] {
   return rows.map(({ key, value, enabled }) => ({ key, value, enabled }));
+}
+
+function toMultipartPayload(rows: MultipartRow[]): MultipartField[] {
+  return rows.map(({ key, type, value, enabled }) => ({
+    key,
+    type,
+    value,
+    enabled,
+  }));
 }
 
 function getDefaultContentType(
@@ -118,6 +136,9 @@ function getDefaultContentType(
   }
   if (mode === "x-www-form-urlencoded") {
     return "application/x-www-form-urlencoded";
+  }
+  if (mode === "multipart/form-data") {
+    return "multipart/form-data";
   }
   const match = RAW_BODY_TYPES.find((item) => item.value === rawType);
   return match ? match.contentType : "text/plain";
@@ -222,6 +243,9 @@ function App() {
   const [formFields, setFormFields] = useState<KeyValueRow[]>(() => [
     createKeyValueRow(),
   ]);
+  const [multipartFields, setMultipartFields] = useState<MultipartRow[]>(() => [
+    createMultipartRow(),
+  ]);
   const [activeRequestTab, setActiveRequestTab] =
     useState<RequestTab>("params");
   const [activeResponseTab, setActiveResponseTab] =
@@ -236,6 +260,7 @@ function App() {
   const activeParamsCount = countActiveRows(params);
   const activeHeadersCount = countActiveRows(headers);
   const activeFormFieldsCount = countActiveRows(formFields);
+  const activeMultipartFieldsCount = countActiveRows(multipartFields);
   const responseHeaders = response?.headers ?? [];
 
   const hasManualContentType = headers.some(
@@ -274,6 +299,7 @@ function App() {
           rawType,
           raw: rawBody,
           formFields: toKeyValuePayload(formFields),
+          multipartFields: toMultipartPayload(multipartFields),
         },
       });
       if (activeRequestId.current === requestId) {
@@ -455,6 +481,11 @@ function App() {
                   <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
                     {activeFormFieldsCount}
                   </span>
+                ) : bodyMode === "multipart/form-data" &&
+                  activeMultipartFieldsCount > 0 ? (
+                  <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+                    {activeMultipartFieldsCount}
+                  </span>
                 ) : bodyMode !== "none" ? (
                   <span
                     aria-label="Body active"
@@ -593,7 +624,7 @@ function App() {
                         placeholder={getRawPlaceholder(rawType)}
                         ariaLabel="Request raw body editor"
                       />
-                    ) : (
+                    ) : bodyMode === "x-www-form-urlencoded" ? (
                       <KeyValueTable
                         rows={formFields}
                         onChange={setFormFields}
@@ -602,6 +633,11 @@ function App() {
                         addButtonLabel="Add field"
                         emptyMessage="No URL-encoded form fields configured."
                         itemLabel="form field"
+                      />
+                    ) : (
+                      <MultipartTable
+                        rows={multipartFields}
+                        onChange={setMultipartFields}
                       />
                     )}
                   </div>

@@ -20,12 +20,22 @@ type HTTPHeader struct {
 	Value string `json:"value"`
 }
 
+// MultipartField is a frontend-facing multipart/form-data text or file entry.
+// For file entries, Value stores the local file path.
+type MultipartField struct {
+	Key     string `json:"key"`
+	Type    string `json:"type"`
+	Value   string `json:"value"`
+	Enabled bool   `json:"enabled"`
+}
+
 // HTTPBody is the frontend-facing request body configuration.
 type HTTPBody struct {
-	Mode       string     `json:"mode"`
-	RawType    string     `json:"rawType"`
-	Raw        string     `json:"raw"`
-	FormFields []KeyValue `json:"formFields"`
+	Mode            string           `json:"mode"`
+	RawType         string           `json:"rawType"`
+	Raw             string           `json:"raw"`
+	FormFields      []KeyValue       `json:"formFields"`
+	MultipartFields []MultipartField `json:"multipartFields"`
 }
 
 // HTTPRequest is the frontend-facing payload for executing an HTTP request.
@@ -99,10 +109,11 @@ func (s *HTTPService) SendRequest(ctx context.Context, req HTTPRequest) (HTTPRes
 		QueryParams: toClientKeyValues(req.Params),
 		Headers:     toClientKeyValues(req.Headers),
 		Body: httpclient.Body{
-			Mode:       req.Body.Mode,
-			RawType:    req.Body.RawType,
-			Raw:        req.Body.Raw,
-			FormFields: toClientKeyValues(req.Body.FormFields),
+			Mode:            req.Body.Mode,
+			RawType:         req.Body.RawType,
+			Raw:             req.Body.Raw,
+			FormFields:      toClientKeyValues(req.Body.FormFields),
+			MultipartFields: toClientMultipartFields(req.Body.MultipartFields),
 		},
 	})
 	if err != nil {
@@ -135,6 +146,22 @@ func toClientKeyValues(items []KeyValue) []httpclient.KeyValue {
 	for i, item := range items {
 		result[i] = httpclient.KeyValue{
 			Key:     item.Key,
+			Value:   item.Value,
+			Enabled: item.Enabled,
+		}
+	}
+	return result
+}
+
+func toClientMultipartFields(items []MultipartField) []httpclient.MultipartField {
+	if len(items) == 0 {
+		return nil
+	}
+	result := make([]httpclient.MultipartField, len(items))
+	for i, item := range items {
+		result[i] = httpclient.MultipartField{
+			Key:     item.Key,
+			Type:    item.Type,
 			Value:   item.Value,
 			Enabled: item.Enabled,
 		}

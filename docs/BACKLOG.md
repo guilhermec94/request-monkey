@@ -22,12 +22,12 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Add response tabs: `Body` and `Headers`.
   - Tests: verify method forwarding, enabled/disabled query params, and custom headers with `httptest`.
 
-- [ ] **Slice 04: Request body & formatted JSON response**
+- [x] **Slice 04: Request body & formatted JSON response**
   - Add `Body` tab to request editor: `None`, `Raw` (JSON, Text, XML — sets `Content-Type` if not manually overridden), and `x-www-form-urlencoded`.
   - Integrate CodeMirror 6 for the raw body editor and response viewer, with JSON syntax highlighting and pretty-printing (plus Raw/Pretty toggle).
   - Tests: verify body payloads and `Content-Type` behavior for each mode.
   
-- [ ] **Slice 04b: Multipart form-data (file uploads)**
+- [x] **Slice 04b: Multipart form-data (file uploads)**
   - Support `multipart/form-data` in the Body tab with enabled/disabled text and file rows.
   - Pick files via the native open dialog and store only local file paths on the request, not file contents.
   - Fail cleanly with a clear error if an attached file is missing or unreadable when sending.

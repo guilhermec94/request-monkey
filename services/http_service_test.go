@@ -6,6 +6,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +135,82 @@ func TestHTTPService_CancelRequest(t *testing.T) {
 	err := <-errCh
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled error, got %v", err)
+	}
+}
+
+func TestHTTPService_SendRequest_Multipart(t *testing.T) {
+	tmpDir := t.TempDir()
+	filePath := filepath.Join(tmpDir, "hello.txt")
+	if err := os.WriteFile(filePath, []byte("file content"), 0o600); err != nil {
+		t.Fatalf("failed to write temp file: %v", err)
+	}
+
+	var receivedContentType string
+	var receivedText string
+	var receivedFilename string
+	var receivedFileBody string
+	var parseErr error
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedContentType = r.Header.Get("Content-Type")
+		if err := r.ParseMultipartForm(10 << 20); err != nil {
+			parseErr = err
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		receivedText = r.FormValue("caption")
+		f, fh, err := r.FormFile("upload")
+		if err != nil {
+			parseErr = err
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		defer f.Close()
+		receivedFilename = fh.Filename
+		data, err := io.ReadAll(f)
+		if err != nil {
+			parseErr = err
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		receivedFileBody = string(data)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("uploaded"))
+	}))
+	defer server.Close()
+
+	svc := NewHTTPService(httpclient.NewClient(5 * time.Second))
+	resp, err := svc.SendRequest(context.Background(), HTTPRequest{
+		Method: http.MethodPost,
+		URL:    server.URL,
+		Body: HTTPBody{
+			Mode: httpclient.BodyModeMultipart,
+			MultipartFields: []MultipartField{
+				{Key: "caption", Type: httpclient.MultipartFieldTypeText, Value: "test caption", Enabled: true},
+				{Key: "upload", Type: httpclient.MultipartFieldTypeFile, Value: filePath, Enabled: true},
+				{Key: "disabled", Type: httpclient.MultipartFieldTypeFile, Value: filepath.Join(tmpDir, "missing.txt"), Enabled: false},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if parseErr != nil {
+		t.Fatalf("server failed to parse multipart request: %v", parseErr)
+	}
+	if !strings.HasPrefix(receivedContentType, "multipart/form-data; boundary=") {
+		t.Errorf("expected multipart Content-Type with boundary, got %q", receivedContentType)
+	}
+	if receivedText != "test caption" {
+		t.Errorf("expected caption %q, got %q", "test caption", receivedText)
+	}
+	if receivedFilename != "hello.txt" {
+		t.Errorf("expected filename %q, got %q", "hello.txt", receivedFilename)
+	}
+	if receivedFileBody != "file content" {
+		t.Errorf("expected file body %q, got %q", "file content", receivedFileBody)
+	}
+	if resp.StatusCode != http.StatusOK || resp.Body != "uploaded" {
+		t.Errorf("unexpected response: %+v", resp)
 	}
 }

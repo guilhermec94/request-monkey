@@ -11,5 +11,6 @@ export type {
     HTTPHeader,
     HTTPRequest,
     HTTPResponse,
-    KeyValue
+    KeyValue,
+    MultipartField
 } from "./models.js";

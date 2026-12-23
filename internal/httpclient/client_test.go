@@ -1,12 +1,16 @@
 package httpclient
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -620,6 +624,275 @@ func TestExecute_BodyContentTypePrecedence(t *testing.T) {
 		}
 		if receivedContentType != "application/json" {
 			t.Errorf("expected automatic Content-Type %q, got %q", "application/json", receivedContentType)
+		}
+	})
+
+	t.Run("disabled manual Content-Type does not override multipart auto Content-Type", func(t *testing.T) {
+		var receivedContentType string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedContentType = r.Header.Get("Content-Type")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    server.URL,
+			Headers: []KeyValue{
+				{Key: "Content-Type", Value: "multipart/mixed", Enabled: false},
+			},
+			Body: Body{
+				Mode: BodyModeMultipart,
+				MultipartFields: []MultipartField{
+					{Key: "note", Type: MultipartFieldTypeText, Value: "hello", Enabled: true},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		mediaType, params, err := mime.ParseMediaType(receivedContentType)
+		if err != nil {
+			t.Fatalf("failed to parse Content-Type %q: %v", receivedContentType, err)
+		}
+		if mediaType != "multipart/form-data" || params["boundary"] == "" {
+			t.Errorf("expected multipart/form-data with boundary, got %q", receivedContentType)
+		}
+	})
+
+	t.Run("manual Content-Type overrides multipart auto Content-Type", func(t *testing.T) {
+		var receivedContentType string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			receivedContentType = r.Header.Get("Content-Type")
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer server.Close()
+
+		client := NewClient(5 * time.Second)
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    server.URL,
+			Headers: []KeyValue{
+				{Key: "Content-Type", Value: "multipart/mixed; boundary=custom", Enabled: true},
+			},
+			Body: Body{
+				Mode: BodyModeMultipart,
+				MultipartFields: []MultipartField{
+					{Key: "note", Type: MultipartFieldTypeText, Value: "hello", Enabled: true},
+				},
+			},
+		})
+		if err != nil {
+			t.Fatalf("expected no error, got %v", err)
+		}
+		if receivedContentType != "multipart/mixed; boundary=custom" {
+			t.Errorf("expected manual Content-Type, got %q", receivedContentType)
+		}
+	})
+}
+
+func TestExecute_BodyMultipart(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	notesPath := filepath.Join(tmpDir, "notes.txt")
+	notesContent := []byte("hello multipart file\nline 2")
+	if err := os.WriteFile(notesPath, notesContent, 0o600); err != nil {
+		t.Fatalf("failed to create temp text file: %v", err)
+	}
+
+	binaryPath := filepath.Join(tmpDir, "avatar.bin")
+	binaryContent := []byte{0x00, 0x01, 0x02, 0xFF, 0xFE, 0x10}
+	if err := os.WriteFile(binaryPath, binaryContent, 0o600); err != nil {
+		t.Fatalf("failed to create temp binary file: %v", err)
+	}
+
+	missingPath := filepath.Join(tmpDir, "does-not-exist.txt")
+
+	type receivedFile struct {
+		filename string
+		content  []byte
+	}
+	var receivedContentType string
+	var receivedValues map[string][]string
+	receivedFiles := make(map[string][]receivedFile)
+	var parseErr error
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedContentType = r.Header.Get("Content-Type")
+		if err := r.ParseMultipartForm(10 << 20); err != nil {
+			parseErr = err
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		receivedValues = r.MultipartForm.Value
+		for fieldName, headers := range r.MultipartForm.File {
+			for _, fh := range headers {
+				f, err := fh.Open()
+				if err != nil {
+					parseErr = err
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				data, readErr := io.ReadAll(f)
+				_ = f.Close()
+				if readErr != nil {
+					parseErr = readErr
+					w.WriteHeader(http.StatusInternalServerError)
+					return
+				}
+				receivedFiles[fieldName] = append(receivedFiles[fieldName], receivedFile{
+					filename: fh.Filename,
+					content:  data,
+				})
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := NewClient(5 * time.Second)
+	_, err := client.Execute(context.Background(), Request{
+		Method: http.MethodPost,
+		URL:    server.URL,
+		Body: Body{
+			Mode: BodyModeMultipart,
+			MultipartFields: []MultipartField{
+				{Key: "title", Type: MultipartFieldTypeText, Value: "Upload test", Enabled: true},
+				{Key: "description", Type: "", Value: "", Enabled: true},
+				{Key: "tag", Type: MultipartFieldTypeText, Value: "v1", Enabled: true},
+				{Key: "tag", Type: MultipartFieldTypeText, Value: "v2", Enabled: true},
+				{Key: "document", Type: MultipartFieldTypeFile, Value: notesPath, Enabled: true},
+				{Key: "attachment", Type: MultipartFieldTypeFile, Value: binaryPath, Enabled: true},
+				{Key: "ignored_text", Type: MultipartFieldTypeText, Value: "skip-me", Enabled: false},
+				{Key: "ignored_file", Type: MultipartFieldTypeFile, Value: missingPath, Enabled: false},
+				{Key: "   ", Type: MultipartFieldTypeText, Value: "blank-key", Enabled: true},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if parseErr != nil {
+		t.Fatalf("server failed to parse multipart form: %v", parseErr)
+	}
+
+	mediaType, params, err := mime.ParseMediaType(receivedContentType)
+	if err != nil {
+		t.Fatalf("failed to parse Content-Type %q: %v", receivedContentType, err)
+	}
+	if mediaType != "multipart/form-data" {
+		t.Errorf("expected media type %q, got %q", "multipart/form-data", mediaType)
+	}
+	if params["boundary"] == "" {
+		t.Errorf("expected non-empty multipart boundary in %q", receivedContentType)
+	}
+
+	expectedValues := map[string][]string{
+		"title":       {"Upload test"},
+		"description": {""},
+		"tag":         {"v1", "v2"},
+	}
+	if !reflect.DeepEqual(receivedValues, expectedValues) {
+		t.Errorf("expected text fields %v, got %v", expectedValues, receivedValues)
+	}
+
+	if len(receivedFiles) != 2 {
+		t.Fatalf("expected 2 file fields, got %d (%+v)", len(receivedFiles), receivedFiles)
+	}
+
+	docFiles := receivedFiles["document"]
+	if len(docFiles) != 1 || docFiles[0].filename != "notes.txt" || !bytes.Equal(docFiles[0].content, notesContent) {
+		t.Errorf("unexpected document file payload: %+v", docFiles)
+	}
+
+	binFiles := receivedFiles["attachment"]
+	if len(binFiles) != 1 || binFiles[0].filename != "avatar.bin" || !bytes.Equal(binFiles[0].content, binaryContent) {
+		t.Errorf("unexpected attachment file payload: %+v", binFiles)
+	}
+}
+
+func TestExecute_BodyMultipart_Errors(t *testing.T) {
+	client := NewClient(5 * time.Second)
+	tmpDir := t.TempDir()
+
+	t.Run("missing file", func(t *testing.T) {
+		missingPath := filepath.Join(tmpDir, "missing.png")
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    "https://example.com/upload",
+			Body: Body{
+				Mode: BodyModeMultipart,
+				MultipartFields: []MultipartField{
+					{Key: "avatar", Type: MultipartFieldTypeFile, Value: missingPath, Enabled: true},
+				},
+			},
+		})
+		if err == nil {
+			t.Fatal("expected error for missing file, got nil")
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("expected error to wrap os.ErrNotExist, got %v", err)
+		}
+		if !strings.Contains(err.Error(), "avatar") || !strings.Contains(err.Error(), missingPath) {
+			t.Errorf("expected error to mention field name and path, got %q", err.Error())
+		}
+	})
+
+	t.Run("empty file path", func(t *testing.T) {
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    "https://example.com/upload",
+			Body: Body{
+				Mode: BodyModeMultipart,
+				MultipartFields: []MultipartField{
+					{Key: "avatar", Type: MultipartFieldTypeFile, Value: "   ", Enabled: true},
+				},
+			},
+		})
+		if err == nil {
+			t.Fatal("expected error for empty file path, got nil")
+		}
+		if !strings.Contains(err.Error(), "avatar") || !strings.Contains(err.Error(), "no file selected") {
+			t.Errorf("expected clear empty-file error, got %q", err.Error())
+		}
+	})
+
+	t.Run("directory path instead of file", func(t *testing.T) {
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    "https://example.com/upload",
+			Body: Body{
+				Mode: BodyModeMultipart,
+				MultipartFields: []MultipartField{
+					{Key: "bundle", Type: MultipartFieldTypeFile, Value: tmpDir, Enabled: true},
+				},
+			},
+		})
+		if err == nil {
+			t.Fatal("expected error when file path is a directory, got nil")
+		}
+		if !strings.Contains(err.Error(), "bundle") || !strings.Contains(err.Error(), "is a directory") {
+			t.Errorf("expected directory error, got %q", err.Error())
+		}
+	})
+
+	t.Run("unsupported field type", func(t *testing.T) {
+		_, err := client.Execute(context.Background(), Request{
+			Method: http.MethodPost,
+			URL:    "https://example.com/upload",
+			Body: Body{
+				Mode: BodyModeMultipart,
+				MultipartFields: []MultipartField{
+					{Key: "payload", Type: "binary", Value: "abc", Enabled: true},
+				},
+			},
+		})
+		if err == nil {
+			t.Fatal("expected error for unsupported multipart field type, got nil")
+		}
+		if !strings.Contains(err.Error(), "unsupported field type") {
+			t.Errorf("expected unsupported field type error, got %q", err.Error())
 		}
 	})
 }

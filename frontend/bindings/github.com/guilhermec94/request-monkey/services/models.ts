@@ -9,6 +9,7 @@ export interface HTTPBody {
     "rawType": string;
     "raw": string;
     "formFields": KeyValue[] | null;
+    "multipartFields": MultipartField[] | null;
 }
 
 /**
@@ -47,6 +48,17 @@ export interface HTTPResponse {
  */
 export interface KeyValue {
     "key": string;
+    "value": string;
+    "enabled": boolean;
+}
+
+/**
+ * MultipartField is a frontend-facing multipart/form-data text or file entry.
+ * For file entries, Value stores the local file path.
+ */
+export interface MultipartField {
+    "key": string;
+    "type": string;
     "value": string;
     "enabled": boolean;
 }
