@@ -31,6 +31,11 @@ on:
         required: false
         default: false
         type: boolean
+      include_macos:
+        description: "Include macOS Universal .dmg installer (optional)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -49,6 +54,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       draft: ${{ steps.version.outputs.draft }}
+      include_macos: ${{ steps.version.outputs.include_macos }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -133,6 +139,7 @@ jobs:
               PRERELEASE="true"
             fi
             DRAFT="${{ inputs.draft }}"
+            INCLUDE_MACOS="${{ inputs.include_macos }}"
           else
             TAG="${GITHUB_REF_NAME}"
             VERSION="$(node -e "import('./scripts/bump-version.mjs').then(m => console.log(m.parseSemver(process.argv[1]).version))" "${TAG}")"
@@ -141,12 +148,14 @@ jobs:
               PRERELEASE="true"
             fi
             DRAFT="false"
+            INCLUDE_MACOS="false"
           fi
 
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
           echo "prerelease=${PRERELEASE}" >> "${GITHUB_OUTPUT}"
           echo "draft=${DRAFT}" >> "${GITHUB_OUTPUT}"
+          echo "include_macos=${INCLUDE_MACOS}" >> "${GITHUB_OUTPUT}"
 
   package:
     name: Package Installers (${{ matrix.os }})
@@ -154,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout release tag
@@ -232,27 +241,6 @@ jobs:
 
           Get-ChildItem dist-release
 
-      - name: Build macOS Universal .dmg
-        if: runner.os == 'macOS'
-        shell: bash
-        env:
-          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          set -euo pipefail
-
-          wails3 task darwin:package:universal
-          wails3 task darwin:create:dmg
-
-          mkdir -p dist-release
-          dmg_file="$(find bin -maxdepth 1 -name '*.dmg' -print -quit)"
-          if [ -z "${dmg_file}" ]; then
-            echo "Expected macOS .dmg in bin/" >&2
-            ls -la bin
-            exit 1
-          fi
-          cp "${dmg_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-macos-universal.dmg"
-          ls -la dist-release
-
       - name: Build Linux .deb, .rpm, and .AppImage
         if: runner.os == 'Linux'
         shell: bash
@@ -294,9 +282,70 @@ jobs:
           path: dist-release/*
           if-no-files-found: error
 
+  package-macos:
+    name: Package Installers (macos-15)
+    needs: [prepare]
+    if: ${{ needs.prepare.outputs.include_macos == 'true' }}
+    runs-on: macos-15
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Sync version metadata to release tag
+        run: node scripts/bump-version.mjs "${{ needs.prepare.outputs.version }}"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Wails v3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Build macOS Universal .dmg
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          wails3 task darwin:package:universal
+          wails3 task darwin:create:dmg
+
+          mkdir -p dist-release
+          dmg_file="$(find bin -maxdepth 1 -name '*.dmg' -print -quit)"
+          if [ -z "${dmg_file}" ]; then
+            echo "Expected macOS .dmg in bin/" >&2
+            ls -la bin
+            exit 1
+          fi
+          cp "${dmg_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-macos-universal.dmg"
+          ls -la dist-release
+
+      - name: Upload macOS release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-15
+          path: dist-release/*
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release
-    needs: [prepare, package]
+    needs: [prepare, package, package-macos]
+    if: ${{ always() && needs.prepare.result == 'success' && needs.package.result == 'success' && (needs.package-macos.result == 'success' || needs.package-macos.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

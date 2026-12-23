@@ -17,7 +17,7 @@ A fast, lightweight, local-first desktop HTTP client built as a focused alternat
 You can download and install **RequestMonkey** for **Windows**, **macOS**, and **Linux** from the [GitHub Releases](https://github.com/guilhermec94/request-monkey/releases) page:
 
 - **Windows (x64):** Download and run `RequestMonkey-<version>-windows-amd64-installer.exe` to install, or download `RequestMonkey-<version>-windows-amd64-portable.exe` to run without installing.
-- **macOS (Apple Silicon & Intel):** Download `RequestMonkey-<version>-macos-universal.dmg`, open it, and drag **RequestMonkey** to your **Applications** folder.
+- **macOS (Apple Silicon & Intel):** When included in a release, download `RequestMonkey-<version>-macos-universal.dmg`, open it, and drag **RequestMonkey** to your **Applications** folder (or build locally with `wails3 task darwin:package:dmg`).
 - **Linux (x64):** Download and install the `.deb` package (Ubuntu/Debian) or `.rpm` package (Fedora/RHEL), or download `RequestMonkey-<version>-linux-amd64.AppImage`, make it executable (`chmod +x`), and run it.
 
 Each release also includes a `SHA256SUMS.txt` file to verify download integrity.
@@ -106,11 +106,11 @@ Runs automatically on pushes and pull requests to `main`:
 
 - **Go:** `gofmt`, `go vet`, `golangci-lint`, `go test -race ./...`, and TypeScript binding freshness check.
 - **Frontend & Scripts:** `npm ci`, `npx tsc --noEmit`, `npm test`, `node --test scripts/bump-version.test.mjs`, and `npm run build`.
-- **Desktop Build:** Full `wails3 build` matrix across `ubuntu-latest`, `windows-latest`, and `macos-latest`.
+- **Desktop Build:** Full `wails3 build` matrix across `ubuntu-latest` and `windows-latest` (with an optional `macos-15` build via `workflow_dispatch` → `include_macos`).
 
 ### Release Pipeline ([.github/workflows/release.yml](.github/workflows/release.yml))
 
 Supports two release flows:
 
-1. **Manual workflow dispatch (recommended):** Run **Actions → Release → Run workflow** and select `patch`, `minor`, `major`, or `custom` (with an explicit version such as `1.0.0`). The pipeline verifies tests, bumps all version manifests via [scripts/bump-version.mjs](scripts/bump-version.mjs), commits `chore(release): vX.Y.Z`, pushes the annotated `vX.Y.Z` tag, builds installers for Windows, macOS, and Linux, and publishes the GitHub Release with `SHA256SUMS.txt` and auto-generated release notes.
-2. **Tag push:** Pushing any `v*.*.*` tag triggers the verification, cross-platform installer build matrix, and GitHub Release publication automatically.
+1. **Manual workflow dispatch (recommended):** Run **Actions → Release → Run workflow** and select `patch`, `minor`, `major`, or `custom` (with an explicit version such as `1.0.0`), plus optional `include_macos` to also build the macOS Universal `.dmg`. The pipeline verifies tests, bumps all version manifests via [scripts/bump-version.mjs](scripts/bump-version.mjs), commits `chore(release): vX.Y.Z`, pushes the annotated `vX.Y.Z` tag, builds installers for Windows and Linux (plus macOS when enabled), and publishes the GitHub Release with `SHA256SUMS.txt` and auto-generated release notes.
+2. **Tag push:** Pushing any `v*.*.*` tag triggers the verification, Windows & Linux installer build matrix, and GitHub Release publication automatically.
