@@ -956,12 +956,13 @@ func postmanScriptHasContent(script *postmanScript) bool {
 
 	execTrimmed := bytes.TrimSpace(script.Exec)
 	if len(execTrimmed) > 0 && !bytes.Equal(execTrimmed, []byte("null")) {
-		if execTrimmed[0] == '"' {
+		switch execTrimmed[0] {
+		case '"':
 			var s string
 			if err := json.Unmarshal(execTrimmed, &s); err == nil && strings.TrimSpace(s) != "" {
 				return true
 			}
-		} else if execTrimmed[0] == '[' {
+		case '[':
 			var lines []string
 			if err := json.Unmarshal(execTrimmed, &lines); err == nil {
 				for _, line := range lines {
@@ -975,12 +976,13 @@ func postmanScriptHasContent(script *postmanScript) bool {
 
 	srcTrimmed := bytes.TrimSpace(script.Src)
 	if len(srcTrimmed) > 0 && !bytes.Equal(srcTrimmed, []byte("null")) {
-		if srcTrimmed[0] == '"' {
+		switch srcTrimmed[0] {
+		case '"':
 			var s string
 			if err := json.Unmarshal(srcTrimmed, &s); err == nil && strings.TrimSpace(s) != "" {
 				return true
 			}
-		} else if srcTrimmed[0] == '{' {
+		case '{':
 			var obj struct {
 				Raw string `json:"raw"`
 			}

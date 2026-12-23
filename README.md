@@ -59,11 +59,11 @@ Each release also ships a `SHA256SUMS.txt` file to verify download integrity.
 - **Params, Headers & Bodies:** Per-row enable/disable toggles; `None`, `Raw` (JSON, Text, XML with CodeMirror 6), `x-www-form-urlencoded`, and `multipart/form-data` (text fields + local file paths via native OS picker).
 - **Authentication:** `None`, `Basic Auth`, and `Bearer Token` with clear manual `Authorization` header precedence.
 - **Response Viewer:** Status code/text, elapsed time, payload size, pretty/raw JSON body viewer, and response headers table.
-- **Workspaces, Collections & Auto-Save:** Local folder switching, full CRUD for collections and saved requests, inline save states (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that flushes pending edits on switch or close.
-- **Environments & Interpolation:** Full CRUD for environments and enabled/disabled variables, active environment selector, single-pass `{{var_name}}` interpolation across every request field, and unresolved-variable warnings.
-- **Import & Export:** Versioned Request Monkey JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles via native file dialogs.
+- **Workspaces, Collections & Auto-Save:** Local folder switching, resizable sidebar with persisted width, full CRUD for collections and saved requests, inline save states (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that flushes pending edits on switch or close.
+- **Environments, Interpolation & Inline Highlighting:** Full CRUD for environments and enabled/disabled variables, active environment selector, single-pass `{{var_name}}` interpolation across every request field, inline variable highlighting (resolved, built-in dynamic, and unresolved) with hover/focus value previews across single-line fields and the CodeMirror raw body editor, plus unresolved-variable warnings.
+- **Import & Export:** Versioned Request Monkey JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles, plus auto-detected **Postman Collection v2.1** import (flattening nested folders, preserving auth inheritance and collection variables as an environment, and reporting skipped unsupported features).
 
-See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap (including upcoming v2 OpenAPI viewer and v3 local mock servers).
+See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap (including upcoming v3 OpenAPI viewer and v4 local mock servers).
 
 ---
 
@@ -92,7 +92,7 @@ See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md
 
 ### Local Data Storage
 
-- **App settings:** `<os.UserConfigDir()>/RequestMonkey/config.json` (`workspacePath`, `autoSave`, `activeEnvironmentId`).
+- **App settings:** `<os.UserConfigDir()>/RequestMonkey/config.json` (`workspacePath`, `autoSave`, `activeEnvironmentId`, `sidebarWidth`).
 - **Workspace data:** Atomic, indented JSON files (`schemaVersion: 1`):
   - Collections & saved requests: `<workspace>/collections/<id>.json`
   - Environments & variables: `<workspace>/environments/<id>.json`
