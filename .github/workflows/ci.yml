@@ -44,6 +44,11 @@ jobs:
             exit 1
           fi
 
+      - name: Create placeholder frontend/dist for go:embed
+        run: |
+          mkdir -p frontend/dist
+          touch frontend/dist/.gitkeep
+
       - name: Run go vet
         run: go vet ./...
 
@@ -91,6 +96,9 @@ jobs:
 
       - name: Typecheck
         run: npx tsc --noEmit
+
+      - name: Run frontend tests
+        run: npm test
 
       - name: Build production bundle
         run: npm run build
