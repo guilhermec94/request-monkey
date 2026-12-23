@@ -15,12 +15,14 @@ var assets embed.FS
 func defaultAppOptions(assetsFS embed.FS) application.Options {
 	httpClient := httpclient.NewClient(httpclient.DefaultTimeout)
 	httpService := services.NewHTTPService(httpClient)
+	workspaceService := services.NewWorkspaceService(nil)
 
 	return application.Options{
 		Name:        "RequestMonkey",
 		Description: "Lightweight, local-first desktop HTTP client",
 		Services: []application.Service{
 			application.NewService(httpService),
+			application.NewService(workspaceService),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assetsFS),

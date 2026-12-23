@@ -38,7 +38,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Apply the `Authorization` header on send, with clear precedence if the user also sets one manually.
   - Tests covering Basic, Bearer, None, and header precedence.
 
-- [ ] **Slice 06: Workspace & Collections CRUD**
+- [x] **Slice 06: Workspace & Collections CRUD**
   - Prompt the user to pick a workspace folder on first launch, remember it across restarts, and allow switching later.
   - Store collections as readable JSON files inside that folder without corrupting files if a write is interrupted.
   - Sidebar showing the active workspace and collections with create, rename, and delete (with confirmation).

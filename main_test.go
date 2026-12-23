@@ -14,8 +14,8 @@ func TestDefaultAppOptions(t *testing.T) {
 	if opts.Assets.Handler == nil {
 		t.Error("expected non-nil Assets.Handler")
 	}
-	if len(opts.Services) == 0 {
-		t.Error("expected at least one registered service")
+	if len(opts.Services) < 2 {
+		t.Errorf("expected HTTP and Workspace services to be registered, got %d", len(opts.Services))
 	}
 }
 

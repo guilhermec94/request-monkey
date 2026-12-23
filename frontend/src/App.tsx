@@ -1,10 +1,14 @@
-import { FormEvent, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Dialogs } from "@wailsio/runtime";
 import {
   HTTPService,
+  WorkspaceService,
+  type CollectionSummary,
   type HTTPHeader,
   type HTTPResponse,
   type KeyValue,
   type MultipartField,
+  type WorkspaceState,
 } from "../bindings/github.com/guilhermec94/request-monkey/services";
 import {
   AuthEditor,
@@ -15,6 +19,7 @@ import {
   CodeEditor,
   type CodeEditorLanguage,
 } from "./components/CodeEditor";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import {
   KeyValueTable,
   createKeyValueRow,
@@ -25,6 +30,8 @@ import {
   createMultipartRow,
   type MultipartRow,
 } from "./components/MultipartTable";
+import { WorkspacePromptModal } from "./components/WorkspacePromptModal";
+import { WorkspaceSidebar } from "./components/WorkspaceSidebar";
 
 const HTTP_METHODS = [
   "GET",
@@ -103,15 +110,34 @@ function getStatusBadgeClasses(statusCode: number): string {
   return "border-slate-700 bg-slate-800 text-slate-300";
 }
 
-function extractErrorMessage(err: unknown): string {
+function extractErrorMessage(err: unknown, fallback = "An unexpected error occurred."): string {
   if (err instanceof Error && err.message) {
     return err.message;
   }
   if (typeof err === "string" && err.trim() !== "") {
     return err;
   }
-  return "An unexpected error occurred while sending the request.";
+  return fallback;
 }
+
+function isDialogCancelledError(err: unknown): boolean {
+  const message =
+    err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  const lower = message.toLowerCase();
+  return (
+    lower.includes("cancelled by user") ||
+    lower.includes("canceled by user") ||
+    lower.includes("user cancelled") ||
+    lower.includes("user canceled")
+  );
+}
+
+const INITIAL_WORKSPACE_STATE: WorkspaceState = {
+  status: "unconfigured",
+  path: "",
+  missingPath: "",
+  collections: [],
+};
 
 function countActiveRows(
   rows: ReadonlyArray<{ enabled: boolean; key: string }>
@@ -265,6 +291,150 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const activeRequestId = useRef(0);
 
+  const [workspaceLoading, setWorkspaceLoading] = useState(true);
+  const [workspaceState, setWorkspaceState] = useState<WorkspaceState>(
+    INITIAL_WORKSPACE_STATE
+  );
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [isPickingWorkspace, setIsPickingWorkspace] = useState(false);
+  const [promptDismissed, setPromptDismissed] = useState(false);
+  const [pendingDeleteCollection, setPendingDeleteCollection] =
+    useState<CollectionSummary | null>(null);
+  const [isDeletingCollection, setIsDeletingCollection] = useState(false);
+
+  const collections = workspaceState.collections ?? [];
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadWorkspace() {
+      try {
+        const state = await WorkspaceService.GetWorkspaceState();
+        if (!active) {
+          return;
+        }
+        setWorkspaceState({
+          ...state,
+          collections: state.collections ?? [],
+        });
+        setWorkspaceError(null);
+      } catch (err: unknown) {
+        if (!active) {
+          return;
+        }
+        setWorkspaceError(
+          extractErrorMessage(err, "Failed to load workspace state.")
+        );
+      } finally {
+        if (active) {
+          setWorkspaceLoading(false);
+        }
+      }
+    }
+
+    void loadWorkspace();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function refreshCollections() {
+    const items = await WorkspaceService.ListCollections();
+    setWorkspaceState((prev) => ({
+      ...prev,
+      collections: items ?? [],
+    }));
+  }
+
+  async function handleSelectWorkspace() {
+    if (isPickingWorkspace) {
+      return;
+    }
+
+    setIsPickingWorkspace(true);
+    setWorkspaceError(null);
+
+    try {
+      const selectedPath = await Dialogs.OpenFile({
+        Title: "Select Workspace Folder",
+        CanChooseDirectories: true,
+        CanChooseFiles: false,
+        CanCreateDirectories: true,
+        AllowsMultipleSelection: false,
+        Directory: workspaceState.path || undefined,
+      });
+
+      if (typeof selectedPath === "string" && selectedPath.trim() !== "") {
+        const nextState = await WorkspaceService.SelectWorkspace(selectedPath);
+        setWorkspaceState({
+          ...nextState,
+          collections: nextState.collections ?? [],
+        });
+        setPromptDismissed(false);
+      }
+    } catch (err: unknown) {
+      if (!isDialogCancelledError(err)) {
+        setWorkspaceError(
+          extractErrorMessage(err, "Failed to select workspace folder.")
+        );
+      }
+    } finally {
+      setIsPickingWorkspace(false);
+    }
+  }
+
+  async function handleCreateCollection(name: string): Promise<boolean> {
+    setWorkspaceError(null);
+    try {
+      await WorkspaceService.CreateCollection(name);
+      await refreshCollections();
+      return true;
+    } catch (err: unknown) {
+      setWorkspaceError(
+        extractErrorMessage(err, "Failed to create collection.")
+      );
+      return false;
+    }
+  }
+
+  async function handleRenameCollection(
+    id: string,
+    name: string
+  ): Promise<boolean> {
+    setWorkspaceError(null);
+    try {
+      await WorkspaceService.RenameCollection(id, name);
+      await refreshCollections();
+      return true;
+    } catch (err: unknown) {
+      setWorkspaceError(
+        extractErrorMessage(err, "Failed to rename collection.")
+      );
+      return false;
+    }
+  }
+
+  async function handleConfirmDeleteCollection() {
+    if (!pendingDeleteCollection || isDeletingCollection) {
+      return;
+    }
+
+    setIsDeletingCollection(true);
+    setWorkspaceError(null);
+    try {
+      await WorkspaceService.DeleteCollection(pendingDeleteCollection.id);
+      await refreshCollections();
+      setPendingDeleteCollection(null);
+    } catch (err: unknown) {
+      setWorkspaceError(
+        extractErrorMessage(err, "Failed to delete collection.")
+      );
+      setPendingDeleteCollection(null);
+    } finally {
+      setIsDeletingCollection(false);
+    }
+  }
+
   const activeParamsCount = countActiveRows(params);
   const activeHeadersCount = countActiveRows(headers);
   const activeFormFieldsCount = countActiveRows(formFields);
@@ -319,7 +489,12 @@ function App() {
       }
     } catch (err: unknown) {
       if (activeRequestId.current === requestId) {
-        setError(extractErrorMessage(err));
+        setError(
+          extractErrorMessage(
+            err,
+            "An unexpected error occurred while sending the request."
+          )
+        );
       }
     } finally {
       if (activeRequestId.current === requestId) {
@@ -369,17 +544,21 @@ function App() {
 
       {/* Main Layout */}
       <div className="flex min-h-0 flex-1">
-        {/* Sidebar Placeholder */}
-        <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900/60">
-          <div className="flex h-10 items-center justify-between border-b border-slate-800 px-3">
-            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-              Collections
-            </span>
-          </div>
-          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-slate-500">
-            Workspace and collections will appear here.
-          </div>
-        </aside>
+        {/* Workspace & Collections Sidebar */}
+        <WorkspaceSidebar
+          status={workspaceState.status}
+          workspacePath={workspaceState.path}
+          missingPath={workspaceState.missingPath}
+          collections={collections}
+          isLoading={workspaceLoading}
+          isPickingWorkspace={isPickingWorkspace}
+          error={workspaceError}
+          onDismissError={() => setWorkspaceError(null)}
+          onSelectWorkspace={() => void handleSelectWorkspace()}
+          onCreateCollection={handleCreateCollection}
+          onRenameCollection={handleRenameCollection}
+          onRequestDeleteCollection={setPendingDeleteCollection}
+        />
 
         {/* Request & Response Area */}
         <main className="flex min-w-0 flex-1 flex-col">
@@ -885,6 +1064,38 @@ function App() {
           </section>
         </main>
       </div>
+
+      <WorkspacePromptModal
+        open={
+          !workspaceLoading &&
+          !promptDismissed &&
+          (workspaceState.status === "unconfigured" ||
+            workspaceState.status === "missing")
+        }
+        status={
+          workspaceState.status === "missing" ? "missing" : "unconfigured"
+        }
+        missingPath={workspaceState.missingPath}
+        isSelecting={isPickingWorkspace}
+        error={workspaceError}
+        onSelectWorkspace={() => void handleSelectWorkspace()}
+        onDismiss={() => setPromptDismissed(true)}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteCollection !== null}
+        title="Delete collection"
+        description={
+          pendingDeleteCollection
+            ? `Are you sure you want to delete "${pendingDeleteCollection.name}"? This permanently removes its JSON file from your workspace folder.`
+            : ""
+        }
+        confirmLabel={isDeletingCollection ? "Deleting..." : "Delete"}
+        destructive
+        busy={isDeletingCollection}
+        onConfirm={() => void handleConfirmDeleteCollection()}
+        onCancel={() => setPendingDeleteCollection(null)}
+      />
     </div>
   );
 }

@@ -1,0 +1,197 @@
+package storage
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// ListCollections loads and returns all collections in the active workspace sorted by name.
+func (s *Store) ListCollections() ([]Collection, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	wsPath, err := s.activeWorkspaceLocked()
+	if err != nil {
+		return nil, err
+	}
+
+	return s.listCollectionsLocked(wsPath)
+}
+
+// CreateCollection creates a new collection JSON file in the active workspace.
+func (s *Store) CreateCollection(name string) (Collection, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	trimmedName := strings.TrimSpace(name)
+	if trimmedName == "" {
+		return Collection{}, ErrInvalidCollectionName
+	}
+
+	wsPath, err := s.activeWorkspaceLocked()
+	if err != nil {
+		return Collection{}, err
+	}
+
+	id, err := newUUID()
+	if err != nil {
+		return Collection{}, err
+	}
+
+	timestamp := s.now().UTC().Format(time.RFC3339)
+	col := Collection{
+		SchemaVersion: SchemaVersion,
+		ID:            id,
+		Name:          trimmedName,
+		Requests:      make([]json.RawMessage, 0),
+		CreatedAt:     timestamp,
+		UpdatedAt:     timestamp,
+	}
+
+	filePath := collectionFilePath(wsPath, id)
+	if err := writeJSONAtomic(filePath, col); err != nil {
+		return Collection{}, fmt.Errorf("failed to create collection: %w", err)
+	}
+
+	return col, nil
+}
+
+// RenameCollection updates a collection's name and timestamp while preserving its requests.
+func (s *Store) RenameCollection(id, name string) (Collection, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := validateID(id); err != nil {
+		return Collection{}, err
+	}
+
+	trimmedName := strings.TrimSpace(name)
+	if trimmedName == "" {
+		return Collection{}, ErrInvalidCollectionName
+	}
+
+	wsPath, err := s.activeWorkspaceLocked()
+	if err != nil {
+		return Collection{}, err
+	}
+
+	filePath := collectionFilePath(wsPath, id)
+	col, err := readCollectionFile(filePath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Collection{}, fmt.Errorf("%w: %s", ErrCollectionNotFound, id)
+		}
+		return Collection{}, err
+	}
+
+	if col.SchemaVersion == 0 {
+		col.SchemaVersion = SchemaVersion
+	}
+	if col.Requests == nil {
+		col.Requests = make([]json.RawMessage, 0)
+	}
+	col.Name = trimmedName
+	col.UpdatedAt = s.now().UTC().Format(time.RFC3339)
+
+	if err := writeJSONAtomic(filePath, col); err != nil {
+		return Collection{}, fmt.Errorf("failed to rename collection: %w", err)
+	}
+
+	return col, nil
+}
+
+// DeleteCollection removes a collection JSON file from the active workspace.
+func (s *Store) DeleteCollection(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := validateID(id); err != nil {
+		return err
+	}
+
+	wsPath, err := s.activeWorkspaceLocked()
+	if err != nil {
+		return err
+	}
+
+	filePath := collectionFilePath(wsPath, id)
+	if err := os.Remove(filePath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%w: %s", ErrCollectionNotFound, id)
+		}
+		return fmt.Errorf("failed to delete collection: %w", err)
+	}
+
+	return nil
+}
+
+func (s *Store) listCollectionsLocked(wsPath string) ([]Collection, error) {
+	collectionsDir := filepath.Join(wsPath, CollectionsDirName)
+	entries, err := os.ReadDir(collectionsDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return make([]Collection, 0), nil
+		}
+		return nil, fmt.Errorf("failed to list collections directory: %w", err)
+	}
+
+	collections := make([]Collection, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, ".") || !strings.HasSuffix(strings.ToLower(name), ".json") {
+			continue
+		}
+
+		col, err := readCollectionFile(filepath.Join(collectionsDir, name))
+		if err != nil {
+			return nil, err
+		}
+		collections = append(collections, col)
+	}
+
+	sort.Slice(collections, func(i, j int) bool {
+		li := strings.ToLower(collections[i].Name)
+		lj := strings.ToLower(collections[j].Name)
+		if li != lj {
+			return li < lj
+		}
+		if collections[i].Name != collections[j].Name {
+			return collections[i].Name < collections[j].Name
+		}
+		return collections[i].ID < collections[j].ID
+	})
+
+	return collections, nil
+}
+
+func collectionFilePath(wsPath, id string) string {
+	return filepath.Join(wsPath, CollectionsDirName, id+".json")
+}
+
+func readCollectionFile(path string) (Collection, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Collection{}, err
+	}
+
+	var col Collection
+	if err := json.Unmarshal(data, &col); err != nil {
+		return Collection{}, fmt.Errorf("failed to parse collection file %q: %w", filepath.Base(path), err)
+	}
+	if err := validateID(col.ID); err != nil {
+		return Collection{}, fmt.Errorf("collection file %q has invalid id: %w", filepath.Base(path), err)
+	}
+	if col.Requests == nil {
+		col.Requests = make([]json.RawMessage, 0)
+	}
+	return col, nil
+}

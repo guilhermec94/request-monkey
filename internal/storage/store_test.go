@@ -1,0 +1,382 @@
+package storage
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func newTestStore(t *testing.T) (*Store, string) {
+	t.Helper()
+	configPath := filepath.Join(t.TempDir(), "config", "config.json")
+	store, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	return store, configPath
+}
+
+func TestStore_UnconfiguredWorkspace(t *testing.T) {
+	store, _ := newTestStore(t)
+
+	state, err := store.GetWorkspaceState()
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if state.Status != WorkspaceStatusUnconfigured {
+		t.Errorf("expected status %q, got %q", WorkspaceStatusUnconfigured, state.Status)
+	}
+	if state.Path != "" || state.MissingPath != "" {
+		t.Errorf("expected empty paths, got path=%q missingPath=%q", state.Path, state.MissingPath)
+	}
+	if len(state.Collections) != 0 {
+		t.Errorf("expected 0 collections, got %d", len(state.Collections))
+	}
+
+	if _, err := store.CreateCollection("Users"); !errors.Is(err, ErrNoWorkspace) {
+		t.Errorf("expected ErrNoWorkspace on CreateCollection, got %v", err)
+	}
+	if _, err := store.ListCollections(); !errors.Is(err, ErrNoWorkspace) {
+		t.Errorf("expected ErrNoWorkspace on ListCollections, got %v", err)
+	}
+}
+
+func TestStore_SelectWorkspaceAndReloadPersistence(t *testing.T) {
+	store, configPath := newTestStore(t)
+	wsDir := t.TempDir()
+
+	state, err := store.SelectWorkspace(wsDir)
+	if err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+	if state.Status != WorkspaceStatusReady {
+		t.Errorf("expected status %q, got %q", WorkspaceStatusReady, state.Status)
+	}
+	if state.Path != wsDir {
+		t.Errorf("expected path %q, got %q", wsDir, state.Path)
+	}
+	if len(state.Collections) != 0 {
+		t.Errorf("expected 0 collections in fresh workspace, got %d", len(state.Collections))
+	}
+
+	created, err := store.CreateCollection("  Auth API  ")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	if created.Name != "Auth API" {
+		t.Errorf("expected trimmed name %q, got %q", "Auth API", created.Name)
+	}
+	if created.SchemaVersion != SchemaVersion {
+		t.Errorf("expected schemaVersion %d, got %d", SchemaVersion, created.SchemaVersion)
+	}
+	if created.ID == "" {
+		t.Fatal("expected non-empty collection ID")
+	}
+
+	// Verify file on disk is readable indented JSON with no leftover temp files.
+	colPath := filepath.Join(wsDir, CollectionsDirName, created.ID+".json")
+	rawBytes, err := os.ReadFile(colPath)
+	if err != nil {
+		t.Fatalf("expected collection file at %q: %v", colPath, err)
+	}
+	if !strings.Contains(string(rawBytes), "\n  \"name\": \"Auth API\"") {
+		t.Errorf("expected indented readable JSON, got:\n%s", string(rawBytes))
+	}
+	entries, err := os.ReadDir(filepath.Join(wsDir, CollectionsDirName))
+	if err != nil {
+		t.Fatalf("ReadDir failed: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Errorf("expected exactly 1 file in collections dir (no leftover temp files), got %d", len(entries))
+	}
+
+	// Simulate app restart with a fresh Store instance pointing at the same config.json.
+	reloadedStore, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	reloadedState, err := reloadedStore.GetWorkspaceState()
+	if err != nil {
+		t.Fatalf("reloaded GetWorkspaceState failed: %v", err)
+	}
+	if reloadedState.Status != WorkspaceStatusReady {
+		t.Errorf("expected status %q after reload, got %q", WorkspaceStatusReady, reloadedState.Status)
+	}
+	if reloadedState.Path != wsDir {
+		t.Errorf("expected persisted workspace path %q, got %q", wsDir, reloadedState.Path)
+	}
+	if len(reloadedState.Collections) != 1 {
+		t.Fatalf("expected 1 collection after reload, got %d", len(reloadedState.Collections))
+	}
+	if reloadedState.Collections[0].ID != created.ID || reloadedState.Collections[0].Name != "Auth API" {
+		t.Errorf("unexpected reloaded collection: %+v", reloadedState.Collections[0])
+	}
+}
+
+func TestStore_CollectionsCRUDAndSorting(t *testing.T) {
+	store, configPath := newTestStore(t)
+	wsDir := t.TempDir()
+
+	t1 := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	t2 := time.Date(2026, 5, 1, 10, 5, 0, 0, time.UTC)
+	now := t1
+	store.now = func() time.Time { return now }
+
+	if _, err := store.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	zeta, err := store.CreateCollection("Zeta")
+	if err != nil {
+		t.Fatalf("CreateCollection Zeta failed: %v", err)
+	}
+	alpha, err := store.CreateCollection("alpha")
+	if err != nil {
+		t.Fatalf("CreateCollection alpha failed: %v", err)
+	}
+	beta, err := store.CreateCollection("Beta")
+	if err != nil {
+		t.Fatalf("CreateCollection Beta failed: %v", err)
+	}
+
+	// Verify case-insensitive alphabetical ordering.
+	list, err := store.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections failed: %v", err)
+	}
+	if len(list) != 3 {
+		t.Fatalf("expected 3 collections, got %d", len(list))
+	}
+	gotNames := []string{list[0].Name, list[1].Name, list[2].Name}
+	wantNames := []string{"alpha", "Beta", "Zeta"}
+	for i := range wantNames {
+		if gotNames[i] != wantNames[i] {
+			t.Errorf("index %d: expected %q, got %q (all=%v)", i, wantNames[i], gotNames[i], gotNames)
+		}
+	}
+
+	// Inject a raw request entry into beta's JSON file to verify Rename preserves existing requests.
+	betaPath := filepath.Join(wsDir, CollectionsDirName, beta.ID+".json")
+	betaWithReq := beta
+	betaWithReq.Requests = []json.RawMessage{json.RawMessage(`{"id":"req-1","name":"List items"}`)}
+	if err := writeJSONAtomic(betaPath, betaWithReq); err != nil {
+		t.Fatalf("failed to seed request in collection file: %v", err)
+	}
+
+	now = t2
+	renamed, err := store.RenameCollection(beta.ID, "  Billing API  ")
+	if err != nil {
+		t.Fatalf("RenameCollection failed: %v", err)
+	}
+	if renamed.Name != "Billing API" {
+		t.Errorf("expected renamed collection %q, got %q", "Billing API", renamed.Name)
+	}
+	if renamed.CreatedAt != t1.Format(time.RFC3339) {
+		t.Errorf("expected CreatedAt preserved (%s), got %s", t1.Format(time.RFC3339), renamed.CreatedAt)
+	}
+	if renamed.UpdatedAt != t2.Format(time.RFC3339) {
+		t.Errorf("expected UpdatedAt updated (%s), got %s", t2.Format(time.RFC3339), renamed.UpdatedAt)
+	}
+	if len(renamed.Requests) != 1 {
+		t.Errorf("expected RenameCollection to preserve 1 request, got %d", len(renamed.Requests))
+	}
+
+	// Delete Zeta and confirm file removal + reload persistence.
+	if err := store.DeleteCollection(zeta.ID); err != nil {
+		t.Fatalf("DeleteCollection failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wsDir, CollectionsDirName, zeta.ID+".json")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("expected deleted collection file to be removed, stat err=%v", err)
+	}
+
+	// Reload from disk and verify final state.
+	reloaded, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	finalList, err := reloaded.ListCollections()
+	if err != nil {
+		t.Fatalf("reloaded ListCollections failed: %v", err)
+	}
+	if len(finalList) != 2 {
+		t.Fatalf("expected 2 collections after delete, got %d", len(finalList))
+	}
+	if finalList[0].ID != alpha.ID || finalList[1].ID != beta.ID || finalList[1].Name != "Billing API" {
+		t.Errorf("unexpected final collections: %+v", finalList)
+	}
+}
+
+func TestStore_SwitchWorkspace(t *testing.T) {
+	store, configPath := newTestStore(t)
+	ws1 := t.TempDir()
+	ws2 := t.TempDir()
+
+	if _, err := store.SelectWorkspace(ws1); err != nil {
+		t.Fatalf("SelectWorkspace ws1 failed: %v", err)
+	}
+	if _, err := store.CreateCollection("WS1 Collection"); err != nil {
+		t.Fatalf("CreateCollection in ws1 failed: %v", err)
+	}
+
+	state2, err := store.SelectWorkspace(ws2)
+	if err != nil {
+		t.Fatalf("SelectWorkspace ws2 failed: %v", err)
+	}
+	if state2.Path != ws2 || len(state2.Collections) != 0 {
+		t.Errorf("expected empty ws2 state, got %+v", state2)
+	}
+	if _, err := store.CreateCollection("WS2 Collection"); err != nil {
+		t.Fatalf("CreateCollection in ws2 failed: %v", err)
+	}
+
+	// Reload should open ws2.
+	reloaded, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	state, err := reloaded.GetWorkspaceState()
+	if err != nil {
+		t.Fatalf("GetWorkspaceState failed: %v", err)
+	}
+	if state.Path != ws2 || len(state.Collections) != 1 || state.Collections[0].Name != "WS2 Collection" {
+		t.Errorf("expected reloaded ws2 with WS2 Collection, got %+v", state)
+	}
+
+	// Switch back to ws1 and confirm original collection is still intact.
+	backState, err := reloaded.SelectWorkspace(ws1)
+	if err != nil {
+		t.Fatalf("SelectWorkspace back to ws1 failed: %v", err)
+	}
+	if len(backState.Collections) != 1 || backState.Collections[0].Name != "WS1 Collection" {
+		t.Errorf("expected WS1 Collection intact, got %+v", backState.Collections)
+	}
+}
+
+func TestStore_MissingWorkspaceFolder(t *testing.T) {
+	store, configPath := newTestStore(t)
+	parent := t.TempDir()
+	wsDir := filepath.Join(parent, "my-workspace")
+	if err := os.MkdirAll(wsDir, 0o755); err != nil {
+		t.Fatalf("MkdirAll failed: %v", err)
+	}
+
+	if _, err := store.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+	if _, err := store.CreateCollection("Temp"); err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+
+	// Delete the workspace directory out from under the app.
+	if err := os.RemoveAll(wsDir); err != nil {
+		t.Fatalf("RemoveAll failed: %v", err)
+	}
+
+	reloaded, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	state, err := reloaded.GetWorkspaceState()
+	if err != nil {
+		t.Fatalf("expected graceful missing workspace state, got error: %v", err)
+	}
+	if state.Status != WorkspaceStatusMissing {
+		t.Errorf("expected status %q, got %q", WorkspaceStatusMissing, state.Status)
+	}
+	if state.MissingPath != wsDir {
+		t.Errorf("expected missingPath %q, got %q", wsDir, state.MissingPath)
+	}
+	if state.Path != "" {
+		t.Errorf("expected empty active path when missing, got %q", state.Path)
+	}
+
+	if _, err := reloaded.CreateCollection("Should Fail"); !errors.Is(err, ErrWorkspaceNotFound) {
+		t.Errorf("expected ErrWorkspaceNotFound on CreateCollection, got %v", err)
+	}
+	if _, err := reloaded.ListCollections(); !errors.Is(err, ErrWorkspaceNotFound) {
+		t.Errorf("expected ErrWorkspaceNotFound on ListCollections, got %v", err)
+	}
+
+	// Selecting a new valid folder recovers cleanly.
+	newDir := t.TempDir()
+	recovered, err := reloaded.SelectWorkspace(newDir)
+	if err != nil {
+		t.Fatalf("SelectWorkspace recovery failed: %v", err)
+	}
+	if recovered.Status != WorkspaceStatusReady || recovered.Path != newDir {
+		t.Errorf("expected recovered ready state for %q, got %+v", newDir, recovered)
+	}
+}
+
+func TestStore_ValidationErrors(t *testing.T) {
+	store, _ := newTestStore(t)
+	wsDir := t.TempDir()
+
+	// Selecting missing directory or a regular file fails explicitly.
+	if _, err := store.SelectWorkspace(filepath.Join(wsDir, "does-not-exist")); !errors.Is(err, ErrWorkspaceNotFound) {
+		t.Errorf("expected ErrWorkspaceNotFound, got %v", err)
+	}
+
+	filePath := filepath.Join(wsDir, "not-a-dir.txt")
+	if err := os.WriteFile(filePath, []byte("hello"), 0o600); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+	if _, err := store.SelectWorkspace(filePath); !errors.Is(err, ErrWorkspaceNotDir) {
+		t.Errorf("expected ErrWorkspaceNotDir, got %v", err)
+	}
+
+	if _, err := store.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	if _, err := store.CreateCollection("   "); !errors.Is(err, ErrInvalidCollectionName) {
+		t.Errorf("expected ErrInvalidCollectionName for blank name, got %v", err)
+	}
+
+	col, err := store.CreateCollection("Valid")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+
+	if _, err := store.RenameCollection(col.ID, "   "); !errors.Is(err, ErrInvalidCollectionName) {
+		t.Errorf("expected ErrInvalidCollectionName on rename, got %v", err)
+	}
+	if _, err := store.RenameCollection("../escape", "Bad"); !errors.Is(err, ErrInvalidCollectionID) {
+		t.Errorf("expected ErrInvalidCollectionID for traversal id, got %v", err)
+	}
+	if _, err := store.RenameCollection("nonexistent-id", "New Name"); !errors.Is(err, ErrCollectionNotFound) {
+		t.Errorf("expected ErrCollectionNotFound on rename, got %v", err)
+	}
+	if err := store.DeleteCollection("../escape"); !errors.Is(err, ErrInvalidCollectionID) {
+		t.Errorf("expected ErrInvalidCollectionID on delete, got %v", err)
+	}
+	if err := store.DeleteCollection("nonexistent-id"); !errors.Is(err, ErrCollectionNotFound) {
+		t.Errorf("expected ErrCollectionNotFound on delete, got %v", err)
+	}
+}
+
+func TestWriteJSONAtomic_OverwritesCleanly(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "data.json")
+	if err := writeJSONAtomic(target, map[string]string{"v": "1"}); err != nil {
+		t.Fatalf("first writeJSONAtomic failed: %v", err)
+	}
+	if err := writeJSONAtomic(target, map[string]string{"v": "2"}); err != nil {
+		t.Fatalf("second writeJSONAtomic failed: %v", err)
+	}
+
+	raw, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatalf("ReadFile failed: %v", err)
+	}
+	var decoded map[string]string
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("Unmarshal failed: %v", err)
+	}
+	if decoded["v"] != "2" {
+		t.Errorf("expected overwritten value %q, got %q", "2", decoded["v"])
+	}
+}
