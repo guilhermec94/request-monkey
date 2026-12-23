@@ -1,121 +1,88 @@
-import { useState, useEffect, useRef } from 'react'
-import {Events, WML} from "@wailsio/runtime";
-import {GreetService} from "../bindings/github.com/guilhermec94/request-monkey";
-
-// Show the actual Wails version this project was generated against.
-const wailsVersion = "v3.1.0";
-
 function App() {
-  const [name, setName] = useState<string>('');
-  const [time, setTime] = useState<string>('Listening for Time event...');
-
-  const titleNameRef = useRef<HTMLSpanElement | null>(null);
-  const toastRef = useRef<HTMLDivElement | null>(null);
-  const resultRef = useRef<HTMLSpanElement | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  // Crossfade the framework word in the heading ("Wails + React") to the name
-  // the user entered ("Wails + <name>"): the old word fades out while the new one
-  // fades in over the same spot.
-  const swapTitleName = (name: string) => {
-    const titleNameElement = titleNameRef.current;
-    if (!titleNameElement) {
-      return;
-    }
-    const current = titleNameElement.querySelector('.title-name-text:not(.is-outgoing)');
-    if (!current || current.textContent === name) {
-      return;
-    }
-    const incoming = document.createElement('span');
-    incoming.className = 'title-name-text is-entering';
-    incoming.textContent = name;
-    current.classList.add('is-outgoing');
-    titleNameElement.appendChild(incoming);
-    // Force a reflow so the transitions run from the starting state.
-    void incoming.offsetWidth;
-    incoming.classList.remove('is-entering');
-    current.classList.add('is-leaving');
-    current.addEventListener('transitionend', () => current.remove(), {once: true});
-  };
-
-  // Pop the toast with the message Go returned, then auto-dismiss it.
-  const showToast = (message: string) => {
-    if (resultRef.current) {
-      resultRef.current.innerText = message;
-    }
-    if (toastRef.current) {
-      toastRef.current.classList.add('is-visible');
-    }
-    clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => {
-      if (toastRef.current) {
-        toastRef.current.classList.remove('is-visible');
-      }
-    }, 4000);
-  };
-
-  const doGreet = () => {
-    let n = name || 'anonymous';
-    swapTitleName(n);
-    GreetService.Greet(n).then(showToast).catch(console.error);
-  };
-
-  useEffect(() => {
-    Events.On('time', (timeValue: any) => {
-      // On a narrow screen the full RFC1123 stamp is too wide for the footer, so
-      // show just the clock time there (matching the CSS breakpoint).
-      const full = timeValue.data;
-      const compact = (full.match(/\d{1,2}:\d{2}:\d{2}/) || [full])[0];
-      setTime(window.matchMedia('(max-width: 640px)').matches ? compact : full);
-    });
-    // Reload WML so it picks up the wml tags
-    WML.Reload();
-  }, []);
-
   return (
-    <>
-      <main className="container">
-        <header className="brand">
-          <a className="brand-mark" data-wml-openURL="https://v3.wails.io" aria-label="Wails website">
-            <img src="/wails.png" className="brand-logo" alt="Wails logo"/>
-          </a>
-          <a className="brand-badge" data-wml-openURL="https://reactjs.org" aria-label="React">
-            <img src="/react.svg" alt="React logo"/>
-          </a>
-        </header>
-
-        <h1 className="title"><span className="title-accent">Wails +</span> <span className="title-name" ref={titleNameRef}><span className="title-name-text">React</span></span></h1>
-        <p className="subtitle">Build beautiful cross-platform apps with Go and React.</p>
-
-        <div className="greet">
-          <div className="input-box">
-            <svg className="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <input aria-label="input" className="input" value={name} onChange={(e) => setName(e.target.value)} type="text" placeholder="Your name" autoComplete="off"/>
-            <button aria-label="greet-btn" className="btn" onClick={doGreet}>Greet
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-            </button>
+    <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+      {/* Top Bar */}
+      <header className="flex h-11 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-4">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold tracking-tight text-slate-100">
+            RequestMonkey
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-400">
+            Environment: None
           </div>
         </div>
-      </main>
+      </header>
 
-      <hr className="footer-divider"/>
-      <footer className="footer">
-        <span className="footer-version"><span>{wailsVersion}</span></span>
-        <span className="footer-time">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-          <span>{time}</span>
-        </span>
-        <a className="footer-docs" data-wml-openURL="https://v3.wails.io" aria-label="Wails documentation">Docs
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-        </a>
-      </footer>
+      {/* Main Layout */}
+      <div className="flex min-h-0 flex-1">
+        {/* Sidebar Placeholder */}
+        <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900/60">
+          <div className="flex h-10 items-center justify-between border-b border-slate-800 px-3">
+            <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+              Collections
+            </span>
+          </div>
+          <div className="flex flex-1 items-center justify-center p-4 text-center text-xs text-slate-500">
+            Workspace and collections will appear here.
+          </div>
+        </aside>
 
-      <div className="toast" ref={toastRef} role="status" aria-live="polite">
-        <span className="toast-label">From Go</span>
-        <span aria-label="result" className="toast-msg" ref={resultRef}></span>
+        {/* Request & Response Area */}
+        <main className="flex min-w-0 flex-1 flex-col">
+          {/* Request Bar Placeholder */}
+          <section className="flex items-center gap-2 border-b border-slate-800 bg-slate-900/30 p-3">
+            <div className="rounded border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-xs font-semibold text-emerald-400">
+              GET
+            </div>
+            <input
+              type="text"
+              disabled
+              placeholder="https://api.example.com/v1/resource"
+              aria-label="Request URL"
+              className="flex-1 rounded border border-slate-700 bg-slate-900 px-3 py-1.5 font-mono text-sm text-slate-200 placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            <button
+              type="button"
+              disabled
+              className="rounded bg-blue-600 px-4 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Send
+            </button>
+          </section>
+
+          {/* Request Editor Area Placeholder */}
+          <section className="flex min-h-0 flex-1 flex-col border-b border-slate-800">
+            <div className="flex items-center gap-4 border-b border-slate-800 px-4 py-2 text-xs font-medium text-slate-400">
+              <span className="text-slate-200">Params</span>
+              <span>Headers</span>
+              <span>Body</span>
+              <span>Auth</span>
+            </div>
+            <div className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">
+              Request configuration area
+            </div>
+          </section>
+
+          {/* Response Area Placeholder */}
+          <section className="flex min-h-0 flex-1 flex-col bg-slate-950">
+            <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2">
+              <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+                Response
+              </span>
+              <span className="text-xs text-slate-500">
+                Status • Time • Size
+              </span>
+            </div>
+            <div className="flex flex-1 items-center justify-center p-6 text-sm text-slate-500">
+              Response details will appear here.
+            </div>
+          </section>
+        </main>
       </div>
-    </>
-  )
+    </div>
+  );
 }
 
-export default App
+export default App;
