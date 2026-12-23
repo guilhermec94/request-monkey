@@ -6,7 +6,7 @@
         <key>CFBundleName</key>
             <string>RequestMonkey</string>
         <key>CFBundleExecutable</key>
-            <string>request-monkey.exe</string>
+            <string>request-monkey</string>
         <key>CFBundleIdentifier</key>
             <string>com.requestmonkey.app</string>
         <key>CFBundleVersion</key>

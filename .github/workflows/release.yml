@@ -1,0 +1,344 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump type"
+        required: true
+        default: "patch"
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - custom
+      version:
+        description: "Explicit version (required only when bump is 'custom', e.g. 1.0.0 or 1.0.0-beta.1)"
+        required: false
+        default: ""
+        type: string
+      prerelease:
+        description: "Mark GitHub Release as a pre-release"
+        required: false
+        default: false
+        type: boolean
+      draft:
+        description: "Create GitHub Release as a draft"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  WAILS_VERSION: v3.1.0
+
+jobs:
+  prepare:
+    name: Verify, Bump & Tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      draft: ${{ steps.version.outputs.draft }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Linux Wails v3 dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config libgtk-4-dev libwebkitgtk-6.0-dev
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Verify release scripts
+        run: node --test scripts/bump-version.test.mjs
+
+      - name: Verify frontend (tests, typecheck, build)
+        working-directory: frontend
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npm test
+          npm run build
+
+      - name: Verify Go (vet & tests)
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Resolve version, commit bump, and push tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ "${{ inputs.bump }}" = "custom" ]; then
+              VERSION="$(node scripts/bump-version.mjs custom "${{ inputs.version }}")"
+            else
+              VERSION="$(node scripts/bump-version.mjs "${{ inputs.bump }}")"
+            fi
+
+            TAG="v${VERSION}"
+            if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              echo "Error: tag ${TAG} already exists." >&2
+              exit 1
+            fi
+
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+            if [ -n "$(git status --porcelain)" ]; then
+              git add \
+                build/config.yml \
+                build/windows/info.json \
+                build/windows/nsis/wails_tools.nsh \
+                build/darwin/Info.plist \
+                build/darwin/Info.dev.plist \
+                build/linux/nfpm/nfpm.yaml \
+                frontend/package.json
+              if [ -f frontend/package-lock.json ]; then
+                git add frontend/package-lock.json
+              fi
+              git commit -m "chore(release): ${TAG}"
+            fi
+
+            git tag -a "${TAG}" -m "Release ${TAG}"
+            git push origin "HEAD:${GITHUB_REF_NAME}" --follow-tags
+
+            PRERELEASE="${{ inputs.prerelease }}"
+            if [[ "${VERSION}" == *-* ]]; then
+              PRERELEASE="true"
+            fi
+            DRAFT="${{ inputs.draft }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="$(node -e "import('./scripts/bump-version.mjs').then(m => console.log(m.parseSemver(process.argv[1]).version))" "${TAG}")"
+            PRERELEASE="false"
+            if [[ "${VERSION}" == *-* ]]; then
+              PRERELEASE="true"
+            fi
+            DRAFT="false"
+          fi
+
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "prerelease=${PRERELEASE}" >> "${GITHUB_OUTPUT}"
+          echo "draft=${DRAFT}" >> "${GITHUB_OUTPUT}"
+
+  package:
+    name: Package Installers (${{ matrix.os }})
+    needs: [prepare]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Install Linux Wails v3 & packaging dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            desktop-file-utils
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Sync version metadata to release tag
+        run: node scripts/bump-version.mjs "${{ needs.prepare.outputs.version }}"
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Wails v3 CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@${{ env.WAILS_VERSION }}
+
+      - name: Build Windows NSIS installer & portable binary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $nsisDir = "C:\Program Files (x86)\NSIS"
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            if (Test-Path "$nsisDir\makensis.exe") {
+              $env:PATH = "$nsisDir;$env:PATH"
+            } else {
+              choco install nsis -y
+              $env:PATH = "$nsisDir;$env:PATH"
+            }
+          }
+          makensis /VERSION
+
+          wails3 task windows:package
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          New-Item -ItemType Directory -Force -Path dist-release | Out-Null
+
+          $installer = Get-ChildItem -Path bin -Filter "*installer.exe" | Select-Object -First 1
+          if (-not $installer) {
+            throw "Expected Windows NSIS installer in bin/"
+          }
+          Copy-Item $installer.FullName "dist-release/RequestMonkey-$env:RELEASE_VERSION-windows-amd64-installer.exe"
+
+          $portable = Get-Item "bin/request-monkey.exe"
+          Copy-Item $portable.FullName "dist-release/RequestMonkey-$env:RELEASE_VERSION-windows-amd64-portable.exe"
+
+          Get-ChildItem dist-release
+
+      - name: Build macOS Universal .dmg
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          wails3 task darwin:package:universal
+          wails3 task darwin:create:dmg
+
+          mkdir -p dist-release
+          dmg_file="$(find bin -maxdepth 1 -name '*.dmg' -print -quit)"
+          if [ -z "${dmg_file}" ]; then
+            echo "Expected macOS .dmg in bin/" >&2
+            ls -la bin
+            exit 1
+          fi
+          cp "${dmg_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-macos-universal.dmg"
+          ls -la dist-release
+
+      - name: Build Linux .deb, .rpm, and .AppImage
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          GOARCH: "amd64"
+          GIT_COMMITTER_NAME: "RequestMonkey"
+          GIT_COMMITTER_EMAIL: "noreply@requestmonkey.local"
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          set -euo pipefail
+
+          wails3 task linux:create:deb
+          wails3 task linux:create:rpm
+          wails3 task linux:create:appimage
+
+          mkdir -p dist-release
+
+          deb_file="$(find bin -maxdepth 1 -name '*.deb' -print -quit)"
+          rpm_file="$(find bin -maxdepth 1 -name '*.rpm' -print -quit)"
+          appimage_file="$(find bin -maxdepth 1 -name '*.AppImage' -print -quit)"
+
+          if [ -z "${deb_file}" ] || [ -z "${rpm_file}" ] || [ -z "${appimage_file}" ]; then
+            echo "Missing expected Linux package(s) in bin/:" >&2
+            ls -la bin
+            exit 1
+          fi
+
+          cp "${deb_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-linux-amd64.deb"
+          cp "${rpm_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-linux-amd64.rpm"
+          cp "${appimage_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-linux-amd64.AppImage"
+          chmod +x "dist-release/RequestMonkey-${RELEASE_VERSION}-linux-amd64.AppImage"
+          ls -la dist-release
+
+      - name: Upload platform release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}
+          path: dist-release/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [prepare, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        working-directory: release-assets
+        run: |
+          set -euo pipefail
+          sha256sum RequestMonkey-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          DRAFT: ${{ needs.prepare.outputs.draft }}
+        run: |
+          set -euo pipefail
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber
+          else
+            ARGS=(
+              release create "${TAG}"
+              release-assets/*
+              --title "RequestMonkey ${TAG}"
+              --generate-notes
+            )
+            if [ "${PRERELEASE}" = "true" ]; then
+              ARGS+=(--prerelease)
+            fi
+            if [ "${DRAFT}" = "true" ]; then
+              ARGS+=(--draft)
+            fi
+            gh "${ARGS[@]}"
+          fi

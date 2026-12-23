@@ -1,28 +1,27 @@
 # Handoff
 
-- **Last completed slice:** Slice 13: v1 polish & smoke check (all v1 MVP slices complete)
-- **Commit:** pending (`feat: polish v1 shortcuts, window title, empty states, and build metadata`; previous: `f755973`)
+- **Last completed slice:** Cross-platform Release CI Pipeline (after Slice 13: v1 polish & smoke check)
+- **Commit:** pending (`ci: add cross-platform release workflow with version bump and installers`; previous: `8c2d07c`)
 - **Current state:**
-  - All 13 v1 MVP slices from `docs/BACKLOG.md` are implemented and verified.
-  - Global keyboard shortcuts (`frontend/src/utils/shortcuts.ts` + `shortcuts.test.mjs`) handle `Ctrl/Cmd+Enter` to send and `Ctrl/Cmd+S` to save in capture phase in `frontend/src/App.tsx`, so both work reliably even while focused inside CodeMirror's raw body editor.
-  - Native window title and `document.title` stay synced via `Window.SetTitle(...)` and `frontend/src/utils/windowTitle.ts` + `windowTitle.test.mjs` (`<Request Name> — RequestMonkey`, prefixed with `• ` when dirty, `• Unsaved Request — RequestMonkey` for dirty scratchpad, `RequestMonkey` when clean/empty).
-  - Rough edges & empty states polished across `App.tsx`, `RequestPanel.tsx`, `ResponsePanel.tsx`, and `WorkspaceSidebar.tsx`: clearer delete confirmations when deleting the active request or a non-empty collection, auto-save recovery if deletion fails, clearing stale `rawFormatError` on request switch/reset/delete, workspace-vs-collection Save/Save As tooltips, `Ctrl+Enter` hints on Send and empty Response panel, and an `Import JSON` button in the empty collections state.
-  - Leftover Wails template metadata (`My Company` / `This is a comment`) cleaned up in `build/windows/info.json` and `build/darwin/Info.plist`.
-  - Production build (`wails3 build`) produces a clean `12.37 MB` Windows binary at `bin/request-monkey.exe` with proper `RequestMonkey` version metadata (`v0.1.0`).
-  - Full verification (`go vet ./...`, `go test -count=1 ./...`, `npm --prefix frontend test` — 31/31 passing, `npx tsc --noEmit`, `npm --prefix frontend run build`, `wails3 build`) passes cleanly.
+  - All 13 v1 MVP slices from `docs/BACKLOG.md` are complete (`8c2d07c`).
+  - Added `.github/workflows/release.yml` supporting both manual `workflow_dispatch` (bumps version via `patch`/`minor`/`major`/`custom`, verifies Go + frontend tests, commits `chore(release): vX.Y.Z`, tags `vX.Y.Z`, and pushes) and automatic `v*.*.*` tag pushes.
+  - Release matrix builds and attaches installers + `SHA256SUMS.txt` to a GitHub Release with auto-generated notes:
+    - Windows (`windows-latest`): NSIS installer (`RequestMonkey-<version>-windows-amd64-installer.exe`) + portable binary (`RequestMonkey-<version>-windows-amd64-portable.exe`)
+    - macOS (`macos-latest`): Universal (arm64 + amd64) styled DMG (`RequestMonkey-<version>-macos-universal.dmg`)
+    - Linux (`ubuntu-latest`): `.deb`, `.rpm`, and `.AppImage` (`RequestMonkey-<version>-linux-amd64.{deb,rpm,AppImage}`)
+  - Added zero-dependency `scripts/bump-version.mjs` + `scripts/bump-version.test.mjs` (also wired into `.github/workflows/ci.yml`) to keep `build/config.yml`, `build/windows/info.json`, `build/windows/nsis/wails_tools.nsh`, `build/darwin/Info.plist`, `build/darwin/Info.dev.plist`, `build/linux/nfpm/nfpm.yaml`, `frontend/package.json`, and `frontend/package-lock.json` in sync (using numeric-only `core` version for Windows `fixed`/`VIProductVersion` fields when prereleases are used).
+  - Fixed Windows-scaffolded `.exe` suffixes in `build/linux/nfpm/nfpm.yaml`, `build/darwin/Info.plist`, and `build/darwin/Info.dev.plist`, plus leftover template copyright/comment strings in `build/darwin/Info.dev.plist` and `build/windows/nsis/wails_tools.nsh`.
+  - Full verification (`node --test scripts/bump-version.test.mjs`, `go vet ./...`, `go test -count=1 ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `wails3 build`) passes cleanly.
 - **Decisions made:**
-  - Use a capture-phase `window` keydown listener in `App.tsx` so `Ctrl/Cmd+Enter` triggers Send without CodeMirror's default `Mod-Enter` inserting a blank line, while `Ctrl/Cmd+S` prevents browser Save Page and still propagates to `EnvironmentManagerModal` when open.
-  - Track an `editorSessionId` counter in `App.tsx` incremented on load/reset so `RequestPanel` reliably resets transient UI state (`rawFormatError`) when switching or deleting requests.
-- **Exact next step:** Review `git diff`, run a quick manual smoke check on `bin/request-monkey.exe`, commit Slice 13, and (when ready) plan v2 (OpenAPI specification viewer) in `docs/BACKLOG.md`.
+  - Single `.github/workflows/release.yml` handles both `workflow_dispatch` and `push: tags: ['v*.*.*']` because pushing a tag with `GITHUB_TOKEN` does not trigger another tag-push workflow run.
+  - Linux packaging exports `GOARCH=amd64`, `GIT_COMMITTER_NAME/EMAIL`, and `APPIMAGE_EXTRACT_AND_RUN=1` (avoiding FUSE dependency issues on Ubuntu 24.04 runners).
+- **Exact next step:** Review `git diff`, commit and push the release pipeline, then trigger the **Release** workflow from GitHub Actions (e.g., `custom` -> `1.0.0` or `patch`) to cut the first release, and plan v2 (OpenAPI specification viewer) in `docs/BACKLOG.md`.
 - **Relevant files:**
-  - `frontend/src/utils/shortcuts.ts`
-  - `frontend/src/utils/shortcuts.test.mjs`
-  - `frontend/src/utils/windowTitle.ts`
-  - `frontend/src/utils/windowTitle.test.mjs`
-  - `frontend/src/App.tsx`
-  - `frontend/src/components/RequestPanel.tsx`
-  - `frontend/src/components/ResponsePanel.tsx`
-  - `frontend/src/components/WorkspaceSidebar.tsx`
-  - `build/windows/info.json`
+  - `.github/workflows/release.yml`
+  - `.github/workflows/ci.yml`
+  - `scripts/bump-version.mjs`
+  - `scripts/bump-version.test.mjs`
+  - `build/linux/nfpm/nfpm.yaml`
   - `build/darwin/Info.plist`
-  - `docs/BACKLOG.md`
+  - `build/darwin/Info.dev.plist`
+  - `build/windows/nsis/wails_tools.nsh`
