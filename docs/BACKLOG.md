@@ -4,7 +4,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
 
 ## v1 — MVP
 
-- [ ] **Slice 01: Verification baseline & app shell**
+- [x] **Slice 01: Verification baseline & app shell**
   - Configure Tailwind CSS and confirm the full verification pipeline passes (`go test ./...`, `go vet ./...`, `tsc --noEmit`, frontend build).
   - Build a minimal empty app layout (sidebar placeholder, request bar/editor area, response area).
   - Add one smoke test in Go and remove unused Wails template boilerplate.
