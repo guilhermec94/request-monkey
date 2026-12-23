@@ -167,7 +167,9 @@ func TestHTTPService_SendRequest_Multipart(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		defer f.Close()
+		defer func() {
+			_ = f.Close()
+		}()
 		receivedFilename = fh.Filename
 		data, err := io.ReadAll(f)
 		if err != nil {

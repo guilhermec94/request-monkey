@@ -86,7 +86,9 @@ func (c *Client) Execute(ctx context.Context, req Request) (Response, error) {
 	if err != nil {
 		return Response{}, c.classifyError(ctx, reqCtx, err, "request failed")
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	elapsedMs := time.Since(start).Milliseconds()
