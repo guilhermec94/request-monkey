@@ -1,9 +1,22 @@
-# RequestMonkey
+<p align="center">
+  <img src="docs/logo.png" alt="RequestMonkey logo" width="260" />
+</p>
 
-[![CI](https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml/badge.svg)](https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml)
-[![Release](https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml/badge.svg)](https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml)
+<h1 align="center">RequestMonkey</h1>
 
-A fast, lightweight, local-first desktop HTTP client built as a focused alternative to Postman. Powered by **Wails v3 (Go)** and **React + TypeScript (Vite)**.
+<p align="center">
+  <a href="https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml">
+    <img src="https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  </a>
+  <a href="https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml">
+    <img src="https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml/badge.svg" alt="Release" />
+  </a>
+</p>
+
+<p align="center">
+  A fast, lightweight, local-first desktop HTTP client built as a focused alternative to Postman.<br />
+  Powered by <strong>Wails v3 (Go)</strong> and <strong>React + TypeScript (Vite)</strong>.
+</p>
 
 ## Core Principles
 
