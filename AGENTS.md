@@ -1,4 +1,4 @@
-# NetworkMonkey
+# RequestMonkey
 Lightweight, local-first desktop alternative to Postman, built with Wails v3 (Go) and React + TypeScript (Vite).
 
 ## Commands
