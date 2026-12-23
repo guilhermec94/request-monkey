@@ -10,6 +10,8 @@ export {
 
 export type {
     CollectionSummary,
+    Environment,
+    EnvironmentInput,
     HTTPAuth,
     HTTPBody,
     HTTPHeader,

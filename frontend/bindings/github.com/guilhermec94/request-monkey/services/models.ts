@@ -14,6 +14,25 @@ export interface CollectionSummary {
 }
 
 /**
+ * Environment is the frontend-facing representation of an environment in the active workspace.
+ */
+export interface Environment {
+    "id": string;
+    "name": string;
+    "variables": KeyValue[] | null;
+    "createdAt": string;
+    "updatedAt": string;
+}
+
+/**
+ * EnvironmentInput is the frontend-facing payload used to update an environment.
+ */
+export interface EnvironmentInput {
+    "name": string;
+    "variables": KeyValue[] | null;
+}
+
+/**
  * HTTPAuth is the frontend-facing request authentication configuration.
  */
 export interface HTTPAuth {
@@ -128,11 +147,13 @@ export interface SavedRequestSummary {
 }
 
 /**
- * WorkspaceState is the frontend-facing status of the active workspace and its collections.
+ * WorkspaceState is the frontend-facing status of the active workspace, its collections, and environments.
  */
 export interface WorkspaceState {
     "status": string;
     "path": string;
     "missingPath": string;
     "collections": CollectionSummary[] | null;
+    "environments": Environment[] | null;
+    "activeEnvironmentId": string;
 }

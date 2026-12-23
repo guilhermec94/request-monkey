@@ -57,7 +57,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Cancel pending saves on manual save, and flush pending changes to the original request before switching requests or closing the app.
   - Tests covering toggle persistence, debounce timing, skipping clean requests, manual-save cancellation, and flushing on switch.
 
-- [ ] **Slice 08: Environments CRUD & active selector**
+- [x] **Slice 08: Environments CRUD & active selector**
   - Create, rename, edit, and delete environments, each with enabled/disabled key-value variables.
   - Global dropdown in the top bar to pick the active environment (or `None`), persisted across restarts (falling back to `None` if deleted).
   - Simple UI to manage environments and their variables.

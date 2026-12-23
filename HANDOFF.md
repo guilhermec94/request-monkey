@@ -1,37 +1,34 @@
 # Handoff
 
-- **Last completed slice:** Slice 07b: Auto-save (optional, 5s)
+- **Last completed slice:** Slice 08: Environments CRUD & active selector
 - **Commits:**
-  - `c1cbddf` (`feat: add saved requests CRUD and manual save`)
-  - `44ae68b` (`ci: add GitHub Actions workflow and update README`)
+  - `dfef87c` (`feat: add optional 5s auto-save and flush on switch/close`)
+  - `8a9b851` (`ci: add placeholder frontend/dist for go:embed and run frontend tests`)
 - **Current state:**
   - Pure-Go `internal/httpclient` (`types.go`, `request.go`, `body.go`, `auth.go`, `client.go`, `DefaultTimeout = 30s`) supports `GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`, enabled query params & custom headers, `none`/`raw`/`x-www-form-urlencoded`/`multipart/form-data` bodies, and `none`/`basic`/`bearer` auth with manual header precedence and deterministically sorted response headers.
-  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`) persists minimal app settings (`workspacePath`, `autoSave` defaulting to `true`) in `<os.UserConfigDir()>/RequestMonkey/config.json` and stores collections + typed `SavedRequest` arrays as indented, readable JSON files at `<workspace>/collections/<id>.json` (`schemaVersion: 1`) using atomic writes, stdlib `crypto/rand` UUID v4 IDs, strict ID validation, and full CRUD for collections and saved requests plus `GetAutoSave` / `SetAutoSave`.
-  - Thin Wails v3 service adapters in `services/` are split cleanly into `*_types.go`, `*_mapper.go`, and `*_service.go` (`HTTPService` and `WorkspaceService`), wired in `main.go` with interface-based TS bindings regenerated in `frontend/bindings/`.
-  - `main.go` hooks `events.Common.WindowClosing` via `windowCloseCoordinator` (cancelling the first close, emitting `app:before-close`, closing once `app:close-ready` arrives or a 3s fallback timer fires) so pending dirty auto-saves flush to disk before the app exits.
-  - Frontend includes `frontend/src/utils/autoSave.ts` (`AutoSaveController`) wired into `App.tsx` and `RequestPanel.tsx`: top-bar `Auto-save` toggle persisted across restarts, 5-second debounced auto-save for already-saved dirty requests only, inline save state (`Unsaved`, `Saving...`, `Saved`, `Save failed` while staying marked `Unsaved` on failure with no blocking popups), cancellation of pending timers on manual save (`Ctrl+S` / Save button), toggle-off, clean revert, or delete, and flushing pending changes to the original request before switching requests, creating/duplicating/switching workspaces, or closing the app.
-  - Zero-dependency frontend unit tests (`frontend/src/utils/autoSave.test.mjs`, run via `npm --prefix frontend test` and in GitHub Actions CI) cover debounce timing, edit resets, skipping clean/scratchpad requests, manual-save & toggle-off cancellation, failure handling, in-flight edits, and flush-on-switch.
+  - Pure-Go `internal/storage` (`types.go`, `atomic.go`, `config.go`, `store.go`, `collections.go`, `requests.go`, `environments.go`) persists minimal app settings (`workspacePath`, `autoSave` defaulting to `true`, `activeEnvironmentId`) in `<os.UserConfigDir()>/RequestMonkey/config.json`, stores collections + typed `SavedRequest` arrays at `<workspace>/collections/<id>.json`, and stores environments + enabled/disabled `KeyValue` variables at `<workspace>/environments/<id>.json` (`schemaVersion: 1`) using atomic writes, stdlib `crypto/rand` UUID v4 IDs, and strict ID validation.
+  - Active environment persistence automatically falls back to `""` (`None`) and cleans up `config.json` when the selected environment is deleted (via `DeleteEnvironment` or externally on disk) or when switching to a workspace that does not contain that ID.
+  - Thin Wails v3 service adapters in `services/` (`HTTPService` and `WorkspaceService`, split into `*_types.go`, `*_mapper.go`, `*_service.go`) expose workspace, collections, saved requests, auto-save, and environments CRUD + active selection (`ListEnvironments`, `GetEnvironment`, `CreateEnvironment`, `RenameEnvironment`, `UpdateEnvironment`, `DeleteEnvironment`, `SetActiveEnvironment`), with interface-based TS bindings regenerated in `frontend/bindings/`.
+  - `main.go` hooks `events.Common.WindowClosing` via `windowCloseCoordinator` so pending dirty auto-saves flush to disk before the app exits.
+  - Frontend includes `AutoSaveController` (`frontend/src/utils/autoSave.ts` + `autoSave.test.mjs`), top-bar global environment `<select>` (`Environment: None` + workspace environments) with active indicator dot and `Manage` button, and `EnvironmentManagerModal` (`frontend/src/components/EnvironmentManagerModal.tsx`) for creating, renaming, editing variables (reusing `KeyValueTable`), setting active, and deleting environments with confirmation and unsaved-changes guards.
   - Full verification (`wails3 generate bindings -clean=true -ts -i`, `gofmt`, `go vet ./...`, `go test ./...`, `npm --prefix frontend test`, `npx tsc --noEmit`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Default `AppConfig.AutoSave` to `true` via `defaultAppConfig()` before `json.Unmarshal`, preserving backwards compatibility with missing or legacy `config.json` files without an `autoSave` key and ensuring `SelectWorkspace` and `SetAutoSave` never clobber each other.
-  - Placed the global `Auto-save` toggle switch in the top bar next to `Environment: None`.
-  - Kept auto-save orchestration in a framework-agnostic `AutoSaveController` (`frontend/src/utils/autoSave.ts`) tested with Node's built-in `node:test` (`autoSave.test.mjs`) to avoid adding npm dependencies.
-  - On switch when auto-save is enabled and a saved request is dirty, flush to the original request before navigating; if flushing fails, remain on the original request with inline `Unsaved` + `Save failed` (no blocking popups, no silent data loss). Keep the discard confirmation dialog for dirty scratchpads or when auto-save is off.
+  - Included `environments` and `activeEnvironmentId` directly on `WorkspaceState` so workspace load and workspace switching hydrate collections, environments, and the resolved active environment in a single call.
+  - Kept `activeEnvironmentId` in `config.json` alongside `workspacePath` and `autoSave`, never clobbering sibling config keys across updates, and preserving `activeEnvironmentId` on disk if the workspace folder is temporarily missing until a ready workspace resolves it.
+  - Added both `RenameEnvironment` (for quick inline sidebar rename) and `UpdateEnvironment` (for atomic name + variables saves in the editor modal) so the manager UI supports both flows cleanly.
   - Always regenerate TS bindings with `wails3 generate bindings -clean=true -ts -i` (interface-based), use `import type` for model types, and pass plain objects to service methods.
-- **Exact next step:** Start **Slice 08: Environments CRUD & active selector** — add environment storage (`<workspace>/environments/<id>.json`, `schemaVersion: 1`, enabled/disabled key-value variables) and active environment persistence (`activeEnvironmentId` in `AppConfig`, falling back to `None` if deleted/missing) in `internal/storage`, expose CRUD + active environment methods through `WorkspaceService` (regenerate TS bindings), replace the `Environment: None` placeholder in the top bar with a global environment selector dropdown and a simple UI to create/rename/edit/delete environments and variables, and add Go tests covering CRUD and persistence across reloads.
+- **Exact next step:** Start **Slice 09: Variable interpolation** — resolve `{{var_name}}` placeholders using only enabled variables from the active environment right before sending (without mutating the saved request) across URL, query params, headers, body (raw, urlencoded, and multipart text fields), and auth, clearly indicate or warn when a placeholder cannot be resolved, and add tests covering replacements across fields, disabled/missing variables, no active environment, and non-mutation of the saved request.
 - **Relevant files:**
+  - `internal/storage/types.go`
   - `internal/storage/config.go`
   - `internal/storage/store.go`
-  - `internal/storage/store_test.go`
+  - `internal/storage/environments.go`
+  - `internal/storage/environments_test.go`
+  - `services/workspace_types.go`
+  - `services/workspace_mapper.go`
   - `services/workspace_service.go`
   - `services/workspace_service_test.go`
-  - `main.go`
-  - `main_test.go`
-  - `frontend/src/utils/autoSave.ts`
-  - `frontend/src/utils/autoSave.test.mjs`
+  - `frontend/src/components/EnvironmentManagerModal.tsx`
   - `frontend/src/App.tsx`
-  - `frontend/src/components/RequestPanel.tsx`
-  - `frontend/package.json`
-  - `.github/workflows/ci.yml`
   - `docs/BACKLOG.md`
   - `docs/SPEC.md`

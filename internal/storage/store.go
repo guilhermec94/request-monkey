@@ -35,7 +35,7 @@ func NewStore(configPath string) (*Store, error) {
 }
 
 // GetWorkspaceState reads the persisted workspace configuration, verifies that the folder
-// still exists, and loads all collections when ready.
+// still exists, and loads all collections and environments when ready.
 func (s *Store) GetWorkspaceState() (WorkspaceState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -48,17 +48,19 @@ func (s *Store) GetWorkspaceState() (WorkspaceState, error) {
 	wsPath := strings.TrimSpace(cfg.WorkspacePath)
 	if wsPath == "" {
 		return WorkspaceState{
-			Status:      WorkspaceStatusUnconfigured,
-			Collections: make([]Collection, 0),
+			Status:       WorkspaceStatusUnconfigured,
+			Collections:  make([]Collection, 0),
+			Environments: make([]Environment, 0),
 		}, nil
 	}
 
 	if err := validateWorkspaceDir(wsPath); err != nil {
 		if errors.Is(err, ErrWorkspaceNotFound) || errors.Is(err, ErrWorkspaceNotDir) {
 			return WorkspaceState{
-				Status:      WorkspaceStatusMissing,
-				MissingPath: wsPath,
-				Collections: make([]Collection, 0),
+				Status:       WorkspaceStatusMissing,
+				MissingPath:  wsPath,
+				Collections:  make([]Collection, 0),
+				Environments: make([]Environment, 0),
 			}, nil
 		}
 		return WorkspaceState{}, err
@@ -69,10 +71,25 @@ func (s *Store) GetWorkspaceState() (WorkspaceState, error) {
 		return WorkspaceState{}, err
 	}
 
+	environments, err := s.listEnvironmentsLocked(wsPath)
+	if err != nil {
+		return WorkspaceState{}, err
+	}
+
+	activeEnvID := resolveActiveEnvironmentID(cfg.ActiveEnvironmentID, environments)
+	if cfg.ActiveEnvironmentID != activeEnvID {
+		cfg.ActiveEnvironmentID = activeEnvID
+		if err := saveConfig(s.configPath, cfg); err != nil {
+			return WorkspaceState{}, err
+		}
+	}
+
 	return WorkspaceState{
-		Status:      WorkspaceStatusReady,
-		Path:        wsPath,
-		Collections: collections,
+		Status:              WorkspaceStatusReady,
+		Path:                wsPath,
+		Collections:         collections,
+		Environments:        environments,
+		ActiveEnvironmentID: activeEnvID,
 	}, nil
 }
 
@@ -97,24 +114,32 @@ func (s *Store) SelectWorkspace(dirPath string) (WorkspaceState, error) {
 		return WorkspaceState{}, err
 	}
 
-	cfg, err := loadConfig(s.configPath)
-	if err != nil {
-		return WorkspaceState{}, err
-	}
-	cfg.WorkspacePath = absPath
-	if err := saveConfig(s.configPath, cfg); err != nil {
-		return WorkspaceState{}, err
-	}
-
 	collections, err := s.listCollectionsLocked(absPath)
 	if err != nil {
 		return WorkspaceState{}, err
 	}
 
+	environments, err := s.listEnvironmentsLocked(absPath)
+	if err != nil {
+		return WorkspaceState{}, err
+	}
+
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return WorkspaceState{}, err
+	}
+	cfg.WorkspacePath = absPath
+	cfg.ActiveEnvironmentID = resolveActiveEnvironmentID(cfg.ActiveEnvironmentID, environments)
+	if err := saveConfig(s.configPath, cfg); err != nil {
+		return WorkspaceState{}, err
+	}
+
 	return WorkspaceState{
-		Status:      WorkspaceStatusReady,
-		Path:        absPath,
-		Collections: collections,
+		Status:              WorkspaceStatusReady,
+		Path:                absPath,
+		Collections:         collections,
+		Environments:        environments,
+		ActiveEnvironmentID: cfg.ActiveEnvironmentID,
 	}, nil
 }
 

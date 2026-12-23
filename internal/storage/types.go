@@ -3,10 +3,12 @@ package storage
 import "errors"
 
 const (
-	// SchemaVersion is the current on-disk JSON schema version for collections.
+	// SchemaVersion is the current on-disk JSON schema version for collections and environments.
 	SchemaVersion = 1
 	// CollectionsDirName is the subdirectory inside a workspace where collection JSON files live.
 	CollectionsDirName = "collections"
+	// EnvironmentsDirName is the subdirectory inside a workspace where environment JSON files live.
+	EnvironmentsDirName = "environments"
 )
 
 // Workspace availability statuses returned by GetWorkspaceState and SelectWorkspace.
@@ -18,15 +20,18 @@ const (
 
 // Sentinel errors returned by Store operations.
 var (
-	ErrNoWorkspace           = errors.New("no workspace configured")
-	ErrWorkspaceNotFound     = errors.New("workspace folder not found")
-	ErrWorkspaceNotDir       = errors.New("workspace path is not a directory")
-	ErrCollectionNotFound    = errors.New("collection not found")
-	ErrInvalidCollectionName = errors.New("collection name is required")
-	ErrInvalidCollectionID   = errors.New("invalid collection id")
-	ErrRequestNotFound       = errors.New("request not found")
-	ErrInvalidRequestName    = errors.New("request name is required")
-	ErrInvalidRequestID      = errors.New("invalid request id")
+	ErrNoWorkspace            = errors.New("no workspace configured")
+	ErrWorkspaceNotFound      = errors.New("workspace folder not found")
+	ErrWorkspaceNotDir        = errors.New("workspace path is not a directory")
+	ErrCollectionNotFound     = errors.New("collection not found")
+	ErrInvalidCollectionName  = errors.New("collection name is required")
+	ErrInvalidCollectionID    = errors.New("invalid collection id")
+	ErrRequestNotFound        = errors.New("request not found")
+	ErrInvalidRequestName     = errors.New("request name is required")
+	ErrInvalidRequestID       = errors.New("invalid request id")
+	ErrEnvironmentNotFound    = errors.New("environment not found")
+	ErrInvalidEnvironmentName = errors.New("environment name is required")
+	ErrInvalidEnvironmentID   = errors.New("invalid environment id")
 )
 
 // KeyValue represents a persisted key-value entry such as a query parameter,
@@ -98,10 +103,28 @@ type Collection struct {
 	UpdatedAt     string         `json:"updatedAt"`
 }
 
-// WorkspaceState describes the current workspace availability and its loaded collections.
+// Environment represents an environment JSON document stored in <workspace>/environments/<id>.json.
+type Environment struct {
+	SchemaVersion int        `json:"schemaVersion"`
+	ID            string     `json:"id"`
+	Name          string     `json:"name"`
+	Variables     []KeyValue `json:"variables"`
+	CreatedAt     string     `json:"createdAt"`
+	UpdatedAt     string     `json:"updatedAt"`
+}
+
+// EnvironmentInput contains the editable fields used when updating an Environment.
+type EnvironmentInput struct {
+	Name      string     `json:"name"`
+	Variables []KeyValue `json:"variables"`
+}
+
+// WorkspaceState describes the current workspace availability, collections, and environments.
 type WorkspaceState struct {
-	Status      string       `json:"status"`
-	Path        string       `json:"path"`
-	MissingPath string       `json:"missingPath"`
-	Collections []Collection `json:"collections"`
+	Status              string        `json:"status"`
+	Path                string        `json:"path"`
+	MissingPath         string        `json:"missingPath"`
+	Collections         []Collection  `json:"collections"`
+	Environments        []Environment `json:"environments"`
+	ActiveEnvironmentID string        `json:"activeEnvironmentId"`
 }

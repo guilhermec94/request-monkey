@@ -45,10 +45,27 @@ type CollectionSummary struct {
 	UpdatedAt    string                `json:"updatedAt"`
 }
 
-// WorkspaceState is the frontend-facing status of the active workspace and its collections.
+// Environment is the frontend-facing representation of an environment in the active workspace.
+type Environment struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Variables []KeyValue `json:"variables"`
+	CreatedAt string     `json:"createdAt"`
+	UpdatedAt string     `json:"updatedAt"`
+}
+
+// EnvironmentInput is the frontend-facing payload used to update an environment.
+type EnvironmentInput struct {
+	Name      string     `json:"name"`
+	Variables []KeyValue `json:"variables"`
+}
+
+// WorkspaceState is the frontend-facing status of the active workspace, its collections, and environments.
 type WorkspaceState struct {
-	Status      string              `json:"status"`
-	Path        string              `json:"path"`
-	MissingPath string              `json:"missingPath"`
-	Collections []CollectionSummary `json:"collections"`
+	Status              string              `json:"status"`
+	Path                string              `json:"path"`
+	MissingPath         string              `json:"missingPath"`
+	Collections         []CollectionSummary `json:"collections"`
+	Environments        []Environment       `json:"environments"`
+	ActiveEnvironmentID string              `json:"activeEnvironmentId"`
 }

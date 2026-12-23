@@ -17,8 +17,9 @@ const (
 
 // AppConfig stores minimal application-level preferences outside the workspace folder.
 type AppConfig struct {
-	WorkspacePath string `json:"workspacePath"`
-	AutoSave      bool   `json:"autoSave"`
+	WorkspacePath       string `json:"workspacePath"`
+	AutoSave            bool   `json:"autoSave"`
+	ActiveEnvironmentID string `json:"activeEnvironmentId"`
 }
 
 func defaultAppConfig() AppConfig {

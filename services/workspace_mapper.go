@@ -4,10 +4,37 @@ import "github.com/guilhermec94/request-monkey/internal/storage"
 
 func toWorkspaceState(state storage.WorkspaceState) WorkspaceState {
 	return WorkspaceState{
-		Status:      state.Status,
-		Path:        state.Path,
-		MissingPath: state.MissingPath,
-		Collections: toCollectionSummaries(state.Collections),
+		Status:              state.Status,
+		Path:                state.Path,
+		MissingPath:         state.MissingPath,
+		Collections:         toCollectionSummaries(state.Collections),
+		Environments:        toEnvironments(state.Environments),
+		ActiveEnvironmentID: state.ActiveEnvironmentID,
+	}
+}
+
+func toEnvironments(items []storage.Environment) []Environment {
+	result := make([]Environment, len(items))
+	for i, item := range items {
+		result[i] = toEnvironment(item)
+	}
+	return result
+}
+
+func toEnvironment(env storage.Environment) Environment {
+	return Environment{
+		ID:        env.ID,
+		Name:      env.Name,
+		Variables: fromStorageKeyValues(env.Variables),
+		CreatedAt: env.CreatedAt,
+		UpdatedAt: env.UpdatedAt,
+	}
+}
+
+func toStorageEnvironmentInput(input EnvironmentInput) storage.EnvironmentInput {
+	return storage.EnvironmentInput{
+		Name:      input.Name,
+		Variables: toStorageKeyValues(input.Variables),
 	}
 }
 

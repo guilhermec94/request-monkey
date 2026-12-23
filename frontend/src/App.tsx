@@ -4,6 +4,8 @@ import {
   HTTPService,
   WorkspaceService,
   type CollectionSummary,
+  type Environment,
+  type EnvironmentInput,
   type HTTPResponse,
   type SaveRequestInput,
   type SavedRequest,
@@ -11,6 +13,7 @@ import {
   type WorkspaceState,
 } from "../bindings/github.com/guilhermec94/request-monkey/services";
 import { ConfirmDialog } from "./components/ConfirmDialog";
+import { EnvironmentManagerModal } from "./components/EnvironmentManagerModal";
 import {
   RequestPanel,
   createEmptyRequestDraft,
@@ -39,6 +42,8 @@ const INITIAL_WORKSPACE_STATE: WorkspaceState = {
   path: "",
   missingPath: "",
   collections: [],
+  environments: [],
+  activeEnvironmentId: "",
 };
 
 interface ActiveSavedRef {
@@ -116,11 +121,17 @@ function App() {
   const [pendingDiscardAction, setPendingDiscardAction] =
     useState<PendingDiscardAction | null>(null);
 
+  const [environmentModalOpen, setEnvironmentModalOpen] = useState(false);
+  const [isUpdatingActiveEnvironment, setIsUpdatingActiveEnvironment] =
+    useState(false);
+
   const collections = workspaceState.collections ?? [];
+  const environments = workspaceState.environments ?? [];
+  const activeEnvironmentId = workspaceState.activeEnvironmentId ?? "";
+  const workspaceReady = workspaceState.status === "ready";
   const currentSnapshot = useMemo(() => serializeRequestDraft(draft), [draft]);
   const isDirty = currentSnapshot !== baselineSnapshot;
-  const canSaveToWorkspace =
-    workspaceState.status === "ready" && collections.length > 0;
+  const canSaveToWorkspace = workspaceReady && collections.length > 0;
 
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -237,7 +248,8 @@ function App() {
     saveModalMode !== null ||
     pendingDeleteCollection !== null ||
     pendingDeleteRequest !== null ||
-    pendingDiscardAction !== null;
+    pendingDiscardAction !== null ||
+    environmentModalOpen;
 
   useEffect(() => {
     let active = true;
@@ -256,6 +268,8 @@ function App() {
         setWorkspaceState({
           ...workspaceResult.value,
           collections: workspaceResult.value.collections ?? [],
+          environments: workspaceResult.value.environments ?? [],
+          activeEnvironmentId: workspaceResult.value.activeEnvironmentId ?? "",
         });
         setWorkspaceError(null);
       } else {
@@ -457,6 +471,74 @@ function App() {
     }));
   }
 
+  async function refreshEnvironments() {
+    const items = await WorkspaceService.ListEnvironments();
+    const list = items ?? [];
+    setWorkspaceState((prev) => ({
+      ...prev,
+      environments: list,
+      activeEnvironmentId: list.some((e) => e.id === prev.activeEnvironmentId)
+        ? prev.activeEnvironmentId
+        : "",
+    }));
+  }
+
+  async function handleSelectActiveEnvironment(id: string) {
+    if (isUpdatingActiveEnvironment) {
+      return;
+    }
+    setIsUpdatingActiveEnvironment(true);
+    try {
+      const persisted = await WorkspaceService.SetActiveEnvironment(id);
+      setWorkspaceState((prev) => ({
+        ...prev,
+        activeEnvironmentId: persisted ?? "",
+      }));
+    } finally {
+      setIsUpdatingActiveEnvironment(false);
+    }
+  }
+
+  async function handleTopBarSelectEnvironment(id: string) {
+    setWorkspaceError(null);
+    try {
+      await handleSelectActiveEnvironment(id);
+    } catch (err: unknown) {
+      setWorkspaceError(
+        extractErrorMessage(err, "Failed to switch active environment.")
+      );
+    }
+  }
+
+  async function handleCreateEnvironment(name: string): Promise<Environment> {
+    const created = await WorkspaceService.CreateEnvironment(name);
+    await refreshEnvironments();
+    return created;
+  }
+
+  async function handleRenameEnvironment(
+    id: string,
+    name: string
+  ): Promise<Environment> {
+    const renamed = await WorkspaceService.RenameEnvironment(id, name);
+    await refreshEnvironments();
+    return renamed;
+  }
+
+  async function handleUpdateEnvironment(
+    id: string,
+    input: EnvironmentInput
+  ): Promise<Environment> {
+    const updated = await WorkspaceService.UpdateEnvironment(id, input);
+    await refreshEnvironments();
+    return updated;
+  }
+
+  async function handleDeleteEnvironment(id: string): Promise<void> {
+    await WorkspaceService.DeleteEnvironment(id);
+    await refreshEnvironments();
+  }
+
   async function performSelectWorkspace() {
     if (isPickingWorkspace) {
       return;
@@ -480,6 +562,8 @@ function App() {
         setWorkspaceState({
           ...nextState,
           collections: nextState.collections ?? [],
+          environments: nextState.environments ?? [],
+          activeEnvironmentId: nextState.activeEnvironmentId ?? "",
         });
         setExpandedCollectionIds(new Set());
         resetEditorToEmpty();
@@ -976,8 +1060,59 @@ function App() {
               />
             </span>
           </button>
-          <div className="rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-400">
-            Environment: None
+          <div className="flex items-center gap-1.5">
+            <label
+              htmlFor="active-environment-select"
+              className="flex items-center gap-1.5 text-xs text-slate-400"
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  activeEnvironmentId ? "bg-emerald-400" : "bg-slate-600"
+                }`}
+              />
+              <span className="sr-only">Active environment</span>
+            </label>
+            <select
+              id="active-environment-select"
+              value={activeEnvironmentId}
+              disabled={!workspaceReady || isUpdatingActiveEnvironment}
+              onChange={(e) =>
+                void handleTopBarSelectEnvironment(e.target.value)
+              }
+              title={
+                workspaceReady
+                  ? "Select active environment"
+                  : "Select a workspace folder to choose an environment"
+              }
+              className="max-w-44 cursor-pointer rounded border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-200 transition-colors hover:border-slate-600 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <option value="" className="bg-slate-900 text-slate-300">
+                Environment: None
+              </option>
+              {environments.map((env) => (
+                <option
+                  key={env.id}
+                  value={env.id}
+                  className="bg-slate-900 text-slate-100"
+                >
+                  {env.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={!workspaceReady}
+              onClick={() => setEnvironmentModalOpen(true)}
+              title={
+                workspaceReady
+                  ? "Manage environments and variables"
+                  : "Select a workspace folder to manage environments"
+              }
+              className="cursor-pointer rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Manage
+            </button>
           </div>
         </div>
       </header>
@@ -1121,6 +1256,19 @@ function App() {
         destructive
         onConfirm={handleConfirmDiscard}
         onCancel={() => setPendingDiscardAction(null)}
+      />
+
+      <EnvironmentManagerModal
+        open={environmentModalOpen}
+        workspaceReady={workspaceReady}
+        environments={environments}
+        activeEnvironmentId={activeEnvironmentId}
+        onCreateEnvironment={handleCreateEnvironment}
+        onRenameEnvironment={handleRenameEnvironment}
+        onUpdateEnvironment={handleUpdateEnvironment}
+        onDeleteEnvironment={handleDeleteEnvironment}
+        onSelectActiveEnvironment={handleSelectActiveEnvironment}
+        onClose={() => setEnvironmentModalOpen(false)}
       />
     </div>
   );

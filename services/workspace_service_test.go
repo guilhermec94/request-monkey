@@ -251,3 +251,97 @@ func TestWorkspaceService_AutoSaveTogglePersistence(t *testing.T) {
 		t.Errorf("expected SetAutoSave(true) to return true")
 	}
 }
+
+func TestWorkspaceService_EnvironmentsCRUDAndActivePersistence(t *testing.T) {
+	svc, configPath := newTestWorkspaceService(t)
+	wsDir := t.TempDir()
+
+	if _, err := svc.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	created, err := svc.CreateEnvironment("Staging")
+	if err != nil {
+		t.Fatalf("CreateEnvironment failed: %v", err)
+	}
+	if created.Name != "Staging" || created.ID == "" || len(created.Variables) != 0 {
+		t.Fatalf("unexpected created environment: %+v", created)
+	}
+
+	updated, err := svc.UpdateEnvironment(created.ID, EnvironmentInput{
+		Name: "Staging EU",
+		Variables: []KeyValue{
+			{Key: "BASE_URL", Value: "https://staging.example.com", Enabled: true},
+			{Key: "DEBUG", Value: "1", Enabled: false},
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateEnvironment failed: %v", err)
+	}
+	if updated.Name != "Staging EU" || len(updated.Variables) != 2 || updated.Variables[1].Enabled {
+		t.Fatalf("unexpected updated environment: %+v", updated)
+	}
+
+	renamed, err := svc.RenameEnvironment(created.ID, "Stage")
+	if err != nil {
+		t.Fatalf("RenameEnvironment failed: %v", err)
+	}
+	if renamed.Name != "Stage" || len(renamed.Variables) != 2 {
+		t.Fatalf("unexpected renamed environment: %+v", renamed)
+	}
+
+	activeID, err := svc.SetActiveEnvironment(created.ID)
+	if err != nil {
+		t.Fatalf("SetActiveEnvironment failed: %v", err)
+	}
+	if activeID != created.ID {
+		t.Fatalf("expected active ID %q, got %q", created.ID, activeID)
+	}
+
+	// Reload through a fresh service instance to verify disk persistence.
+	reloadedStore, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore reload failed: %v", err)
+	}
+	reloadedSvc := NewWorkspaceService(reloadedStore)
+
+	state, err := reloadedSvc.GetWorkspaceState()
+	if err != nil {
+		t.Fatalf("reloaded GetWorkspaceState failed: %v", err)
+	}
+	if state.ActiveEnvironmentID != created.ID {
+		t.Errorf("expected persisted activeEnvironmentId %q, got %q", created.ID, state.ActiveEnvironmentID)
+	}
+	if len(state.Environments) != 1 || state.Environments[0].Name != "Stage" {
+		t.Fatalf("unexpected reloaded environments in workspace state: %+v", state.Environments)
+	}
+
+	loaded, err := reloadedSvc.GetEnvironment(created.ID)
+	if err != nil {
+		t.Fatalf("reloaded GetEnvironment failed: %v", err)
+	}
+	if len(loaded.Variables) != 2 || loaded.Variables[0].Key != "BASE_URL" || loaded.Variables[1].Enabled {
+		t.Fatalf("unexpected reloaded environment variables: %+v", loaded)
+	}
+
+	// Deleting the active environment resets activeEnvironmentId to "".
+	if err := reloadedSvc.DeleteEnvironment(created.ID); err != nil {
+		t.Fatalf("DeleteEnvironment failed: %v", err)
+	}
+
+	afterDelete, err := reloadedSvc.GetWorkspaceState()
+	if err != nil {
+		t.Fatalf("GetWorkspaceState after delete failed: %v", err)
+	}
+	if afterDelete.ActiveEnvironmentID != "" || len(afterDelete.Environments) != 0 {
+		t.Fatalf("expected empty activeEnvironmentId and 0 environments after delete, got %+v", afterDelete)
+	}
+
+	list, err := reloadedSvc.ListEnvironments()
+	if err != nil {
+		t.Fatalf("ListEnvironments failed: %v", err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("expected 0 environments from ListEnvironments, got %d", len(list))
+	}
+}

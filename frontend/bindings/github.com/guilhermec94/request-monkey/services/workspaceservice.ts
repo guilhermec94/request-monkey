@@ -22,6 +22,13 @@ export function CreateCollection(name: string): $CancellablePromise<$models.Coll
 }
 
 /**
+ * CreateEnvironment creates a new environment in the active workspace.
+ */
+export function CreateEnvironment(name: string): $CancellablePromise<$models.Environment> {
+    return $Call.ByID(3057905198, name);
+}
+
+/**
  * CreateRequest creates a new saved request inside a collection.
  */
 export function CreateRequest(collectionID: string, input: $models.SaveRequestInput): $CancellablePromise<$models.SavedRequest> {
@@ -33,6 +40,13 @@ export function CreateRequest(collectionID: string, input: $models.SaveRequestIn
  */
 export function DeleteCollection(id: string): $CancellablePromise<void> {
     return $Call.ByID(2645501030, id);
+}
+
+/**
+ * DeleteEnvironment removes an environment from the active workspace.
+ */
+export function DeleteEnvironment(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3476334043, id);
 }
 
 /**
@@ -57,6 +71,13 @@ export function GetAutoSave(): $CancellablePromise<boolean> {
 }
 
 /**
+ * GetEnvironment loads a single environment from the active workspace.
+ */
+export function GetEnvironment(id: string): $CancellablePromise<$models.Environment> {
+    return $Call.ByID(493685396, id);
+}
+
+/**
  * GetRequest loads a saved request from a collection in the active workspace.
  */
 export function GetRequest(collectionID: string, requestID: string): $CancellablePromise<$models.SavedRequest> {
@@ -78,10 +99,24 @@ export function ListCollections(): $CancellablePromise<$models.CollectionSummary
 }
 
 /**
+ * ListEnvironments lists all environments in the active workspace.
+ */
+export function ListEnvironments(): $CancellablePromise<$models.Environment[] | null> {
+    return $Call.ByID(2284477339);
+}
+
+/**
  * RenameCollection renames an existing collection in the active workspace.
  */
 export function RenameCollection(id: string, name: string): $CancellablePromise<$models.CollectionSummary> {
     return $Call.ByID(1710287047, id, name);
+}
+
+/**
+ * RenameEnvironment renames an existing environment in the active workspace.
+ */
+export function RenameEnvironment(id: string, name: string): $CancellablePromise<$models.Environment> {
+    return $Call.ByID(2556550240, id, name);
 }
 
 /**
@@ -99,10 +134,24 @@ export function SelectWorkspace(path: string): $CancellablePromise<$models.Works
 }
 
 /**
+ * SetActiveEnvironment persists the active environment ID (or "" for None) and returns it.
+ */
+export function SetActiveEnvironment(id: string): $CancellablePromise<string> {
+    return $Call.ByID(1778346438, id);
+}
+
+/**
  * SetAutoSave persists the auto-save preference and returns the updated setting.
  */
 export function SetAutoSave(enabled: boolean): $CancellablePromise<boolean> {
     return $Call.ByID(1122911369, enabled);
+}
+
+/**
+ * UpdateEnvironment updates an existing environment's name and variables.
+ */
+export function UpdateEnvironment(id: string, input: $models.EnvironmentInput): $CancellablePromise<$models.Environment> {
+    return $Call.ByID(706274345, id, input);
 }
 
 /**

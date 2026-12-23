@@ -213,3 +213,93 @@ func (s *WorkspaceService) DeleteRequest(collectionID string, requestID string) 
 
 	return store.DeleteRequest(collectionID, requestID)
 }
+
+// ListEnvironments lists all environments in the active workspace.
+func (s *WorkspaceService) ListEnvironments() ([]Environment, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return nil, err
+	}
+
+	environments, err := store.ListEnvironments()
+	if err != nil {
+		return nil, err
+	}
+	return toEnvironments(environments), nil
+}
+
+// GetEnvironment loads a single environment from the active workspace.
+func (s *WorkspaceService) GetEnvironment(id string) (Environment, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return Environment{}, err
+	}
+
+	env, err := store.GetEnvironment(id)
+	if err != nil {
+		return Environment{}, err
+	}
+	return toEnvironment(env), nil
+}
+
+// CreateEnvironment creates a new environment in the active workspace.
+func (s *WorkspaceService) CreateEnvironment(name string) (Environment, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return Environment{}, err
+	}
+
+	env, err := store.CreateEnvironment(name)
+	if err != nil {
+		return Environment{}, err
+	}
+	return toEnvironment(env), nil
+}
+
+// RenameEnvironment renames an existing environment in the active workspace.
+func (s *WorkspaceService) RenameEnvironment(id string, name string) (Environment, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return Environment{}, err
+	}
+
+	env, err := store.RenameEnvironment(id, name)
+	if err != nil {
+		return Environment{}, err
+	}
+	return toEnvironment(env), nil
+}
+
+// UpdateEnvironment updates an existing environment's name and variables.
+func (s *WorkspaceService) UpdateEnvironment(id string, input EnvironmentInput) (Environment, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return Environment{}, err
+	}
+
+	env, err := store.UpdateEnvironment(id, toStorageEnvironmentInput(input))
+	if err != nil {
+		return Environment{}, err
+	}
+	return toEnvironment(env), nil
+}
+
+// DeleteEnvironment removes an environment from the active workspace.
+func (s *WorkspaceService) DeleteEnvironment(id string) error {
+	store, err := s.ensureStore()
+	if err != nil {
+		return err
+	}
+
+	return store.DeleteEnvironment(id)
+}
+
+// SetActiveEnvironment persists the active environment ID (or "" for None) and returns it.
+func (s *WorkspaceService) SetActiveEnvironment(id string) (string, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return "", err
+	}
+
+	return store.SetActiveEnvironment(id)
+}
