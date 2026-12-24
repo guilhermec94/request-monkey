@@ -49,22 +49,22 @@ function getTokenClasses(
   const opacity = disabledStyle ? "opacity-60" : "";
   switch (status) {
     case "resolved":
-      return `rounded-[3px] bg-emerald-500/20 text-emerald-300 shadow-[inset_0_0_0_1px_rgba(16,185,129,0.35)] ${opacity}`;
+      return `rounded-[3px] bg-[var(--var-resolved-bg)] text-[var(--var-resolved-fg)] shadow-[inset_0_0_0_1px_var(--var-resolved-ring)] ${opacity}`;
     case "dynamic":
-      return `rounded-[3px] bg-sky-500/20 text-sky-300 shadow-[inset_0_0_0_1px_rgba(56,189,248,0.35)] ${opacity}`;
+      return `rounded-[3px] bg-[var(--var-dynamic-bg)] text-[var(--var-dynamic-fg)] shadow-[inset_0_0_0_1px_var(--var-dynamic-ring)] ${opacity}`;
     case "unresolved":
-      return `rounded-[3px] bg-amber-500/20 text-amber-300 shadow-[inset_0_0_0_1px_rgba(245,158,11,0.4)] ${opacity}`;
+      return `rounded-[3px] bg-[var(--var-unresolved-bg)] text-[var(--var-unresolved-fg)] shadow-[inset_0_0_0_1px_var(--var-unresolved-ring)] ${opacity}`;
   }
 }
 
 function getVariantWrapperClasses(variant: VariableInputVariant): string {
   switch (variant) {
     case "url":
-      return "rounded border border-slate-700 bg-slate-900 focus-within:border-blue-500";
+      return "rounded border border-line-strong bg-input focus-within:border-blue-500";
     case "field":
-      return "rounded border border-slate-700 bg-slate-900 focus-within:border-blue-500";
+      return "rounded border border-line-strong bg-input focus-within:border-blue-500";
     case "cell":
-      return "rounded bg-transparent focus-within:bg-slate-900 focus-within:ring-1 focus-within:ring-blue-500/70";
+      return "rounded bg-transparent focus-within:bg-input focus-within:ring-1 focus-within:ring-blue-500/70";
   }
 }
 
@@ -83,9 +83,9 @@ function getVariantPlaceholderClasses(variant: VariableInputVariant): string {
   switch (variant) {
     case "url":
     case "field":
-      return "placeholder:text-slate-500";
+      return "placeholder:text-ink-muted";
     case "cell":
-      return "placeholder:text-slate-600";
+      return "placeholder:text-ink-faint";
   }
 }
 
@@ -313,9 +313,9 @@ export function VariableInput({
   const placeholderClasses = getVariantPlaceholderClasses(variant);
   const baseTextClasses = disabledStyle
     ? strikethrough
-      ? "text-slate-500 line-through"
-      : "text-slate-500"
-    : "text-slate-200";
+      ? "text-ink-faint line-through"
+      : "text-ink-faint"
+    : "text-ink";
 
   if (masked) {
     return (
@@ -415,7 +415,7 @@ export function VariableInput({
         spellCheck={false}
         className={`relative z-10 block w-full border-0 bg-transparent [font-variant-ligatures:none] ${metricClasses} ${placeholderClasses} focus:outline-none ${
           hasVariables
-            ? "text-transparent caret-slate-100 selection:bg-blue-500/35 selection:text-transparent"
+            ? "text-transparent caret-ink selection:bg-blue-500/35 selection:text-transparent"
             : baseTextClasses
         }`}
       />

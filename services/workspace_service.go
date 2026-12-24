@@ -102,6 +102,24 @@ func (s *WorkspaceService) SetSidebarWidth(width int) (int, error) {
 	return store.SetSidebarWidth(width)
 }
 
+// GetTheme returns the persisted UI theme ("dark" or "light", default: "dark").
+func (s *WorkspaceService) GetTheme() (string, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return "", err
+	}
+	return store.GetTheme()
+}
+
+// SetTheme normalizes and persists the UI theme preference and returns the saved value.
+func (s *WorkspaceService) SetTheme(theme string) (string, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return "", err
+	}
+	return store.SetTheme(theme)
+}
+
 // ListCollections lists all collections in the active workspace.
 func (s *WorkspaceService) ListCollections() ([]CollectionSummary, error) {
 	store, err := s.ensureStore()

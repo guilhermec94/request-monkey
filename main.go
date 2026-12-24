@@ -117,7 +117,7 @@ func defaultWindowOptions() application.WebviewWindowOptions {
 		Height:           800,
 		MinWidth:         900,
 		MinHeight:        600,
-		BackgroundColour: application.NewRGB(15, 23, 42),
+		BackgroundColour: application.NewRGB(24, 26, 31),
 		URL:              "/",
 	}
 }

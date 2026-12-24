@@ -25,22 +25,22 @@ const MAX_PREVIEW_CHARS = 240;
 function getStatusBadgeClasses(status: VariableResolutionStatus): string {
   switch (status) {
     case "resolved":
-      return "border-emerald-500/35 bg-emerald-500/15 text-emerald-300";
+      return "border-[var(--var-resolved-ring)] bg-[var(--var-resolved-badge-bg)] text-[var(--var-resolved-fg)]";
     case "dynamic":
-      return "border-sky-500/35 bg-sky-500/15 text-sky-300";
+      return "border-[var(--var-dynamic-ring)] bg-[var(--var-dynamic-badge-bg)] text-[var(--var-dynamic-fg)]";
     case "unresolved":
-      return "border-amber-500/40 bg-amber-500/15 text-amber-300";
+      return "border-[var(--var-unresolved-ring)] bg-[var(--var-unresolved-badge-bg)] text-[var(--var-unresolved-fg)]";
   }
 }
 
 function getStatusNameClasses(status: VariableResolutionStatus): string {
   switch (status) {
     case "resolved":
-      return "text-emerald-300";
+      return "text-[var(--var-resolved-fg)]";
     case "dynamic":
-      return "text-sky-300";
+      return "text-[var(--var-dynamic-fg)]";
     case "unresolved":
-      return "text-amber-300";
+      return "text-[var(--var-unresolved-fg)]";
   }
 }
 
@@ -124,8 +124,11 @@ export function VariableTooltip({ resolution, anchor }: VariableTooltipProps) {
         left: `${position.left}px`,
         top: `${position.top}px`,
         opacity: position.ready ? 1 : 0,
+        backgroundColor: "var(--tooltip-bg)",
+        borderColor: "var(--tooltip-border)",
+        boxShadow: "var(--tooltip-shadow)",
       }}
-      className="pointer-events-none fixed z-50 max-w-xs rounded-md border border-slate-700 bg-slate-900/95 px-2.5 py-2 text-xs shadow-xl backdrop-blur-sm"
+      className="pointer-events-none fixed z-50 max-w-xs rounded-md border px-2.5 py-2 text-xs backdrop-blur-sm"
     >
       <div className="flex items-center justify-between gap-2">
         <code
@@ -147,16 +150,16 @@ export function VariableTooltip({ resolution, anchor }: VariableTooltipProps) {
         className={`mt-1.5 break-all text-[11px] leading-relaxed ${
           resolution.status === "resolved"
             ? preview.isMuted
-              ? "italic text-slate-400"
-              : "font-mono text-slate-100"
+              ? "italic text-ink-muted"
+              : "font-mono text-ink"
             : resolution.status === "dynamic"
-              ? "text-slate-300"
-              : "text-amber-200/90"
+              ? "text-ink-secondary"
+              : "text-[var(--var-unresolved-body)]"
         }`}
       >
         {displayBody}
         {isTruncated && (
-          <span className="ml-1 font-sans text-[10px] text-slate-400">
+          <span className="ml-1 font-sans text-[10px] text-ink-muted">
             ({preview.bodyText.length} chars)
           </span>
         )}

@@ -221,7 +221,7 @@ export function CollectionItem({
   return (
     <li>
       {isRenamingCollection ? (
-        <div className="rounded border border-blue-500/50 bg-slate-900 p-2">
+        <div className="rounded border border-blue-500/50 bg-surface-subtle p-2">
           <form onSubmit={(e) => void handleCollectionRenameSubmit(e)}>
             <input
               ref={collectionRenameInputRef}
@@ -236,14 +236,14 @@ export function CollectionItem({
               }}
               aria-label={`Rename collection ${collection.name}`}
               disabled={isSavingCollectionRename}
-              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded border border-line-strong bg-input px-2 py-1 text-xs text-ink focus:border-blue-500 focus:outline-none"
             />
             <div className="mt-2 flex items-center justify-end gap-1.5">
               <button
                 type="button"
                 disabled={isSavingCollectionRename}
                 onClick={onCancelRenameCollection}
-                className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-700"
+                className="rounded border border-line-strong bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
               >
                 Cancel
               </button>
@@ -261,7 +261,7 @@ export function CollectionItem({
           </form>
         </div>
       ) : (
-        <div className="group flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors hover:bg-slate-800/70">
+        <div className="group flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors hover:bg-hover/70">
           <button
             type="button"
             onClick={onToggleExpand}
@@ -271,15 +271,15 @@ export function CollectionItem({
           >
             <span
               aria-hidden="true"
-              className="w-3 shrink-0 text-center text-[11px] text-slate-500"
+              className="w-3 shrink-0 text-center text-[11px] text-ink-muted"
             >
               {isExpanded ? "▾" : "▸"}
             </span>
-            <span className="truncate text-xs font-medium text-slate-200">
+            <span className="truncate text-xs font-medium text-ink">
               {collection.name}
             </span>
             {requests.length > 0 && (
-              <span className="shrink-0 font-mono text-[10px] text-slate-500">
+              <span className="shrink-0 font-mono text-[10px] text-ink-muted">
                 {requests.length}
               </span>
             )}
@@ -291,7 +291,7 @@ export function CollectionItem({
               onClick={startCreateRequest}
               aria-label={`New request in ${collection.name}`}
               title="New request"
-              className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
             >
               <svg
                 className="h-3.5 w-3.5"
@@ -309,7 +309,7 @@ export function CollectionItem({
               onClick={onStartRenameCollection}
               aria-label={`Rename ${collection.name}`}
               title="Rename collection"
-              className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
             >
               <svg
                 className="h-3.5 w-3.5"
@@ -331,7 +331,7 @@ export function CollectionItem({
               onClick={() => onExportCollection(collection)}
               aria-label={`Export ${collection.name}`}
               title="Export collection"
-              className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
             >
               <svg
                 className="h-3.5 w-3.5"
@@ -353,7 +353,7 @@ export function CollectionItem({
               onClick={() => onRequestDeleteCollection(collection)}
               aria-label={`Delete ${collection.name}`}
               title="Delete collection"
-              className="rounded p-1 text-slate-400 transition-colors hover:bg-rose-500/20 hover:text-rose-300"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
             >
               <svg
                 className="h-3.5 w-3.5"
@@ -375,11 +375,11 @@ export function CollectionItem({
       )}
 
       {isExpanded && (
-        <div className="ml-3 mt-0.5 space-y-0.5 border-l border-slate-800/90 pl-2">
+        <div className="ml-3 mt-0.5 space-y-0.5 border-l border-line pl-2">
           {isCreatingRequest && (
             <form
               onSubmit={(e) => void handleCreateRequestSubmit(e)}
-              className="my-1 rounded border border-blue-500/50 bg-slate-900 p-2"
+              className="my-1 rounded border border-blue-500/50 bg-surface-subtle p-2"
             >
               <input
                 ref={newRequestInputRef}
@@ -395,14 +395,14 @@ export function CollectionItem({
                 placeholder="Request name"
                 aria-label={`New request name in ${collection.name}`}
                 disabled={isSavingNewRequest}
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                className="w-full rounded border border-line-strong bg-input px-2 py-1 text-xs text-ink placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
               />
               <div className="mt-2 flex items-center justify-end gap-1.5">
                 <button
                   type="button"
                   disabled={isSavingNewRequest}
                   onClick={cancelCreateRequest}
-                  className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-700"
+                  className="rounded border border-line-strong bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
                 >
                   Cancel
                 </button>
@@ -418,12 +418,12 @@ export function CollectionItem({
           )}
 
           {requests.length === 0 && !isCreatingRequest ? (
-            <div className="flex items-center justify-between px-2 py-1.5 text-[11px] text-slate-500">
+            <div className="flex items-center justify-between px-2 py-1.5 text-[11px] text-ink-muted">
               <span>No requests</span>
               <button
                 type="button"
                 onClick={startCreateRequest}
-                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
+                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
               >
                 + Add
               </button>
@@ -446,7 +446,7 @@ export function CollectionItem({
                   return (
                     <li
                       key={request.id}
-                      className="rounded border border-blue-500/50 bg-slate-900 p-2"
+                      className="rounded border border-blue-500/50 bg-surface-subtle p-2"
                     >
                       <form
                         onSubmit={(e) =>
@@ -468,14 +468,14 @@ export function CollectionItem({
                           }}
                           aria-label={`Rename request ${request.name}`}
                           disabled={isSavingRequestRename}
-                          className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                          className="w-full rounded border border-line-strong bg-input px-2 py-1 text-xs text-ink focus:border-blue-500 focus:outline-none"
                         />
                         <div className="mt-2 flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             disabled={isSavingRequestRename}
                             onClick={cancelRenameRequest}
-                            className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-300 transition-colors hover:bg-slate-700"
+                            className="rounded border border-line-strong bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
                           >
                             Cancel
                           </button>
@@ -500,8 +500,8 @@ export function CollectionItem({
                     key={request.id}
                     className={`group relative flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors ${
                       isActive
-                        ? "bg-blue-600/20 text-slate-100 ring-1 ring-inset ring-blue-500/40"
-                        : "text-slate-300 hover:bg-slate-800/70 hover:text-slate-100"
+                        ? "bg-blue-600/15 text-ink ring-1 ring-inset ring-blue-500/40 dark:bg-blue-600/20"
+                        : "text-ink-secondary hover:bg-hover/70 hover:text-ink"
                     }`}
                   >
                     <button
@@ -532,7 +532,7 @@ export function CollectionItem({
                         <span
                           aria-label="Unsaved changes"
                           title="Unsaved changes"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400"
                         />
                       )}
                     </button>
@@ -544,7 +544,7 @@ export function CollectionItem({
                         onClick={() => void handleDuplicate(request)}
                         aria-label={`Duplicate ${request.name}`}
                         title="Duplicate request"
-                        className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100 disabled:opacity-50"
+                        className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
                       >
                         <svg
                           className="h-3 w-3"
@@ -569,7 +569,7 @@ export function CollectionItem({
                         onClick={() => startRenameRequest(request)}
                         aria-label={`Rename ${request.name}`}
                         title="Rename request"
-                        className="rounded p-1 text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100"
+                        className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
                       >
                         <svg
                           className="h-3 w-3"
@@ -593,7 +593,7 @@ export function CollectionItem({
                         }
                         aria-label={`Delete ${request.name}`}
                         title="Delete request"
-                        className="rounded p-1 text-slate-400 transition-colors hover:bg-rose-500/20 hover:text-rose-300"
+                        className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
                       >
                         <svg
                           className="h-3 w-3"

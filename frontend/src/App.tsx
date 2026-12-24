@@ -81,6 +81,14 @@ import {
   clampSidebarWidth,
   getEffectiveMaxSidebarWidth,
 } from "./utils/sidebarWidth";
+import {
+  applyThemeToDocument,
+  normalizeTheme,
+  readCachedTheme,
+  toggleTheme,
+  writeCachedTheme,
+  type ThemeMode,
+} from "./utils/theme";
 import { formatWindowTitle } from "./utils/windowTitle";
 
 const EVENT_BEFORE_CLOSE = "app:before-close";
@@ -151,6 +159,8 @@ function App() {
 
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [isUpdatingAutoSave, setIsUpdatingAutoSave] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(() => readCachedTheme());
+  const [isUpdatingTheme, setIsUpdatingTheme] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const sidebarWidthRef = useRef(sidebarWidth);
@@ -425,15 +435,25 @@ function App() {
     importModalState !== null;
 
   useEffect(() => {
+    applyThemeToDocument(theme);
+    writeCachedTheme(theme);
+  }, [theme]);
+
+  useEffect(() => {
     let active = true;
 
     async function loadInitialState() {
-      const [workspaceResult, autoSaveResult, sidebarWidthResult] =
-        await Promise.allSettled([
-          WorkspaceService.GetWorkspaceState(),
-          WorkspaceService.GetAutoSave(),
-          WorkspaceService.GetSidebarWidth(),
-        ]);
+      const [
+        workspaceResult,
+        autoSaveResult,
+        sidebarWidthResult,
+        themeResult,
+      ] = await Promise.allSettled([
+        WorkspaceService.GetWorkspaceState(),
+        WorkspaceService.GetAutoSave(),
+        WorkspaceService.GetSidebarWidth(),
+        WorkspaceService.GetTheme(),
+      ]);
 
       if (!active) {
         return;
@@ -469,6 +489,13 @@ function App() {
         );
         sidebarWidthRef.current = clamped;
         setSidebarWidth(clamped);
+      }
+
+      if (themeResult.status === "fulfilled") {
+        const normalized = normalizeTheme(themeResult.value);
+        setTheme(normalized);
+        applyThemeToDocument(normalized);
+        writeCachedTheme(normalized);
       }
 
       setWorkspaceLoading(false);
@@ -767,6 +794,35 @@ function App() {
       );
     } finally {
       setIsUpdatingAutoSave(false);
+    }
+  }
+
+  async function handleToggleTheme() {
+    if (isUpdatingTheme) {
+      return;
+    }
+
+    const previous = theme;
+    const next = toggleTheme(previous);
+    setTheme(next);
+    applyThemeToDocument(next);
+    writeCachedTheme(next);
+    setIsUpdatingTheme(true);
+
+    try {
+      const persisted = normalizeTheme(await WorkspaceService.SetTheme(next));
+      setTheme(persisted);
+      applyThemeToDocument(persisted);
+      writeCachedTheme(persisted);
+    } catch (err: unknown) {
+      setTheme(previous);
+      applyThemeToDocument(previous);
+      writeCachedTheme(previous);
+      setWorkspaceError(
+        extractErrorMessage(err, "Failed to update theme preference.")
+      );
+    } finally {
+      setIsUpdatingTheme(false);
     }
   }
 
@@ -1528,9 +1584,9 @@ function App() {
     : null;
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <div className="flex h-screen flex-col overflow-hidden bg-canvas text-ink">
       {/* Top Bar */}
-      <header className="flex h-11 shrink-0 items-center justify-end border-b border-slate-800 bg-slate-900 px-4">
+      <header className="flex h-11 shrink-0 items-center justify-end border-b border-line bg-surface px-4">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
             <button
@@ -1542,7 +1598,7 @@ function App() {
                   ? "Select a workspace folder to import"
                   : "Import a RequestMonkey JSON export or a Postman Collection v2.1 JSON file"
               }
-              className="cursor-pointer rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isImporting ? "Importing..." : "Import"}
             </button>
@@ -1560,7 +1616,7 @@ function App() {
                     ? "Create a collection or environment before exporting"
                     : "Export a collection, environment, or bundle to JSON"
               }
-              className="cursor-pointer rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Export
             </button>
@@ -1577,13 +1633,13 @@ function App() {
                 ? "Auto-save is on (saves all dirty saved tabs after 5s of inactivity)"
                 : "Auto-save is off (use Ctrl+S or Save button to save)"
             }
-            className="inline-flex cursor-pointer items-center gap-2 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex cursor-pointer items-center gap-2 rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
           >
             <span>Auto-save</span>
             <span
               aria-hidden="true"
               className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                autoSaveEnabled ? "bg-blue-600" : "bg-slate-600"
+                autoSaveEnabled ? "bg-blue-600" : "bg-line-strong"
               }`}
             >
               <span
@@ -1596,12 +1652,14 @@ function App() {
           <div className="flex items-center gap-1.5">
             <label
               htmlFor="active-environment-select"
-              className="flex items-center gap-1.5 text-xs text-slate-400"
+              className="flex items-center gap-1.5 text-xs text-ink-muted"
             >
               <span
                 aria-hidden="true"
                 className={`h-2 w-2 rounded-full ${
-                  activeEnvironmentId ? "bg-emerald-400" : "bg-slate-600"
+                  activeEnvironmentId
+                    ? "bg-emerald-500 dark:bg-emerald-400"
+                    : "bg-line-strong"
                 }`}
               />
               <span className="sr-only">Active environment</span>
@@ -1618,16 +1676,16 @@ function App() {
                   ? "Select active environment"
                   : "Select a workspace folder to choose an environment"
               }
-              className="max-w-44 cursor-pointer rounded border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-200 transition-colors hover:border-slate-600 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              className="max-w-44 cursor-pointer rounded border border-line-strong bg-input px-2.5 py-1 text-xs text-ink transition-colors hover:border-blue-500/60 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <option value="" className="bg-slate-900 text-slate-300">
+              <option value="" className="bg-surface text-ink-secondary">
                 Environment: None
               </option>
               {environments.map((env) => (
                 <option
                   key={env.id}
                   value={env.id}
-                  className="bg-slate-900 text-slate-100"
+                  className="bg-surface text-ink"
                 >
                   {env.name}
                 </option>
@@ -1642,11 +1700,56 @@ function App() {
                   ? "Manage environments and variables"
                   : "Select a workspace folder to manage environments"
               }
-              className="cursor-pointer rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Manage
             </button>
           </div>
+          <button
+            type="button"
+            disabled={isUpdatingTheme}
+            onClick={() => void handleToggleTheme()}
+            aria-label={
+              theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+            }
+            title={
+              theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+            }
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {theme === "dark" ? (
+              <svg
+                className="h-3.5 w-3.5"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12.9 9.7A5.25 5.25 0 0 1 6.3 3.1a5.5 5.5 0 1 0 6.6 6.6Z"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : (
+              <svg
+                className="h-3.5 w-3.5"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="2.75" />
+                <path
+                  d="M8 2v1.25M8 12.75V14M2 8h1.25M12.75 8H14M3.76 3.76l.88.88M11.36 11.36l.88.88M12.24 3.76l-.88.88M4.64 11.36l-.88.88"
+                  strokeLinecap="round"
+                />
+              </svg>
+            )}
+            <span>{theme === "dark" ? "Dark" : "Light"}</span>
+          </button>
         </div>
       </header>
 
@@ -1761,11 +1864,13 @@ function App() {
             isLoading={activeTab.isLoading}
             onSend={() => void handleSend()}
             onCancel={handleCancel}
+            theme={theme}
           />
           <ResponsePanel
             isLoading={activeTab.isLoading}
             response={activeTab.response}
             error={activeTab.responseError}
+            theme={theme}
           />
         </main>
       </div>

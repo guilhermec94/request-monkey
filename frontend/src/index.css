@@ -1,7 +1,152 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Neutral charcoal surfaces (softer than pitch-black slate-950) */
+  --bg-canvas: #181a1f;
+  --bg-surface: #20232a;
+  --bg-surface-subtle: #242831;
+  --bg-elevated: #2b303b;
+  --bg-hover: #333946;
+  --bg-input: #1c1f26;
+  --bg-backdrop: rgba(10, 12, 16, 0.65);
+
+  /* Crisp neutral borders */
+  --border-subtle: #2f3542;
+  --border-strong: #414959;
+
+  /* High-readability text hierarchy */
+  --text-primary: #eef1f6;
+  --text-secondary: #bcc4d0;
+  --text-muted: #8f99a8;
+  --text-faint: #697384;
+
+  /* Tooltip & CodeMirror variable highlighting */
+  --tooltip-bg: rgba(32, 35, 42, 0.98);
+  --tooltip-border: #414959;
+  --tooltip-shadow:
+    0 20px 25px -5px rgba(0, 0, 0, 0.45), 0 8px 10px -6px rgba(0, 0, 0, 0.35);
+
+  --var-resolved-bg: rgba(16, 185, 129, 0.2);
+  --var-resolved-ring: rgba(16, 185, 129, 0.4);
+  --var-resolved-fg: #6ee7b7;
+  --var-resolved-badge-bg: rgba(16, 185, 129, 0.16);
+
+  --var-dynamic-bg: rgba(14, 165, 233, 0.2);
+  --var-dynamic-ring: rgba(56, 189, 248, 0.4);
+  --var-dynamic-fg: #7dd3fc;
+  --var-dynamic-badge-bg: rgba(14, 165, 233, 0.16);
+
+  --var-unresolved-bg: rgba(245, 158, 11, 0.2);
+  --var-unresolved-ring: rgba(245, 158, 11, 0.45);
+  --var-unresolved-fg: #fcd34d;
+  --var-unresolved-badge-bg: rgba(245, 158, 11, 0.16);
+  --var-unresolved-body: rgba(253, 230, 138, 0.92);
+
+  /* Scrollbars */
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #3a4150;
+  --scrollbar-thumb-hover: #4e576b;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Crisp, comfortable light surfaces */
+  --bg-canvas: #ffffff;
+  --bg-surface: #f5f6f8;
+  --bg-surface-subtle: #eef0f4;
+  --bg-elevated: #e6e9ef;
+  --bg-hover: #dce0e8;
+  --bg-input: #ffffff;
+  --bg-backdrop: rgba(15, 23, 42, 0.38);
+
+  /* Clear light borders */
+  --border-subtle: #dfe3eb;
+  --border-strong: #c4cbd7;
+
+  /* High-readability dark-on-light text hierarchy */
+  --text-primary: #171a20;
+  --text-secondary: #434b59;
+  --text-muted: #646e7f;
+  --text-faint: #8993a4;
+
+  /* Tooltip & CodeMirror variable highlighting */
+  --tooltip-bg: rgba(255, 255, 255, 0.98);
+  --tooltip-border: #c4cbd7;
+  --tooltip-shadow:
+    0 16px 24px -6px rgba(15, 23, 42, 0.14), 0 6px 10px -4px rgba(15, 23, 42, 0.08);
+
+  --var-resolved-bg: rgba(16, 185, 129, 0.14);
+  --var-resolved-ring: rgba(5, 150, 105, 0.38);
+  --var-resolved-fg: #047857;
+  --var-resolved-badge-bg: rgba(16, 185, 129, 0.12);
+
+  --var-dynamic-bg: rgba(14, 165, 233, 0.14);
+  --var-dynamic-ring: rgba(2, 132, 199, 0.36);
+  --var-dynamic-fg: #0369a1;
+  --var-dynamic-badge-bg: rgba(14, 165, 233, 0.12);
+
+  --var-unresolved-bg: rgba(245, 158, 11, 0.16);
+  --var-unresolved-ring: rgba(217, 119, 6, 0.42);
+  --var-unresolved-fg: #b45309;
+  --var-unresolved-badge-bg: rgba(245, 158, 11, 0.14);
+  --var-unresolved-body: #92400e;
+
+  /* Scrollbars */
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #c4cbd7;
+  --scrollbar-thumb-hover: #a2adbe;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-subtle: var(--bg-surface-subtle);
+  --color-elevated: var(--bg-elevated);
+  --color-hover: var(--bg-hover);
+  --color-input: var(--bg-input);
+  --color-backdrop: var(--bg-backdrop);
+
+  --color-line: var(--border-subtle);
+  --color-line-strong: var(--border-strong);
+
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-ink-faint: var(--text-faint);
+}
+
 html,
 body,
 #root {
   height: 100%;
+}
+
+/* Subtle themed scrollbars */
+* {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
 }

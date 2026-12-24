@@ -646,3 +646,45 @@ func TestWorkspaceService_SidebarWidthPersistence(t *testing.T) {
 		t.Errorf("expected clamped max sidebar width %d, got %d", storage.MaxSidebarWidth, clamped)
 	}
 }
+
+func TestWorkspaceService_ThemePersistence(t *testing.T) {
+	svc, configPath := newTestWorkspaceService(t)
+
+	initial, err := svc.GetTheme()
+	if err != nil {
+		t.Fatalf("GetTheme failed: %v", err)
+	}
+	if initial != storage.DefaultTheme {
+		t.Errorf("expected default theme %q, got %q", storage.DefaultTheme, initial)
+	}
+
+	saved, err := svc.SetTheme("light")
+	if err != nil {
+		t.Fatalf("SetTheme(light) failed: %v", err)
+	}
+	if saved != storage.ThemeLight {
+		t.Errorf("expected saved theme %q, got %q", storage.ThemeLight, saved)
+	}
+
+	reloadedStore, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore reload failed: %v", err)
+	}
+	reloadedSvc := NewWorkspaceService(reloadedStore)
+
+	afterReload, err := reloadedSvc.GetTheme()
+	if err != nil {
+		t.Fatalf("reloaded GetTheme failed: %v", err)
+	}
+	if afterReload != storage.ThemeLight {
+		t.Errorf("expected theme %q after reload, got %q", storage.ThemeLight, afterReload)
+	}
+
+	fallback, err := reloadedSvc.SetTheme("invalid-theme")
+	if err != nil {
+		t.Fatalf("SetTheme(invalid-theme) failed: %v", err)
+	}
+	if fallback != storage.DefaultTheme {
+		t.Errorf("expected fallback theme %q, got %q", storage.DefaultTheme, fallback)
+	}
+}

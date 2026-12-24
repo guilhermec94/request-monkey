@@ -113,14 +113,14 @@ export function MultipartTable({
       {dialogError && (
         <div
           role="alert"
-          className="flex shrink-0 items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-950/40 px-3 py-1.5 text-xs text-rose-200"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-200"
         >
           <span className="truncate">{dialogError}</span>
           <button
             type="button"
             onClick={() => setDialogError(null)}
             aria-label="Dismiss file dialog error"
-            className="shrink-0 rounded px-1.5 py-0.5 text-rose-300 transition-colors hover:bg-rose-500/20"
+            className="shrink-0 rounded px-1.5 py-0.5 text-rose-600 transition-colors hover:bg-rose-500/20 dark:text-rose-300"
           >
             ×
           </button>
@@ -129,39 +129,39 @@ export function MultipartTable({
 
       <div className="min-h-0 flex-1 overflow-auto">
         {rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 p-6 text-sm text-slate-500">
+          <div className="flex flex-col items-center justify-center gap-3 p-6 text-sm text-ink-muted">
             <span>No multipart form fields configured.</span>
             <button
               type="button"
               onClick={handleAdd}
-              className="rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800"
+              className="rounded border border-line-strong bg-elevated/70 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover"
             >
               + Add field
             </button>
           </div>
         ) : (
           <table className="w-full border-collapse text-left">
-            <thead className="sticky top-0 z-10 bg-slate-900/95 text-[11px] font-medium uppercase tracking-wider text-slate-400">
-              <tr className="border-b border-slate-800">
+            <thead className="sticky top-0 z-10 bg-surface text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              <tr className="border-b border-line">
                 <th className="w-10 px-3 py-2 text-center">On</th>
-                <th className="w-4/12 border-l border-slate-800 px-3 py-2">
+                <th className="w-4/12 border-l border-line px-3 py-2">
                   Key
                 </th>
-                <th className="w-24 border-l border-slate-800 px-3 py-2">
+                <th className="w-24 border-l border-line px-3 py-2">
                   Type
                 </th>
-                <th className="border-l border-slate-800 px-3 py-2">Value</th>
-                <th className="w-12 border-l border-slate-800 px-2 py-2 text-center">
+                <th className="border-l border-line px-3 py-2">Value</th>
+                <th className="w-12 border-l border-line px-2 py-2 text-center">
                   <span className="sr-only">Actions</span>
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/80">
+            <tbody className="divide-y divide-line/80">
               {rows.map((row, index) => (
                 <tr
                   key={row.id}
-                  className={`group transition-colors hover:bg-slate-900/40 ${
-                    row.enabled ? "" : "bg-slate-950/60"
+                  className={`group transition-colors hover:bg-surface-subtle/60 ${
+                    row.enabled ? "" : "bg-surface/40"
                   }`}
                 >
                   <td className="px-3 py-1.5 text-center">
@@ -172,10 +172,10 @@ export function MultipartTable({
                         handleUpdate(row.id, { enabled: e.target.checked })
                       }
                       aria-label={`Enable multipart field ${index + 1}`}
-                      className="h-3.5 w-3.5 cursor-pointer rounded border-slate-600 bg-slate-900 accent-blue-500"
+                      className="h-3.5 w-3.5 cursor-pointer rounded border-line-strong bg-input accent-blue-500"
                     />
                   </td>
-                  <td className="border-l border-slate-800/80 px-2 py-1">
+                  <td className="border-l border-line/80 px-2 py-1">
                     {row.type === "text" && variableContext !== undefined ? (
                       <VariableInput
                         value={row.key}
@@ -197,15 +197,15 @@ export function MultipartTable({
                         placeholder="Field name"
                         aria-label={`multipart field ${index + 1} key`}
                         spellCheck={false}
-                        className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
+                        className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-ink-faint focus:bg-input focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
                           row.enabled
-                            ? "text-slate-200"
-                            : "text-slate-500 line-through"
+                            ? "text-ink"
+                            : "text-ink-faint line-through"
                         }`}
                       />
                     )}
                   </td>
-                  <td className="border-l border-slate-800/80 px-2 py-1">
+                  <td className="border-l border-line/80 px-2 py-1">
                     <select
                       value={row.type}
                       onChange={(e) =>
@@ -215,19 +215,19 @@ export function MultipartTable({
                         )
                       }
                       aria-label={`multipart field ${index + 1} type`}
-                      className={`w-full cursor-pointer rounded border border-slate-700/80 bg-slate-900 px-2 py-1 text-xs font-medium focus:border-blue-500 focus:outline-none ${
-                        row.enabled ? "text-slate-200" : "text-slate-500"
+                      className={`w-full cursor-pointer rounded border border-line-strong bg-input px-2 py-1 text-xs font-medium focus:border-blue-500 focus:outline-none ${
+                        row.enabled ? "text-ink" : "text-ink-faint"
                       }`}
                     >
-                      <option value="text" className="bg-slate-900 text-slate-100">
+                      <option value="text" className="bg-surface text-ink">
                         Text
                       </option>
-                      <option value="file" className="bg-slate-900 text-slate-100">
+                      <option value="file" className="bg-surface text-ink">
                         File
                       </option>
                     </select>
                   </td>
-                  <td className="border-l border-slate-800/80 px-2 py-1">
+                  <td className="border-l border-line/80 px-2 py-1">
                     {row.type === "text" ? (
                       variableContext !== undefined ? (
                         <VariableInput
@@ -249,8 +249,8 @@ export function MultipartTable({
                           placeholder="Value"
                           aria-label={`multipart field ${index + 1} value`}
                           spellCheck={false}
-                          className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-slate-600 focus:bg-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
-                            row.enabled ? "text-slate-200" : "text-slate-500"
+                          className={`w-full rounded bg-transparent px-1.5 py-1 font-mono text-xs placeholder:text-ink-faint focus:bg-input focus:outline-none focus:ring-1 focus:ring-blue-500/70 ${
+                            row.enabled ? "text-ink" : "text-ink-faint"
                           }`}
                         />
                       )
@@ -261,7 +261,7 @@ export function MultipartTable({
                           onClick={() => void handleChooseFile(row.id)}
                           disabled={pickingRowId !== null}
                           aria-label={`Choose file for multipart field ${index + 1}`}
-                          className="shrink-0 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                          className="shrink-0 rounded border border-line-strong bg-elevated/70 px-2 py-1 text-xs font-medium text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {pickingRowId === row.id
                             ? "Choosing..."
@@ -278,13 +278,13 @@ export function MultipartTable({
                               <span
                                 className={`shrink-0 font-medium ${
                                   row.enabled
-                                    ? "text-slate-200"
-                                    : "text-slate-500 line-through"
+                                    ? "text-ink"
+                                    : "text-ink-faint line-through"
                                 }`}
                               >
                                 {getFileBaseName(row.value)}
                               </span>
-                              <span className="truncate text-[11px] text-slate-500">
+                              <span className="truncate text-[11px] text-ink-muted">
                                 {row.value}
                               </span>
                             </div>
@@ -293,26 +293,26 @@ export function MultipartTable({
                               onClick={() => handleUpdate(row.id, { value: "" })}
                               aria-label={`Clear file for multipart field ${index + 1}`}
                               title="Clear file"
-                              className="shrink-0 rounded px-1.5 py-0.5 text-xs text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
+                              className="shrink-0 rounded px-1.5 py-0.5 text-xs text-ink-muted transition-colors hover:bg-hover hover:text-ink"
                             >
                               Clear
                             </button>
                           </>
                         ) : (
-                          <span className="truncate text-xs text-slate-500">
+                          <span className="truncate text-xs text-ink-muted">
                             No file selected
                           </span>
                         )}
                       </div>
                     )}
                   </td>
-                  <td className="border-l border-slate-800/80 px-2 py-1 text-center">
+                  <td className="border-l border-line/80 px-2 py-1 text-center">
                     <button
                       type="button"
                       onClick={() => handleDelete(row.id)}
                       aria-label={`Delete multipart field ${index + 1}`}
                       title="Delete multipart field"
-                      className="rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                      className="rounded px-1.5 py-0.5 text-sm leading-none text-ink-muted transition-colors hover:bg-rose-500/15 hover:text-rose-600 dark:hover:text-rose-300"
                     >
                       ×
                     </button>
@@ -325,11 +325,11 @@ export function MultipartTable({
       </div>
 
       {rows.length > 0 && (
-        <div className="shrink-0 border-t border-slate-800/80 bg-slate-900/20 px-3 py-2">
+        <div className="shrink-0 border-t border-line bg-surface-subtle/40 px-3 py-2">
           <button
             type="button"
             onClick={handleAdd}
-            className="rounded border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100"
+            className="rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
           >
             + Add field
           </button>

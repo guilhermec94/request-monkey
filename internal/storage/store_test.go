@@ -540,3 +540,74 @@ func TestStore_SidebarWidthDefaultClampingAndPersistence(t *testing.T) {
 		t.Errorf("expected clamped max width %d, got %d", MaxSidebarWidth, clampedMax)
 	}
 }
+
+func TestStore_ThemeDefaultNormalizationAndPersistence(t *testing.T) {
+	store, configPath := newTestStore(t)
+
+	// Missing config.json defaults to DefaultTheme ("dark").
+	theme, err := store.GetTheme()
+	if err != nil {
+		t.Fatalf("GetTheme failed: %v", err)
+	}
+	if theme != DefaultTheme {
+		t.Errorf("expected default theme %q, got %q", DefaultTheme, theme)
+	}
+
+	// Legacy config.json without theme key also defaults to DefaultTheme.
+	wsDir := t.TempDir()
+	legacyJSON := map[string]any{"workspacePath": wsDir, "autoSave": false, "sidebarWidth": 320}
+	if err := writeJSONAtomic(configPath, legacyJSON); err != nil {
+		t.Fatalf("failed to write legacy config: %v", err)
+	}
+	theme, err = store.GetTheme()
+	if err != nil {
+		t.Fatalf("GetTheme on legacy config failed: %v", err)
+	}
+	if theme != DefaultTheme {
+		t.Errorf("expected legacy config theme %q, got %q", DefaultTheme, theme)
+	}
+
+	// Setting "light" (case/whitespace insensitive) persists across reloads and preserves other settings.
+	saved, err := store.SetTheme("  LIGHT ")
+	if err != nil {
+		t.Fatalf("SetTheme failed: %v", err)
+	}
+	if saved != ThemeLight {
+		t.Errorf("expected saved theme %q, got %q", ThemeLight, saved)
+	}
+
+	reloaded, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	theme, err = reloaded.GetTheme()
+	if err != nil {
+		t.Fatalf("reloaded GetTheme failed: %v", err)
+	}
+	if theme != ThemeLight {
+		t.Errorf("expected persisted theme %q, got %q", ThemeLight, theme)
+	}
+	autoSave, err := reloaded.GetAutoSave()
+	if err != nil {
+		t.Fatalf("reloaded GetAutoSave failed: %v", err)
+	}
+	if autoSave {
+		t.Errorf("expected SetTheme to preserve autoSave=false")
+	}
+	width, err := reloaded.GetSidebarWidth()
+	if err != nil {
+		t.Fatalf("reloaded GetSidebarWidth failed: %v", err)
+	}
+	if width != 320 {
+		t.Errorf("expected SetTheme to preserve sidebarWidth=320, got %d", width)
+	}
+
+	// Unrecognized values normalize back to DefaultTheme ("dark").
+	normalized, err := reloaded.SetTheme("solarized")
+	if err != nil {
+		t.Fatalf("SetTheme(invalid) failed: %v", err)
+	}
+	if normalized != DefaultTheme {
+		t.Errorf("expected invalid theme to normalize to %q, got %q", DefaultTheme, normalized)
+	}
+}

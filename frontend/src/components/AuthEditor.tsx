@@ -53,11 +53,11 @@ export function AuthEditor({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/30 px-3 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-subtle/50 px-3 py-1.5">
         <div
           role="radiogroup"
           aria-label="Authentication type"
-          className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950 p-0.5"
+          className="flex items-center gap-1 rounded border border-line bg-canvas p-0.5"
         >
           {AUTH_TYPES.map((option) => (
             <button
@@ -68,8 +68,8 @@ export function AuthEditor({
               onClick={() => onChange({ ...auth, type: option.value })}
               className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                 auth.type === option.value
-                  ? "bg-slate-800 text-slate-100"
-                  : "text-slate-400 hover:text-slate-200"
+                  ? "bg-elevated text-ink"
+                  : "text-ink-muted hover:text-ink"
               }`}
             >
               {option.label}
@@ -80,11 +80,11 @@ export function AuthEditor({
         {autoHeaderLabel && (
           <div className="font-mono text-[11px]">
             {hasManualAuthorization ? (
-              <span className="text-amber-400/90">
+              <span className="text-amber-700 dark:text-amber-400/90">
                 Authorization overridden in Headers
               </span>
             ) : (
-              <span className="text-slate-500">
+              <span className="text-ink-muted">
                 Auto header: {autoHeaderLabel}
               </span>
             )}
@@ -94,7 +94,7 @@ export function AuthEditor({
 
       <div className="min-h-0 flex-1 overflow-auto">
         {auth.type === "none" ? (
-          <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
+          <div className="flex h-full items-center justify-center p-6 text-sm text-ink-muted">
             This request does not use authentication.
           </div>
         ) : auth.type === "basic" ? (
@@ -102,7 +102,7 @@ export function AuthEditor({
             <div className="space-y-1">
               <label
                 htmlFor="auth-basic-username"
-                className="block text-xs font-medium text-slate-300"
+                className="block text-xs font-medium text-ink-secondary"
               >
                 Username
               </label>
@@ -120,7 +120,7 @@ export function AuthEditor({
             <div className="space-y-1">
               <label
                 htmlFor="auth-basic-password"
-                className="block text-xs font-medium text-slate-300"
+                className="block text-xs font-medium text-ink-secondary"
               >
                 Password
               </label>
@@ -140,14 +140,14 @@ export function AuthEditor({
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100"
+                  className="rounded border border-line-strong bg-elevated/70 px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
                 >
                   {showPassword ? "Hide" : "Show"}
                 </button>
               </div>
             </div>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-ink-muted">
               {hasManualAuthorization
                 ? "An enabled Authorization header in the Headers tab currently takes precedence over Basic Auth."
                 : "Sends an Authorization: Basic header encoded from the username and password."}
@@ -158,7 +158,7 @@ export function AuthEditor({
             <div className="space-y-1">
               <label
                 htmlFor="auth-bearer-token"
-                className="block text-xs font-medium text-slate-300"
+                className="block text-xs font-medium text-ink-secondary"
               >
                 Token
               </label>
@@ -173,7 +173,7 @@ export function AuthEditor({
               />
             </div>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-ink-muted">
               {hasManualAuthorization
                 ? "An enabled Authorization header in the Headers tab currently takes precedence over Bearer Token."
                 : "Sends an Authorization: Bearer <token> header when a token is provided."}

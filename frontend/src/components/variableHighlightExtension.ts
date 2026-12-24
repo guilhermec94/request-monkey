@@ -190,25 +190,25 @@ const variableHighlightTheme = EditorView.theme({
     borderRadius: "3px",
   },
   ".cm-var-resolved": {
-    backgroundColor: "rgba(16, 185, 129, 0.2)",
-    boxShadow: "inset 0 0 0 1px rgba(16, 185, 129, 0.35)",
+    backgroundColor: "var(--var-resolved-bg)",
+    boxShadow: "inset 0 0 0 1px var(--var-resolved-ring)",
   },
   ".cm-var-resolved, .cm-var-resolved span": {
-    color: "#6ee7b7 !important",
+    color: "var(--var-resolved-fg) !important",
   },
   ".cm-var-dynamic": {
-    backgroundColor: "rgba(14, 165, 233, 0.2)",
-    boxShadow: "inset 0 0 0 1px rgba(56, 189, 248, 0.35)",
+    backgroundColor: "var(--var-dynamic-bg)",
+    boxShadow: "inset 0 0 0 1px var(--var-dynamic-ring)",
   },
   ".cm-var-dynamic, .cm-var-dynamic span": {
-    color: "#7dd3fc !important",
+    color: "var(--var-dynamic-fg) !important",
   },
   ".cm-var-unresolved": {
-    backgroundColor: "rgba(245, 158, 11, 0.2)",
-    boxShadow: "inset 0 0 0 1px rgba(245, 158, 11, 0.4)",
+    backgroundColor: "var(--var-unresolved-bg)",
+    boxShadow: "inset 0 0 0 1px var(--var-unresolved-ring)",
   },
   ".cm-var-unresolved, .cm-var-unresolved span": {
-    color: "#fcd34d !important",
+    color: "var(--var-unresolved-fg) !important",
   },
   ".cm-tooltip:has(.cm-var-tooltip)": {
     border: "none",
@@ -218,13 +218,12 @@ const variableHighlightTheme = EditorView.theme({
   ".cm-var-tooltip": {
     maxWidth: "20rem",
     borderRadius: "6px",
-    border: "1px solid #334155",
-    backgroundColor: "rgba(15, 23, 42, 0.96)",
+    border: "1px solid var(--tooltip-border)",
+    backgroundColor: "var(--tooltip-bg)",
     padding: "8px 10px",
     fontSize: "12px",
-    color: "#e2e8f0",
-    boxShadow:
-      "0 20px 25px -5px rgba(0, 0, 0, 0.45), 0 8px 10px -6px rgba(0, 0, 0, 0.35)",
+    color: "var(--text-primary)",
+    boxShadow: "var(--tooltip-shadow)",
     fontFamily:
       'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
     pointerEvents: "none",
@@ -245,13 +244,13 @@ const variableHighlightTheme = EditorView.theme({
     whiteSpace: "nowrap",
   },
   ".cm-var-tooltip-resolved .cm-var-tooltip-name": {
-    color: "#6ee7b7",
+    color: "var(--var-resolved-fg)",
   },
   ".cm-var-tooltip-dynamic .cm-var-tooltip-name": {
-    color: "#7dd3fc",
+    color: "var(--var-dynamic-fg)",
   },
   ".cm-var-tooltip-unresolved .cm-var-tooltip-name": {
-    color: "#fcd34d",
+    color: "var(--var-unresolved-fg)",
   },
   ".cm-var-tooltip-badge": {
     flexShrink: "0",
@@ -262,19 +261,19 @@ const variableHighlightTheme = EditorView.theme({
     lineHeight: "1",
   },
   ".cm-var-tooltip-resolved .cm-var-tooltip-badge": {
-    border: "1px solid rgba(16, 185, 129, 0.35)",
-    backgroundColor: "rgba(16, 185, 129, 0.15)",
-    color: "#6ee7b7",
+    border: "1px solid var(--var-resolved-ring)",
+    backgroundColor: "var(--var-resolved-badge-bg)",
+    color: "var(--var-resolved-fg)",
   },
   ".cm-var-tooltip-dynamic .cm-var-tooltip-badge": {
-    border: "1px solid rgba(56, 189, 248, 0.35)",
-    backgroundColor: "rgba(14, 165, 233, 0.15)",
-    color: "#7dd3fc",
+    border: "1px solid var(--var-dynamic-ring)",
+    backgroundColor: "var(--var-dynamic-badge-bg)",
+    color: "var(--var-dynamic-fg)",
   },
   ".cm-var-tooltip-unresolved .cm-var-tooltip-badge": {
-    border: "1px solid rgba(245, 158, 11, 0.4)",
-    backgroundColor: "rgba(245, 158, 11, 0.15)",
-    color: "#fcd34d",
+    border: "1px solid var(--var-unresolved-ring)",
+    backgroundColor: "var(--var-unresolved-badge-bg)",
+    color: "var(--var-unresolved-fg)",
   },
   ".cm-var-tooltip-body": {
     marginTop: "6px",
@@ -283,22 +282,22 @@ const variableHighlightTheme = EditorView.theme({
     wordBreak: "break-all",
   },
   ".cm-var-tooltip-dynamic .cm-var-tooltip-body": {
-    color: "#cbd5e1",
+    color: "var(--text-secondary)",
   },
   ".cm-var-tooltip-unresolved .cm-var-tooltip-body": {
-    color: "rgba(253, 230, 138, 0.92)",
+    color: "var(--var-unresolved-body)",
   },
   ".cm-var-tooltip-mono": {
     fontFamily:
       'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-    color: "#f1f5f9",
+    color: "var(--text-primary)",
   },
   ".cm-var-tooltip-muted": {
     fontStyle: "italic",
-    color: "#94a3b8",
+    color: "var(--text-muted)",
   },
   ".cm-var-tooltip-count": {
-    color: "#94a3b8",
+    color: "var(--text-muted)",
     fontSize: "10px",
     fontFamily:
       'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',

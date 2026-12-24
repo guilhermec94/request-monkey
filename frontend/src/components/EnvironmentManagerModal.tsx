@@ -393,7 +393,7 @@ export function EnvironmentManagerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[1px]"
       onClick={requestClose}
     >
       <div
@@ -401,18 +401,18 @@ export function EnvironmentManagerModal({
         aria-modal="true"
         aria-labelledby="environments-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(78vh,620px)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-900 shadow-2xl"
+        className="flex h-[min(78vh,620px)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3.5">
           <div>
             <h2
               id="environments-modal-title"
-              className="text-sm font-semibold text-slate-100"
+              className="text-sm font-semibold text-ink"
             >
               Environments
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-ink-muted">
               Manage environments and their key-value variables for your
               workspace.
             </p>
@@ -422,7 +422,7 @@ export function EnvironmentManagerModal({
             onClick={requestClose}
             disabled={busy}
             aria-label="Close environments manager"
-            className="rounded px-2 py-1 text-base leading-none text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded px-2 py-1 text-base leading-none text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
             ×
           </button>
@@ -432,14 +432,14 @@ export function EnvironmentManagerModal({
         {error && (
           <div
             role="alert"
-            className="flex shrink-0 items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-950/50 px-5 py-2 text-xs text-rose-200"
+            className="flex shrink-0 items-center justify-between gap-2 border-b border-rose-500/35 bg-rose-500/10 px-5 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-200"
           >
             <span>{error}</span>
             <button
               type="button"
               onClick={() => setError(null)}
               aria-label="Dismiss error"
-              className="rounded px-1.5 py-0.5 text-rose-300 hover:bg-rose-900/60 hover:text-rose-100"
+              className="rounded px-1.5 py-0.5 text-rose-600 hover:bg-rose-500/20 dark:text-rose-300 dark:hover:text-rose-100"
             >
               ×
             </button>
@@ -448,16 +448,16 @@ export function EnvironmentManagerModal({
 
         {/* Body */}
         {!workspaceReady ? (
-          <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-slate-400">
+          <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-ink-muted">
             Select a workspace folder before creating or editing environments.
           </div>
         ) : (
           <div className="flex min-h-0 flex-1">
             {/* Left pane: Environment list */}
-            <aside className="flex w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-950/40">
+            <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-surface-subtle/60">
               <form
                 onSubmit={(e) => void handleCreateSubmit(e)}
-                className="flex shrink-0 items-center gap-1.5 border-b border-slate-800 p-2.5"
+                className="flex shrink-0 items-center gap-1.5 border-b border-line p-2.5"
               >
                 <input
                   type="text"
@@ -466,7 +466,7 @@ export function EnvironmentManagerModal({
                   placeholder="New environment..."
                   aria-label="New environment name"
                   disabled={isCreating}
-                  className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                  className="min-w-0 flex-1 rounded border border-line-strong bg-input px-2.5 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -479,7 +479,7 @@ export function EnvironmentManagerModal({
 
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
                 {environments.length === 0 ? (
-                  <p className="px-2 py-6 text-center text-xs text-slate-500">
+                  <p className="px-2 py-6 text-center text-xs text-ink-muted">
                     No environments yet. Add one above (e.g. Local, Staging,
                     Production).
                   </p>
@@ -496,7 +496,7 @@ export function EnvironmentManagerModal({
                           <li key={env.id}>
                             <form
                               onSubmit={(e) => void handleRenameSubmit(e)}
-                              className="flex items-center gap-1 rounded border border-blue-500/60 bg-slate-900 p-1.5"
+                              className="flex items-center gap-1 rounded border border-blue-500/60 bg-surface p-1.5"
                             >
                               <input
                                 type="text"
@@ -505,7 +505,7 @@ export function EnvironmentManagerModal({
                                 aria-label="Rename environment"
                                 autoFocus
                                 disabled={isRenaming}
-                                className="min-w-0 flex-1 rounded bg-slate-950 px-1.5 py-1 text-xs text-slate-100 focus:outline-none"
+                                className="min-w-0 flex-1 rounded border border-line-strong bg-input px-1.5 py-1 text-xs text-ink focus:outline-none"
                               />
                               <button
                                 type="submit"
@@ -523,7 +523,7 @@ export function EnvironmentManagerModal({
                                   setRenameValue("");
                                 }}
                                 disabled={isRenaming}
-                                className="rounded px-1.5 py-1 text-[11px] text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                                className="rounded px-1.5 py-1 text-[11px] text-ink-muted hover:bg-hover hover:text-ink"
                               >
                                 ×
                               </button>
@@ -537,8 +537,8 @@ export function EnvironmentManagerModal({
                           <div
                             className={`group flex items-center gap-1.5 rounded px-2 py-1.5 text-xs transition-colors ${
                               isSelected
-                                ? "bg-slate-800 text-slate-100"
-                                : "text-slate-300 hover:bg-slate-900 hover:text-slate-100"
+                                ? "bg-elevated text-ink"
+                                : "text-ink-secondary hover:bg-hover/70 hover:text-ink"
                             }`}
                           >
                             <button
@@ -550,14 +550,14 @@ export function EnvironmentManagerModal({
                                 title={isActive ? "Active environment" : undefined}
                                 className={`h-2 w-2 shrink-0 rounded-full ${
                                   isActive
-                                    ? "bg-emerald-400"
-                                    : "bg-slate-700"
+                                    ? "bg-emerald-500 dark:bg-emerald-400"
+                                    : "bg-line-strong"
                                 }`}
                               />
                               <span className="truncate font-medium">
                                 {env.name}
                               </span>
-                              <span className="ml-auto shrink-0 text-[11px] text-slate-500">
+                              <span className="ml-auto shrink-0 text-[11px] text-ink-muted">
                                 {varCount}
                               </span>
                             </button>
@@ -567,7 +567,7 @@ export function EnvironmentManagerModal({
                                 onClick={() => startRename(env)}
                                 title="Rename environment"
                                 aria-label={`Rename ${env.name}`}
-                                className="rounded px-1.5 py-0.5 text-[11px] text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+                                className="rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-hover hover:text-ink"
                               >
                                 Rename
                               </button>
@@ -576,7 +576,7 @@ export function EnvironmentManagerModal({
                                 onClick={() => setPendingDelete(env)}
                                 title="Delete environment"
                                 aria-label={`Delete ${env.name}`}
-                                className="rounded px-1.5 py-0.5 text-xs leading-none text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"
+                                className="rounded px-1.5 py-0.5 text-xs leading-none text-ink-muted hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
                               >
                                 ×
                               </button>
@@ -591,20 +591,20 @@ export function EnvironmentManagerModal({
             </aside>
 
             {/* Right pane: Selected environment editor */}
-            <section className="flex min-w-0 flex-1 flex-col bg-slate-950/20">
+            <section className="flex min-w-0 flex-1 flex-col bg-canvas">
               {!selectedEnvironment ? (
                 <div className="flex flex-1 flex-col items-center justify-center gap-1 p-8 text-center">
-                  <p className="text-xs font-medium text-slate-300">
+                  <p className="text-xs font-medium text-ink-secondary">
                     No environment selected
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-ink-muted">
                     Create an environment on the left to add and toggle
                     variables.
                   </p>
                 </div>
               ) : (
                 <>
-                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-4 py-3">
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface-subtle/40 px-4 py-3">
                     <div className="flex min-w-0 flex-1 items-center gap-2">
                       <input
                         type="text"
@@ -616,7 +616,7 @@ export function EnvironmentManagerModal({
                         aria-label="Environment name"
                         placeholder="Environment name"
                         disabled={isSaving}
-                        className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+                        className="min-w-0 flex-1 rounded border border-line-strong bg-input px-2.5 py-1.5 text-xs font-medium text-ink placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
                       />
                       <button
                         type="button"
@@ -626,8 +626,8 @@ export function EnvironmentManagerModal({
                         disabled={isUpdatingActive}
                         className={`shrink-0 rounded border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                           isSelectedActive
-                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25"
-                            : "border-slate-700 bg-slate-800 text-slate-300 hover:border-slate-600 hover:bg-slate-700 hover:text-slate-100"
+                            ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                            : "border-line-strong bg-elevated text-ink-secondary hover:bg-hover hover:text-ink"
                         }`}
                       >
                         {isSelectedActive ? "Active" : "Set Active"}
@@ -643,7 +643,7 @@ export function EnvironmentManagerModal({
                             ? "Save changes before exporting this environment"
                             : "Export this environment as JSON"
                         }
-                        className="shrink-0 rounded border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-700 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="shrink-0 rounded border border-line-strong bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         Export
                       </button>
@@ -651,11 +651,11 @@ export function EnvironmentManagerModal({
 
                     <div className="flex items-center gap-2">
                       {isDirty ? (
-                        <span className="text-[11px] font-medium text-amber-400">
+                        <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
                           Unsaved
                         </span>
                       ) : savedNotice ? (
-                        <span className="text-[11px] font-medium text-emerald-400">
+                        <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                           Saved
                         </span>
                       ) : null}
@@ -664,7 +664,7 @@ export function EnvironmentManagerModal({
                         type="button"
                         onClick={handleReset}
                         disabled={!isDirty || isSaving}
-                        className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="rounded border border-line-strong bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         Reset
                       </button>

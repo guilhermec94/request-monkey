@@ -38,7 +38,7 @@ export function RequestTabBar({
   }, [activeTabId]);
 
   return (
-    <div className="flex h-9 shrink-0 items-stretch border-b border-slate-800 bg-slate-900/80">
+    <div className="flex h-9 shrink-0 items-stretch border-b border-line bg-surface">
       <div
         role="tablist"
         aria-label="Open request tabs"
@@ -67,10 +67,10 @@ export function RequestTabBar({
                   onCloseTab(tab.id);
                 }
               }}
-              className={`group flex shrink-0 items-center border-r border-slate-800 border-t-2 transition-colors ${
+              className={`group flex shrink-0 items-center border-r border-line border-t-2 transition-colors ${
                 isActive
-                  ? "border-t-blue-500 bg-slate-950 text-slate-100"
-                  : "border-t-transparent bg-slate-900/40 text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                  ? "border-t-blue-500 bg-canvas text-ink"
+                  : "border-t-transparent bg-surface-subtle/70 text-ink-muted hover:bg-hover/70 hover:text-ink"
               }`}
             >
               <button
@@ -131,10 +131,10 @@ export function RequestTabBar({
                 }}
                 aria-label={`Close ${tab.title}`}
                 title={`Close ${tab.title}`}
-                className={`mr-1 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-xs transition-colors hover:bg-slate-700/80 hover:text-slate-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 ${
+                className={`mr-1 flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-xs transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-500 ${
                   isActive
-                    ? "text-slate-400 opacity-100"
-                    : "text-slate-500 opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+                    ? "text-ink-muted opacity-100"
+                    : "text-ink-faint opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
                 }`}
               >
                 ×
@@ -149,7 +149,7 @@ export function RequestTabBar({
         onClick={onNewTab}
         aria-label="New request tab"
         title="New request tab"
-        className="flex w-9 shrink-0 cursor-pointer items-center justify-center border-l border-slate-800 text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-blue-500"
+        className="flex w-9 shrink-0 cursor-pointer items-center justify-center border-l border-line text-ink-muted transition-colors hover:bg-hover hover:text-ink focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-blue-500"
       >
         <svg
           className="h-3.5 w-3.5"

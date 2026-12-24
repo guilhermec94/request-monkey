@@ -336,7 +336,7 @@ export function ExportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[1px]"
       onClick={() => {
         if (!isExporting) {
           onClose();
@@ -348,18 +348,18 @@ export function ExportModal({
         aria-modal="true"
         aria-labelledby="export-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-slate-700 bg-slate-900 shadow-2xl"
+        className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-800 px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3.5">
           <div>
             <h2
               id="export-modal-title"
-              className="text-sm font-semibold text-slate-100"
+              className="text-sm font-semibold text-ink"
             >
               Export JSON
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-ink-muted">
               Export using RequestMonkey&apos;s versioned JSON format (schema
               v1).
             </p>
@@ -369,7 +369,7 @@ export function ExportModal({
             onClick={onClose}
             disabled={isExporting}
             aria-label="Close export modal"
-            className="rounded px-2 py-1 text-base leading-none text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded px-2 py-1 text-base leading-none text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
             ×
           </button>
@@ -378,7 +378,7 @@ export function ExportModal({
         {/* Body */}
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
           {!workspaceReady ? (
-            <p className="py-6 text-center text-xs text-slate-400">
+            <p className="py-6 text-center text-xs text-ink-muted">
               Select a workspace folder before exporting collections or
               environments.
             </p>
@@ -386,7 +386,7 @@ export function ExportModal({
             <>
               {/* Mode selector */}
               <div>
-                <span className="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                <span className="block text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                   Export Type
                 </span>
                 <div
@@ -406,14 +406,14 @@ export function ExportModal({
                         onClick={() => handleModeChange(option.value)}
                         className={`cursor-pointer rounded border px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                           active
-                            ? "border-blue-500 bg-blue-600/15 text-slate-100"
-                            : "border-slate-700 bg-slate-950/60 text-slate-300 hover:border-slate-600 hover:bg-slate-800/70"
+                            ? "border-blue-500 bg-blue-600/12 text-ink dark:bg-blue-600/15"
+                            : "border-line-strong bg-canvas/70 text-ink-secondary hover:bg-hover/70 hover:text-ink"
                         }`}
                       >
                         <div className="text-xs font-medium">
                           {option.label}
                         </div>
-                        <div className="mt-0.5 text-[11px] leading-snug text-slate-400">
+                        <div className="mt-0.5 text-[11px] leading-snug text-ink-muted">
                           {option.description}
                         </div>
                       </button>
@@ -427,12 +427,12 @@ export function ExportModal({
                 <div>
                   <label
                     htmlFor="export-collection-select"
-                    className="block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                    className="block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
                   >
                     Collection
                   </label>
                   {collections.length === 0 ? (
-                    <div className="mt-1.5 rounded border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-xs text-slate-500">
+                    <div className="mt-1.5 rounded border border-line bg-canvas/70 px-3 py-2.5 text-xs text-ink-muted">
                       No collections available in this workspace.
                     </div>
                   ) : (
@@ -445,13 +445,13 @@ export function ExportModal({
                         setError(null);
                         setLastResult(null);
                       }}
-                      className="mt-1.5 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                      className="mt-1.5 w-full rounded border border-line-strong bg-input px-3 py-2 text-xs text-ink focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {collections.map((col) => (
                         <option
                           key={col.id}
                           value={col.id}
-                          className="bg-slate-900 text-slate-100"
+                          className="bg-surface text-ink"
                         >
                           {col.name} ({col.requestCount}{" "}
                           {col.requestCount === 1 ? "request" : "requests"})
@@ -467,12 +467,12 @@ export function ExportModal({
                 <div>
                   <label
                     htmlFor="export-environment-select"
-                    className="block text-[11px] font-medium uppercase tracking-wider text-slate-400"
+                    className="block text-[11px] font-medium uppercase tracking-wider text-ink-muted"
                   >
                     Environment
                   </label>
                   {environments.length === 0 ? (
-                    <div className="mt-1.5 rounded border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-xs text-slate-500">
+                    <div className="mt-1.5 rounded border border-line bg-canvas/70 px-3 py-2.5 text-xs text-ink-muted">
                       No environments available in this workspace.
                     </div>
                   ) : (
@@ -485,7 +485,7 @@ export function ExportModal({
                         setError(null);
                         setLastResult(null);
                       }}
-                      className="mt-1.5 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                      className="mt-1.5 w-full rounded border border-line-strong bg-input px-3 py-2 text-xs text-ink focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {environments.map((env) => {
                         const varCount = env.variables?.length ?? 0;
@@ -493,7 +493,7 @@ export function ExportModal({
                           <option
                             key={env.id}
                             value={env.id}
-                            className="bg-slate-900 text-slate-100"
+                            className="bg-surface text-ink"
                           >
                             {env.name} ({varCount}{" "}
                             {varCount === 1 ? "variable" : "variables"})
@@ -509,7 +509,7 @@ export function ExportModal({
               {mode === "bundle" && (
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
                       Environments ({selectedBundleEnvIds.length} selected)
                     </span>
                     {environments.length > 0 && (
@@ -524,11 +524,11 @@ export function ExportModal({
                             setError(null);
                             setLastResult(null);
                           }}
-                          className="text-blue-400 transition-colors hover:text-blue-300 disabled:opacity-50"
+                          className="text-blue-600 transition-colors hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300 disabled:opacity-50"
                         >
                           Select all
                         </button>
-                        <span className="text-slate-600">·</span>
+                        <span className="text-ink-faint">·</span>
                         <button
                           type="button"
                           disabled={
@@ -539,7 +539,7 @@ export function ExportModal({
                             setError(null);
                             setLastResult(null);
                           }}
-                          className="text-slate-400 transition-colors hover:text-slate-200 disabled:opacity-40"
+                          className="text-ink-muted transition-colors hover:text-ink disabled:opacity-40"
                         >
                           Clear
                         </button>
@@ -548,11 +548,11 @@ export function ExportModal({
                   </div>
 
                   {environments.length === 0 ? (
-                    <div className="mt-1.5 rounded border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-xs text-slate-500">
+                    <div className="mt-1.5 rounded border border-line bg-canvas/70 px-3 py-2.5 text-xs text-ink-muted">
                       Create at least one environment to export a bundle.
                     </div>
                   ) : (
-                    <div className="mt-1.5 max-h-40 divide-y divide-slate-800/80 overflow-y-auto rounded border border-slate-700 bg-slate-950/70">
+                    <div className="mt-1.5 max-h-40 divide-y divide-line overflow-y-auto rounded border border-line-strong bg-canvas">
                       {environments.map((env) => {
                         const checked = selectedBundleEnvIds.includes(env.id);
                         const varCount = env.variables?.length ?? 0;
@@ -560,7 +560,7 @@ export function ExportModal({
                         return (
                           <label
                             key={env.id}
-                            className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs text-slate-200 transition-colors hover:bg-slate-900"
+                            className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs text-ink transition-colors hover:bg-surface-subtle"
                           >
                             <span className="flex min-w-0 items-center gap-2">
                               <input
@@ -568,18 +568,18 @@ export function ExportModal({
                                 checked={checked}
                                 disabled={isExporting}
                                 onChange={() => toggleBundleEnvironment(env.id)}
-                                className="h-3.5 w-3.5 cursor-pointer rounded border-slate-600 bg-slate-900 accent-blue-500"
+                                className="h-3.5 w-3.5 cursor-pointer rounded border-line-strong bg-input accent-blue-500"
                               />
                               <span className="truncate font-medium">
                                 {env.name}
                               </span>
                               {isActive && (
-                                <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                                <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
                                   Active
                                 </span>
                               )}
                             </span>
-                            <span className="shrink-0 text-[11px] text-slate-500">
+                            <span className="shrink-0 text-[11px] text-ink-muted">
                               {varCount} {varCount === 1 ? "var" : "vars"}
                             </span>
                           </label>
@@ -592,7 +592,7 @@ export function ExportModal({
 
               {/* Unsaved changes reminder if active request in target collection is dirty */}
               {showUnsavedCollectionNote && (
-                <div className="rounded border border-slate-700 bg-slate-950/70 px-3 py-2 text-xs text-slate-300">
+                <div className="rounded border border-line-strong bg-surface-subtle px-3 py-2 text-xs text-ink-secondary">
                   The currently open request in this collection has unsaved
                   changes. Export includes the last saved version on disk.
                 </div>
@@ -602,9 +602,9 @@ export function ExportModal({
               {includesEnvironments && (
                 <div
                   role="note"
-                  className="rounded border border-amber-500/35 bg-amber-950/35 px-3 py-2.5 text-xs leading-relaxed text-amber-200"
+                  className="rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs leading-relaxed text-amber-800 dark:bg-amber-950/35 dark:text-amber-200"
                 >
-                  <span className="font-semibold text-amber-100">
+                  <span className="font-semibold text-amber-900 dark:text-amber-100">
                     Plain-text values:
                   </span>{" "}
                   Exported environment variables (including tokens, passwords,
@@ -617,7 +617,7 @@ export function ExportModal({
               {error && (
                 <div
                   role="alert"
-                  className="rounded border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-xs text-rose-200"
+                  className="rounded border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-200"
                 >
                   {error}
                 </div>
@@ -627,14 +627,14 @@ export function ExportModal({
               {lastResult && (
                 <div
                   role="status"
-                  className="rounded border border-emerald-500/30 bg-emerald-950/35 px-3 py-2.5 text-xs text-emerald-200"
+                  className="rounded border border-emerald-500/35 bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-800 dark:bg-emerald-950/35 dark:text-emerald-200"
                 >
-                  <div className="font-medium text-emerald-100">
+                  <div className="font-medium text-emerald-900 dark:text-emerald-100">
                     {formatExportSummary(lastResult)}
                   </div>
                   <div
                     title={lastResult.path}
-                    className="mt-1 break-all font-mono text-[11px] text-emerald-200/80"
+                    className="mt-1 break-all font-mono text-[11px] text-emerald-700/90 dark:text-emerald-200/80"
                   >
                     {lastResult.path}
                   </div>
@@ -645,12 +645,12 @@ export function ExportModal({
         </div>
 
         {/* Footer */}
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-800 px-5 py-3">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 py-3">
           <button
             type="button"
             disabled={isExporting}
             onClick={onClose}
-            className="rounded border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-300 transition-colors hover:bg-slate-700 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded border border-line-strong bg-elevated px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
             {lastResult ? "Done" : "Cancel"}
           </button>

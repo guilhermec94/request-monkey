@@ -27,6 +27,7 @@ import {
 import { VariableInput } from "./VariableInput";
 import type { VariableResolutionContext } from "../utils/interpolation";
 import type { RequestSubTab } from "../utils/requestTabs";
+import type { ThemeMode } from "../utils/theme";
 
 export const HTTP_METHODS = [
   "GET",
@@ -200,21 +201,21 @@ export function savedRequestToDraft(req: SavedRequest): RequestDraft {
 export function getMethodTextClass(method: string): string {
   switch (method.toUpperCase()) {
     case "GET":
-      return "text-emerald-400";
+      return "text-emerald-600 dark:text-emerald-400";
     case "POST":
-      return "text-amber-400";
+      return "text-amber-600 dark:text-amber-400";
     case "PUT":
-      return "text-sky-400";
+      return "text-sky-600 dark:text-sky-400";
     case "PATCH":
-      return "text-violet-400";
+      return "text-violet-600 dark:text-violet-400";
     case "DELETE":
-      return "text-rose-400";
+      return "text-rose-600 dark:text-rose-400";
     case "HEAD":
-      return "text-cyan-400";
+      return "text-cyan-600 dark:text-cyan-400";
     case "OPTIONS":
-      return "text-slate-300";
+      return "text-ink-secondary";
     default:
-      return "text-slate-300";
+      return "text-ink-secondary";
   }
 }
 
@@ -279,6 +280,7 @@ interface RequestPanelProps {
   isLoading: boolean;
   onSend: () => void;
   onCancel: () => void;
+  theme?: ThemeMode;
 }
 
 export function RequestPanel({
@@ -308,6 +310,7 @@ export function RequestPanel({
   isLoading,
   onSend,
   onCancel,
+  theme = "dark",
 }: RequestPanelProps) {
   const [rawFormatError, setRawFormatError] = useState<string | null>(null);
 
@@ -355,7 +358,7 @@ export function RequestPanel({
   return (
     <>
       {/* Active Request Context Bar */}
-      <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/50 px-3">
+      <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-subtle/60 px-3">
         <div className="flex min-w-0 items-center gap-2">
           {isSavedRequest && activeRequestName ? (
             <div
@@ -368,33 +371,33 @@ export function RequestPanel({
             >
               {activeCollectionName && (
                 <>
-                  <span className="truncate text-slate-400">
+                  <span className="truncate text-ink-muted">
                     {activeCollectionName}
                   </span>
-                  <span className="shrink-0 text-slate-600">/</span>
+                  <span className="shrink-0 text-ink-faint">/</span>
                 </>
               )}
-              <span className="truncate font-medium text-slate-100">
+              <span className="truncate font-medium text-ink">
                 {activeRequestName}
               </span>
             </div>
           ) : (
-            <span className="truncate text-xs italic text-slate-400">
+            <span className="truncate text-xs italic text-ink-muted">
               Unsaved Request
             </span>
           )}
 
           {isSaving ? (
-            <span className="shrink-0 rounded-full border border-blue-500/30 bg-blue-500/15 px-2 py-0.5 text-[11px] font-medium text-blue-300">
+            <span className="shrink-0 rounded-full border border-blue-500/35 bg-blue-500/15 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300">
               Saving...
             </span>
           ) : (
             <>
               {isDirty && (
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                   <span
                     aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-amber-400"
+                    className="h-1.5 w-1.5 rounded-full bg-amber-500 dark:bg-amber-400"
                   />
                   Unsaved
                 </span>
@@ -402,12 +405,12 @@ export function RequestPanel({
               {saveStatus === "error" ? (
                 <span
                   title={saveError ?? "Save failed"}
-                  className="shrink-0 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-300"
+                  className="shrink-0 rounded-full border border-rose-500/35 bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:text-rose-300"
                 >
                   Save failed
                 </span>
               ) : !isDirty && isSavedRequest && saveStatus === "saved" ? (
-                <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
+                <span className="shrink-0 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                   Saved
                 </span>
               ) : null}
@@ -420,7 +423,7 @@ export function RequestPanel({
             type="button"
             onClick={onNewRequest}
             title="Open a new unsaved request tab"
-            className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100"
+            className="rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
           >
             New
           </button>
@@ -437,8 +440,8 @@ export function RequestPanel({
             }
             className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               isDirty && canTriggerSave
-                ? "border-blue-500/60 bg-blue-600/20 text-blue-200 hover:bg-blue-600/30"
-                : "border-slate-700 bg-slate-900 text-slate-200 hover:border-slate-600 hover:bg-slate-800"
+                ? "border-blue-500/60 bg-blue-600/15 text-blue-700 hover:bg-blue-600/25 dark:bg-blue-600/20 dark:text-blue-200 dark:hover:bg-blue-600/30"
+                : "border-line-strong bg-elevated/70 text-ink-secondary hover:bg-hover hover:text-ink"
             }`}
           >
             {isSaving ? "Saving..." : "Save"}
@@ -454,7 +457,7 @@ export function RequestPanel({
                   ? "Save a copy into a collection"
                   : "Create a collection first to save requests"
             }
-            className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-45"
+            className="rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-45"
           >
             Save As
           </button>
@@ -464,14 +467,14 @@ export function RequestPanel({
       {saveError && (
         <div
           role="alert"
-          className="flex shrink-0 items-center justify-between gap-2 border-b border-rose-500/30 bg-rose-950/40 px-3 py-1.5 text-xs text-rose-200"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-200"
         >
           <span className="truncate">{saveError}</span>
           <button
             type="button"
             onClick={onDismissSaveError}
             aria-label="Dismiss save error"
-            className="shrink-0 rounded px-1.5 py-0.5 text-rose-300 transition-colors hover:bg-rose-500/20"
+            className="shrink-0 rounded px-1.5 py-0.5 text-rose-600 transition-colors hover:bg-rose-500/20 dark:text-rose-300"
           >
             ×
           </button>
@@ -481,7 +484,7 @@ export function RequestPanel({
       {/* Request Bar */}
       <form
         onSubmit={handleSubmit}
-        className="flex items-center gap-2 border-b border-slate-800 bg-slate-900/30 p-3"
+        className="flex items-center gap-2 border-b border-line bg-surface-subtle/40 p-3"
       >
         <select
           value={draft.method}
@@ -492,7 +495,7 @@ export function RequestPanel({
             }))
           }
           aria-label="HTTP Method"
-          className={`cursor-pointer rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs font-semibold focus:border-blue-500 focus:outline-none ${getMethodTextClass(
+          className={`cursor-pointer rounded border border-line-strong bg-input px-2.5 py-1.5 font-mono text-xs font-semibold focus:border-blue-500 focus:outline-none ${getMethodTextClass(
             draft.method
           )}`}
         >
@@ -500,7 +503,7 @@ export function RequestPanel({
             <option
               key={m}
               value={m}
-              className="bg-slate-900 text-slate-100"
+              className="bg-surface text-ink"
             >
               {m}
             </option>
@@ -527,7 +530,7 @@ export function RequestPanel({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-sm font-medium text-rose-300 transition-colors hover:bg-rose-500/25"
+            className="rounded border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-500/25 dark:text-rose-300"
           >
             Cancel
           </button>
@@ -538,14 +541,14 @@ export function RequestPanel({
         <div
           role="status"
           aria-live="polite"
-          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-950/35 px-3 py-1.5 text-xs text-amber-200"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:bg-amber-950/35 dark:text-amber-200"
         >
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+              className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400"
             />
-            <span className="text-amber-300">
+            <span className="text-amber-700 dark:text-amber-300">
               {activeEnvironmentName
                 ? `Unresolved in "${activeEnvironmentName}":`
                 : "Unresolved variables (no active environment):"}
@@ -553,7 +556,7 @@ export function RequestPanel({
             {unresolvedVariables.map((name) => (
               <code
                 key={name}
-                className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] text-amber-100"
+                className="rounded border border-amber-500/35 bg-amber-500/12 px-1.5 py-0.5 font-mono text-[11px] text-amber-900 dark:text-amber-100"
               >
                 {`{{${name}}}`}
               </code>
@@ -563,7 +566,7 @@ export function RequestPanel({
             <button
               type="button"
               onClick={onOpenEnvironments}
-              className="shrink-0 cursor-pointer rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-200 transition-colors hover:bg-amber-500/20 hover:text-amber-100"
+              className="shrink-0 cursor-pointer rounded border border-amber-500/40 bg-amber-500/12 px-2 py-0.5 text-[11px] font-medium text-amber-800 transition-colors hover:bg-amber-500/20 dark:text-amber-200 dark:hover:text-amber-100"
             >
               Manage environments
             </button>
@@ -572,11 +575,11 @@ export function RequestPanel({
       )}
 
       {/* Request Editor Area */}
-      <section className="flex min-h-0 flex-1 flex-col border-b border-slate-800">
+      <section className="flex min-h-0 flex-1 flex-col border-b border-line">
         <div
           role="tablist"
           aria-label="Request configuration tabs"
-          className="flex shrink-0 items-center gap-1 border-b border-slate-800 px-3"
+          className="flex shrink-0 items-center gap-1 border-b border-line bg-surface/50 px-3"
         >
           <button
             type="button"
@@ -585,13 +588,13 @@ export function RequestPanel({
             onClick={() => onChangeActiveSubTab("params")}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               activeSubTab === "params"
-                ? "border-blue-500 text-slate-100"
-                : "border-transparent text-slate-400 hover:text-slate-200"
+                ? "border-blue-500 text-ink"
+                : "border-transparent text-ink-muted hover:text-ink-secondary"
             }`}
           >
             <span>Params</span>
             {activeParamsCount > 0 && (
-              <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              <span className="rounded-full bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                 {activeParamsCount}
               </span>
             )}
@@ -603,13 +606,13 @@ export function RequestPanel({
             onClick={() => onChangeActiveSubTab("headers")}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               activeSubTab === "headers"
-                ? "border-blue-500 text-slate-100"
-                : "border-transparent text-slate-400 hover:text-slate-200"
+                ? "border-blue-500 text-ink"
+                : "border-transparent text-ink-muted hover:text-ink-secondary"
             }`}
           >
             <span>Headers</span>
             {activeHeadersCount > 0 && (
-              <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              <span className="rounded-full bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                 {activeHeadersCount}
               </span>
             )}
@@ -621,25 +624,25 @@ export function RequestPanel({
             onClick={() => onChangeActiveSubTab("body")}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               activeSubTab === "body"
-                ? "border-blue-500 text-slate-100"
-                : "border-transparent text-slate-400 hover:text-slate-200"
+                ? "border-blue-500 text-ink"
+                : "border-transparent text-ink-muted hover:text-ink-secondary"
             }`}
           >
             <span>Body</span>
             {draft.bodyMode === "x-www-form-urlencoded" &&
             activeFormFieldsCount > 0 ? (
-              <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              <span className="rounded-full bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                 {activeFormFieldsCount}
               </span>
             ) : draft.bodyMode === "multipart/form-data" &&
               activeMultipartFieldsCount > 0 ? (
-              <span className="rounded-full bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
+              <span className="rounded-full bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
                 {activeMultipartFieldsCount}
               </span>
             ) : draft.bodyMode !== "none" ? (
               <span
                 aria-label="Body active"
-                className="h-1.5 w-1.5 rounded-full bg-blue-400"
+                className="h-1.5 w-1.5 rounded-full bg-blue-500 dark:bg-blue-400"
               />
             ) : null}
           </button>
@@ -650,21 +653,21 @@ export function RequestPanel({
             onClick={() => onChangeActiveSubTab("auth")}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               activeSubTab === "auth"
-                ? "border-blue-500 text-slate-100"
-                : "border-transparent text-slate-400 hover:text-slate-200"
+                ? "border-blue-500 text-ink"
+                : "border-transparent text-ink-muted hover:text-ink-secondary"
             }`}
           >
             <span>Auth</span>
             {draft.auth.type !== "none" && (
               <span
                 aria-label="Auth active"
-                className="h-1.5 w-1.5 rounded-full bg-blue-400"
+                className="h-1.5 w-1.5 rounded-full bg-blue-500 dark:bg-blue-400"
               />
             )}
           </button>
         </div>
 
-        <div className="min-h-0 flex-1">
+        <div className="min-h-0 flex-1 bg-canvas">
           {activeSubTab === "params" ? (
             <KeyValueTable
               rows={draft.params}
@@ -696,12 +699,12 @@ export function RequestPanel({
             />
           ) : (
             <div className="flex h-full flex-col">
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/30 px-3 py-1.5">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-subtle/50 px-3 py-1.5">
                 <div className="flex items-center gap-3">
                   <div
                     role="radiogroup"
                     aria-label="Request body mode"
-                    className="flex items-center gap-1 rounded border border-slate-800 bg-slate-950 p-0.5"
+                    className="flex items-center gap-1 rounded border border-line bg-canvas p-0.5"
                   >
                     {BODY_MODES.map((option) => (
                       <button
@@ -718,8 +721,8 @@ export function RequestPanel({
                         }}
                         className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                           draft.bodyMode === option.value
-                            ? "bg-slate-800 text-slate-100"
-                            : "text-slate-400 hover:text-slate-200"
+                            ? "bg-elevated text-ink"
+                            : "text-ink-muted hover:text-ink"
                         }`}
                       >
                         {option.label}
@@ -739,13 +742,13 @@ export function RequestPanel({
                           setRawFormatError(null);
                         }}
                         aria-label="Raw body format"
-                        className="cursor-pointer rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-200 focus:border-blue-500 focus:outline-none"
+                        className="cursor-pointer rounded border border-line-strong bg-input px-2 py-1 text-xs font-medium text-ink focus:border-blue-500 focus:outline-none"
                       >
                         {RAW_BODY_TYPES.map((option) => (
                           <option
                             key={option.value}
                             value={option.value}
-                            className="bg-slate-900 text-slate-100"
+                            className="bg-surface text-ink"
                           >
                             {option.label}
                           </option>
@@ -756,14 +759,14 @@ export function RequestPanel({
                         <button
                           type="button"
                           onClick={handleFormatRawJson}
-                          className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100"
+                          className="rounded border border-line-strong bg-elevated/70 px-2 py-1 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
                         >
                           Format
                         </button>
                       )}
 
                       {rawFormatError && (
-                        <span className="text-xs text-rose-400">
+                        <span className="text-xs text-rose-600 dark:text-rose-400">
                           {rawFormatError}
                         </span>
                       )}
@@ -772,7 +775,7 @@ export function RequestPanel({
                 </div>
 
                 {autoContentType && (
-                  <div className="font-mono text-[11px] text-slate-500">
+                  <div className="font-mono text-[11px] text-ink-muted">
                     {hasManualContentType ? (
                       <span>Content-Type overridden in Headers</span>
                     ) : (
@@ -784,7 +787,7 @@ export function RequestPanel({
 
               <div className="min-h-0 flex-1">
                 {draft.bodyMode === "none" ? (
-                  <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
+                  <div className="flex h-full items-center justify-center p-6 text-sm text-ink-muted">
                     This request does not have a body.
                   </div>
                 ) : draft.bodyMode === "raw" ? (
@@ -801,6 +804,7 @@ export function RequestPanel({
                     placeholder={getRawPlaceholder(draft.rawType)}
                     ariaLabel="Request raw body editor"
                     variableContext={variableContext}
+                    theme={theme}
                   />
                 ) : draft.bodyMode === "x-www-form-urlencoded" ? (
                   <KeyValueTable

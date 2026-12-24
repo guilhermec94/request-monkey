@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -20,6 +21,13 @@ const (
 	MinSidebarWidth = 200
 	// MaxSidebarWidth is the maximum allowed width (in pixels) of the workspace sidebar.
 	MaxSidebarWidth = 480
+
+	// ThemeDark is the softer charcoal dark UI theme.
+	ThemeDark = "dark"
+	// ThemeLight is the crisp light UI theme.
+	ThemeLight = "light"
+	// DefaultTheme is the fallback UI theme when unset or unrecognized.
+	DefaultTheme = ThemeDark
 )
 
 // AppConfig stores minimal application-level preferences outside the workspace folder.
@@ -28,12 +36,27 @@ type AppConfig struct {
 	AutoSave            bool   `json:"autoSave"`
 	ActiveEnvironmentID string `json:"activeEnvironmentId"`
 	SidebarWidth        int    `json:"sidebarWidth,omitempty"`
+	Theme               string `json:"theme,omitempty"`
 }
 
 func defaultAppConfig() AppConfig {
 	return AppConfig{
 		AutoSave:     true,
 		SidebarWidth: DefaultSidebarWidth,
+		Theme:        DefaultTheme,
+	}
+}
+
+// NormalizeTheme maps any theme string to a supported theme ("dark" or "light"),
+// falling back to DefaultTheme when empty or unrecognized.
+func NormalizeTheme(theme string) string {
+	switch strings.ToLower(strings.TrimSpace(theme)) {
+	case ThemeLight:
+		return ThemeLight
+	case ThemeDark:
+		return ThemeDark
+	default:
+		return DefaultTheme
 	}
 }
 
@@ -75,6 +98,7 @@ func loadConfig(path string) (AppConfig, error) {
 	} else {
 		cfg.SidebarWidth = ClampSidebarWidth(cfg.SidebarWidth)
 	}
+	cfg.Theme = NormalizeTheme(cfg.Theme)
 	return cfg, nil
 }
 

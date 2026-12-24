@@ -199,6 +199,34 @@ func (s *Store) SetSidebarWidth(width int) (int, error) {
 	return cfg.SidebarWidth, nil
 }
 
+// GetTheme returns the persisted UI theme ("dark" or "light", default: DefaultTheme).
+func (s *Store) GetTheme() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return "", err
+	}
+	return NormalizeTheme(cfg.Theme), nil
+}
+
+// SetTheme normalizes and persists the UI theme preference in the app configuration.
+func (s *Store) SetTheme(theme string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	cfg, err := loadConfig(s.configPath)
+	if err != nil {
+		return "", err
+	}
+	cfg.Theme = NormalizeTheme(theme)
+	if err := saveConfig(s.configPath, cfg); err != nil {
+		return "", err
+	}
+	return cfg.Theme, nil
+}
+
 func (s *Store) activeWorkspaceLocked() (string, error) {
 	cfg, err := loadConfig(s.configPath)
 	if err != nil {

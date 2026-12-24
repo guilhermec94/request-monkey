@@ -117,6 +117,12 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Track unsaved state, editor sub-tab, and response state per tab, with per-tab close confirmation (`×` / middle-click) when dirty and a fresh empty tab when the last tab is closed.
   - Auto-save persists all dirty saved tabs independently (and flushes all dirty saved tabs on app close, workspace switch, or export).
   - Tests covering tab lifecycle, title formatting, duplicate-focus, dirty tracking, and multi-tab auto-save.
+
+- [x] **Slice 18: Theme refresh & Light/Dark toggle**
+  - Replace the high-contrast `#020617` (`slate-950`) dark palette with a softer neutral charcoal palette (`#181a1f` canvas, `#20232a` surfaces, crisp borders and WCAG-readable text hierarchy).
+  - Add a full Light theme and a Light/Dark toggle in the top bar, persisted in `config.json` (`GetTheme` / `SetTheme`) with a startup cache to avoid theme flash.
+  - Adapt CodeMirror editors, inline `{{variable}}` pills, variable tooltips, scrollbars, HTTP method colors, status badges, and all modals/tables cleanly to both themes.
+  - Tests covering Go config persistence/normalization and frontend theme helpers.
 ---
 
 ## Future (Unscoped)

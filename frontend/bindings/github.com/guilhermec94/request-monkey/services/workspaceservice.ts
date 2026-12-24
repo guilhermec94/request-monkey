@@ -113,6 +113,13 @@ export function GetSidebarWidth(): $CancellablePromise<number> {
 }
 
 /**
+ * GetTheme returns the persisted UI theme ("dark" or "light", default: "dark").
+ */
+export function GetTheme(): $CancellablePromise<string> {
+    return $Call.ByID(2947282772);
+}
+
+/**
  * GetWorkspaceState returns the current workspace availability and loaded collections.
  */
 export function GetWorkspaceState(): $CancellablePromise<$models.WorkspaceState> {
@@ -188,6 +195,13 @@ export function SetAutoSave(enabled: boolean): $CancellablePromise<boolean> {
  */
 export function SetSidebarWidth(width: number): $CancellablePromise<number> {
     return $Call.ByID(4109344971, width);
+}
+
+/**
+ * SetTheme normalizes and persists the UI theme preference and returns the saved value.
+ */
+export function SetTheme(theme: string): $CancellablePromise<string> {
+    return $Call.ByID(1905974384, theme);
 }
 
 /**

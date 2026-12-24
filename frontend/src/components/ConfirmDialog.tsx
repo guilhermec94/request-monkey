@@ -45,7 +45,7 @@ export function ConfirmDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[1px]"
       onClick={() => {
         if (!busy) {
           onCancel();
@@ -58,17 +58,17 @@ export function ConfirmDialog({
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-description"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-lg border border-slate-700 bg-slate-900 p-5 shadow-2xl"
+        className="w-full max-w-md rounded-lg border border-line-strong bg-surface p-5 shadow-2xl"
       >
         <h2
           id="confirm-dialog-title"
-          className="text-sm font-semibold text-slate-100"
+          className="text-sm font-semibold text-ink"
         >
           {title}
         </h2>
         <p
           id="confirm-dialog-description"
-          className="mt-2 text-xs leading-relaxed text-slate-300"
+          className="mt-2 text-xs leading-relaxed text-ink-secondary"
         >
           {description}
         </p>
@@ -78,7 +78,7 @@ export function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={onCancel}
-            className="rounded border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded border border-line-strong bg-elevated px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             {cancelLabel}
           </button>

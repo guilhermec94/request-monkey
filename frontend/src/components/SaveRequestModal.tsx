@@ -81,7 +81,7 @@ export function SaveRequestModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-backdrop p-4 backdrop-blur-[1px]"
       onClick={() => {
         if (!busy) {
           onCancel();
@@ -93,11 +93,11 @@ export function SaveRequestModal({
         aria-modal="true"
         aria-labelledby="save-request-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-lg border border-slate-700 bg-slate-900 p-5 shadow-2xl"
+        className="w-full max-w-md rounded-lg border border-line-strong bg-surface p-5 shadow-2xl"
       >
         <h2
           id="save-request-modal-title"
-          className="text-sm font-semibold text-slate-100"
+          className="text-sm font-semibold text-ink"
         >
           {mode === "save-as" ? "Save Request As" : "Save Request"}
         </h2>
@@ -106,7 +106,7 @@ export function SaveRequestModal({
           <div className="space-y-1">
             <label
               htmlFor="save-request-name"
-              className="block text-xs font-medium text-slate-300"
+              className="block text-xs font-medium text-ink-secondary"
             >
               Request name
             </label>
@@ -118,19 +118,19 @@ export function SaveRequestModal({
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. List users"
               disabled={busy}
-              className="w-full rounded border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+              className="w-full rounded border border-line-strong bg-input px-3 py-1.5 text-xs text-ink placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
             />
           </div>
 
           <div className="space-y-1">
             <label
               htmlFor="save-request-collection"
-              className="block text-xs font-medium text-slate-300"
+              className="block text-xs font-medium text-ink-secondary"
             >
               Collection
             </label>
             {collections.length === 0 ? (
-              <p className="rounded border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-400">
+              <p className="rounded border border-line bg-canvas px-3 py-2 text-xs text-ink-muted">
                 No collections available. Create a collection in the sidebar
                 first.
               </p>
@@ -140,13 +140,13 @@ export function SaveRequestModal({
                 value={collectionId}
                 onChange={(e) => setCollectionId(e.target.value)}
                 disabled={busy}
-                className="w-full cursor-pointer rounded border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                className="w-full cursor-pointer rounded border border-line-strong bg-input px-3 py-1.5 text-xs text-ink focus:border-blue-500 focus:outline-none"
               >
                 {collections.map((collection) => (
                   <option
                     key={collection.id}
                     value={collection.id}
-                    className="bg-slate-900 text-slate-100"
+                    className="bg-surface text-ink"
                   >
                     {collection.name}
                   </option>
@@ -158,7 +158,7 @@ export function SaveRequestModal({
           {error && (
             <div
               role="alert"
-              className="rounded border border-rose-500/30 bg-rose-950/40 px-3 py-2 text-xs text-rose-200"
+              className="rounded border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/40 dark:text-rose-200"
             >
               {error}
             </div>
@@ -169,7 +169,7 @@ export function SaveRequestModal({
               type="button"
               disabled={busy}
               onClick={onCancel}
-              className="rounded border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded border border-line-strong bg-elevated px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
             >
               Cancel
             </button>
