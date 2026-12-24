@@ -109,6 +109,14 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Show a quick hover/focus preview or tooltip indicating the resolved value (or why it is unresolved) without breaking text selection, cursor alignment, or editing performance.
   - Tests covering placeholder tokenization, resolution status classification (resolved, dynamic, unresolved), and edge cases (nested/malformed braces, disabled variables, empty active environment).
 
+- [x] **Slice 17: Request tabs**
+  - Allow opening multiple requests from various collections simultaneously in a scrollable tab bar.
+  - Clicking a request in the sidebar opens it in a new tab (or focuses its existing tab if already open).
+  - Creating a new request (`+` / `New`, creating inside a collection, duplicating, or Save As on a saved request) opens in a new tab.
+  - Display each tab title as `Collection / Request` for saved requests (dynamically updated on rename) and `Unsaved Request` for unsaved scratchpad tabs.
+  - Track unsaved state, editor sub-tab, and response state per tab, with per-tab close confirmation (`×` / middle-click) when dirty and a fresh empty tab when the last tab is closed.
+  - Auto-save persists all dirty saved tabs independently (and flushes all dirty saved tabs on app close, workspace switch, or export).
+  - Tests covering tab lifecycle, title formatting, duplicate-focus, dirty tracking, and multi-tab auto-save.
 ---
 
 ## Future (Unscoped)

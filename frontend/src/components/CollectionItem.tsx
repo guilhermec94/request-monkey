@@ -4,6 +4,7 @@ import type {
   SavedRequestSummary,
 } from "../../bindings/github.com/guilhermec94/request-monkey/services";
 import { getMethodTextClass } from "./RequestPanel";
+import { makeSavedRequestKey } from "../utils/requestTabs";
 
 interface CollectionItemProps {
   collection: CollectionSummary;
@@ -17,7 +18,7 @@ interface CollectionItemProps {
   onRequestDeleteCollection: (collection: CollectionSummary) => void;
   activeCollectionId: string | null;
   activeRequestId: string | null;
-  activeRequestDirty: boolean;
+  dirtyRequestKeys: ReadonlySet<string>;
   onSelectRequest: (
     collectionId: string,
     requestId: string,
@@ -51,7 +52,7 @@ export function CollectionItem({
   onRequestDeleteCollection,
   activeCollectionId,
   activeRequestId,
-  activeRequestDirty,
+  dirtyRequestKeys,
   onSelectRequest,
   onCreateRequest,
   onRenameRequest,
@@ -437,6 +438,9 @@ export function CollectionItem({
                 const isActive =
                   activeCollectionId === collection.id &&
                   activeRequestId === request.id;
+                const isRequestDirty = dirtyRequestKeys.has(
+                  makeSavedRequestKey(collection.id, request.id)
+                );
 
                 if (isRenaming) {
                   return (
@@ -524,7 +528,7 @@ export function CollectionItem({
                         {request.method}
                       </span>
                       <span className="truncate text-xs">{request.name}</span>
-                      {isActive && activeRequestDirty && (
+                      {isRequestDirty && (
                         <span
                           aria-label="Unsaved changes"
                           title="Unsaved changes"

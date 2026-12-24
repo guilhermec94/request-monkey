@@ -26,6 +26,7 @@ import {
 } from "./MultipartTable";
 import { VariableInput } from "./VariableInput";
 import type { VariableResolutionContext } from "../utils/interpolation";
+import type { RequestSubTab } from "../utils/requestTabs";
 
 export const HTTP_METHODS = [
   "GET",
@@ -53,7 +54,6 @@ export const RAW_BODY_TYPES = [
 export type HTTPMethod = (typeof HTTP_METHODS)[number];
 export type BodyMode = (typeof BODY_MODES)[number]["value"];
 export type RawBodyType = (typeof RAW_BODY_TYPES)[number]["value"];
-type RequestTab = "params" | "headers" | "body" | "auth";
 
 export interface RequestDraft {
   method: HTTPMethod;
@@ -253,9 +253,11 @@ function getRawPlaceholder(rawType: RawBodyType): string {
 }
 
 interface RequestPanelProps {
-  editorSessionId: number;
+  editorSessionId: string;
   draft: RequestDraft;
   onChange: (updater: (prev: RequestDraft) => RequestDraft) => void;
+  activeSubTab: RequestSubTab;
+  onChangeActiveSubTab: (tab: RequestSubTab) => void;
   activeCollectionName: string | null;
   activeRequestName: string | null;
   isSavedRequest: boolean;
@@ -283,6 +285,8 @@ export function RequestPanel({
   editorSessionId,
   draft,
   onChange,
+  activeSubTab,
+  onChangeActiveSubTab,
   activeCollectionName,
   activeRequestName,
   isSavedRequest,
@@ -305,8 +309,6 @@ export function RequestPanel({
   onSend,
   onCancel,
 }: RequestPanelProps) {
-  const [activeRequestTab, setActiveRequestTab] =
-    useState<RequestTab>("params");
   const [rawFormatError, setRawFormatError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -417,7 +419,7 @@ export function RequestPanel({
           <button
             type="button"
             onClick={onNewRequest}
-            title="Start a new unsaved request"
+            title="Open a new unsaved request tab"
             className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 hover:text-slate-100"
           >
             New
@@ -579,10 +581,10 @@ export function RequestPanel({
           <button
             type="button"
             role="tab"
-            aria-selected={activeRequestTab === "params"}
-            onClick={() => setActiveRequestTab("params")}
+            aria-selected={activeSubTab === "params"}
+            onClick={() => onChangeActiveSubTab("params")}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
-              activeRequestTab === "params"
+              activeSubTab === "params"
                 ? "border-blue-500 text-slate-100"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
@@ -597,10 +599,10 @@ export function RequestPanel({
           <button
             type="button"
             role="tab"
-            aria-selected={activeRequestTab === "headers"}
-            onClick={() => setActiveRequestTab("headers")}
+            aria-selected={activeSubTab === "headers"}
+            onClick={() => onChangeActiveSubTab("headers")}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
-              activeRequestTab === "headers"
+              activeSubTab === "headers"
                 ? "border-blue-500 text-slate-100"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
@@ -615,10 +617,10 @@ export function RequestPanel({
           <button
             type="button"
             role="tab"
-            aria-selected={activeRequestTab === "body"}
-            onClick={() => setActiveRequestTab("body")}
+            aria-selected={activeSubTab === "body"}
+            onClick={() => onChangeActiveSubTab("body")}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
-              activeRequestTab === "body"
+              activeSubTab === "body"
                 ? "border-blue-500 text-slate-100"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
@@ -644,10 +646,10 @@ export function RequestPanel({
           <button
             type="button"
             role="tab"
-            aria-selected={activeRequestTab === "auth"}
-            onClick={() => setActiveRequestTab("auth")}
+            aria-selected={activeSubTab === "auth"}
+            onClick={() => onChangeActiveSubTab("auth")}
             className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
-              activeRequestTab === "auth"
+              activeSubTab === "auth"
                 ? "border-blue-500 text-slate-100"
                 : "border-transparent text-slate-400 hover:text-slate-200"
             }`}
@@ -663,7 +665,7 @@ export function RequestPanel({
         </div>
 
         <div className="min-h-0 flex-1">
-          {activeRequestTab === "params" ? (
+          {activeSubTab === "params" ? (
             <KeyValueTable
               rows={draft.params}
               onChange={(params) => onChange((prev) => ({ ...prev, params }))}
@@ -674,7 +676,7 @@ export function RequestPanel({
               emptyMessage="No query parameters configured."
               itemLabel="query parameter"
             />
-          ) : activeRequestTab === "headers" ? (
+          ) : activeSubTab === "headers" ? (
             <KeyValueTable
               rows={draft.headers}
               onChange={(headers) => onChange((prev) => ({ ...prev, headers }))}
@@ -685,7 +687,7 @@ export function RequestPanel({
               emptyMessage="No request headers configured."
               itemLabel="request header"
             />
-          ) : activeRequestTab === "auth" ? (
+          ) : activeSubTab === "auth" ? (
             <AuthEditor
               auth={draft.auth}
               onChange={(auth) => onChange((prev) => ({ ...prev, auth }))}
@@ -787,6 +789,7 @@ export function RequestPanel({
                   </div>
                 ) : draft.bodyMode === "raw" ? (
                   <CodeEditor
+                    key={editorSessionId}
                     value={draft.rawBody}
                     onChange={(next) => {
                       onChange((prev) => ({ ...prev, rawBody: next }));

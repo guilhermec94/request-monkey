@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AUTO_SAVE_DELAY_MS, AutoSaveController } from "./autoSave.ts";
+import {
+  AUTO_SAVE_DELAY_MS,
+  AutoSaveController,
+  MultiTabAutoSaveController,
+} from "./autoSave.ts";
 
 class FakeScheduler {
   now = 0;
@@ -314,5 +318,182 @@ describe("AutoSaveController", () => {
     assert.equal(h.saves[0].snapshot, "v1");
     assert.equal(h.saves[1].snapshot, "v2");
     assert.equal(h.isDirty(), false);
+  });
+});
+
+function createMultiTabHarness(options = {}) {
+  const scheduler = new FakeScheduler();
+  const saves = [];
+  const tabs = new Map(
+    (
+      options.tabs ?? [
+        {
+          tabId: "tab-a",
+          target: { collectionId: "col-1", requestId: "req-a", name: "Req A" },
+          baseline: "a0",
+          draft: "a0",
+        },
+        {
+          tabId: "tab-b",
+          target: { collectionId: "col-2", requestId: "req-b", name: "Req B" },
+          baseline: "b0",
+          draft: "b0",
+        },
+        {
+          tabId: "tab-scratch",
+          target: null,
+          baseline: "s0",
+          draft: "s0",
+        },
+      ]
+    ).map((t) => [t.tabId, { ...t }])
+  );
+  let nextSaveHandler = options.performSave ?? null;
+
+  const getPendingCandidate = (tabId) => {
+    const tab = tabs.get(tabId);
+    if (!tab || !tab.target || tab.draft === tab.baseline) {
+      return null;
+    }
+    return {
+      tabId: tab.tabId,
+      target: { ...tab.target },
+      snapshot: tab.draft,
+      payload: { url: tab.draft, name: tab.target.name },
+    };
+  };
+
+  const controller = new MultiTabAutoSaveController({
+    delayMs: options.delayMs ?? AUTO_SAVE_DELAY_MS,
+    initialEnabled: options.initialEnabled ?? true,
+    scheduler,
+    getPendingCandidate,
+    getAllPendingCandidates: () => {
+      const list = [];
+      for (const tabId of tabs.keys()) {
+        const c = getPendingCandidate(tabId);
+        if (c) {
+          list.push(c);
+        }
+      }
+      return list;
+    },
+    performSave: async (candidate) => {
+      saves.push(candidate);
+      if (nextSaveHandler) {
+        await nextSaveHandler(candidate);
+      }
+      const tab = tabs.get(candidate.tabId);
+      if (
+        tab &&
+        tab.target &&
+        tab.target.collectionId === candidate.target.collectionId &&
+        tab.target.requestId === candidate.target.requestId
+      ) {
+        tab.baseline = candidate.snapshot;
+      }
+    },
+  });
+
+  return {
+    scheduler,
+    saves,
+    tabs,
+    controller,
+    edit(tabId, nextValue) {
+      const tab = tabs.get(tabId);
+      tab.draft = nextValue;
+      controller.notifyChange(tabId);
+    },
+    isDirty(tabId) {
+      const tab = tabs.get(tabId);
+      return tab.draft !== tab.baseline;
+    },
+  };
+}
+
+describe("MultiTabAutoSaveController", () => {
+  it("auto-saves all dirty saved tabs independently while skipping unsaved scratchpad tabs", async () => {
+    const h = createMultiTabHarness();
+
+    h.edit("tab-a", "a1");
+    await h.scheduler.advanceBy(2000);
+    h.edit("tab-b", "b1");
+    h.edit("tab-scratch", "s1");
+
+    assert.equal(h.controller.hasPendingTimer("tab-a"), true);
+    assert.equal(h.controller.hasPendingTimer("tab-b"), true);
+    assert.equal(h.controller.hasPendingTimer("tab-scratch"), false);
+
+    // At t=5000ms, tab-a saves; tab-b still has 2000ms left.
+    await h.scheduler.advanceBy(3000);
+    assert.equal(h.saves.length, 1);
+    assert.equal(h.saves[0].tabId, "tab-a");
+    assert.equal(h.isDirty("tab-a"), false);
+    assert.equal(h.isDirty("tab-b"), true);
+
+    // At t=7000ms, tab-b saves; scratchpad tab remains unsaved.
+    await h.scheduler.advanceBy(2000);
+    assert.equal(h.saves.length, 2);
+    assert.equal(h.saves[1].tabId, "tab-b");
+    assert.equal(h.isDirty("tab-b"), false);
+    assert.equal(h.isDirty("tab-scratch"), true);
+  });
+
+  it("flushes all dirty saved tabs via flushAll and isolates per-tab save errors", async () => {
+    const h = createMultiTabHarness({
+      performSave: async (candidate) => {
+        if (candidate.tabId === "tab-a") {
+          throw new Error("tab-a failed");
+        }
+      },
+    });
+
+    h.edit("tab-a", "a1");
+    h.edit("tab-b", "b1");
+    h.edit("tab-scratch", "s1");
+
+    const ok = await h.controller.flushAll();
+    assert.equal(ok, false);
+    assert.equal(h.saves.length, 2);
+    assert.equal(h.isDirty("tab-a"), true);
+    assert.equal(h.isDirty("tab-b"), false);
+    assert.equal(h.isDirty("tab-scratch"), true);
+  });
+
+  it("re-schedules all dirty saved tabs when auto-save is re-enabled", async () => {
+    const h = createMultiTabHarness({ initialEnabled: false });
+
+    h.edit("tab-a", "a1");
+    h.edit("tab-b", "b1");
+    assert.equal(h.controller.hasPendingTimer(), false);
+
+    h.controller.setEnabled(true);
+    assert.equal(h.controller.hasPendingTimer("tab-a"), true);
+    assert.equal(h.controller.hasPendingTimer("tab-b"), true);
+
+    await h.scheduler.advanceBy(AUTO_SAVE_DELAY_MS);
+    assert.equal(h.saves.length, 2);
+    assert.equal(h.isDirty("tab-a"), false);
+    assert.equal(h.isDirty("tab-b"), false);
+  });
+
+  it("cancels only the manually saved tab timer without canceling other dirty tabs", async () => {
+    const h = createMultiTabHarness();
+
+    h.edit("tab-a", "a1");
+    h.edit("tab-b", "b1");
+    await h.scheduler.advanceBy(1000);
+
+    const saved = await h.controller.saveManual("tab-a");
+    assert.equal(saved, true);
+    assert.equal(h.isDirty("tab-a"), false);
+    assert.equal(h.controller.hasPendingTimer("tab-a"), false);
+    assert.equal(h.controller.hasPendingTimer("tab-b"), true);
+
+    await h.scheduler.advanceBy(4000);
+    assert.equal(h.saves.length, 2);
+    assert.equal(h.saves[1].tabId, "tab-b");
+    assert.equal(h.isDirty("tab-b"), false);
   });
 });

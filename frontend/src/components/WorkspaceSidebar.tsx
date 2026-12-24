@@ -15,7 +15,7 @@ interface WorkspaceSidebarProps {
   onToggleCollectionExpand: (collectionId: string) => void;
   activeCollectionId: string | null;
   activeRequestId: string | null;
-  activeRequestDirty: boolean;
+  dirtyRequestKeys: ReadonlySet<string>;
   isLoading: boolean;
   isPickingWorkspace: boolean;
   isImporting: boolean;
@@ -68,7 +68,7 @@ export function WorkspaceSidebar({
   onToggleCollectionExpand,
   activeCollectionId,
   activeRequestId,
-  activeRequestDirty,
+  dirtyRequestKeys,
   isLoading,
   isPickingWorkspace,
   isImporting,
@@ -357,7 +357,7 @@ export function WorkspaceSidebar({
                     onRequestDeleteCollection={onRequestDeleteCollection}
                     activeCollectionId={activeCollectionId}
                     activeRequestId={activeRequestId}
-                    activeRequestDirty={activeRequestDirty}
+                    dirtyRequestKeys={dirtyRequestKeys}
                     onSelectRequest={onSelectRequest}
                     onCreateRequest={onCreateRequest}
                     onRenameRequest={onRenameRequest}

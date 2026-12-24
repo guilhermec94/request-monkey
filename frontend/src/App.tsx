@@ -39,20 +39,40 @@ import {
   toSaveRequestInput,
   type RequestDraft,
 } from "./components/RequestPanel";
+import {
+  RequestTabBar,
+  type RequestTabBarItem,
+} from "./components/RequestTabBar";
 import { ResponsePanel } from "./components/ResponsePanel";
 import { SaveRequestModal } from "./components/SaveRequestModal";
 import { WorkspacePromptModal } from "./components/WorkspacePromptModal";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar";
 import {
   AUTO_SAVE_DELAY_MS,
-  AutoSaveController,
-  type AutoSaveCandidate,
+  MultiTabAutoSaveController,
+  type MultiTabAutoSaveCandidate,
 } from "./utils/autoSave";
 import { extractErrorMessage, isDialogCancelledError } from "./utils/errors";
 import {
   buildVariableResolutionContext,
   findUnresolvedVariables,
 } from "./utils/interpolation";
+import {
+  closeRequestTab,
+  closeTabsMatching,
+  createRequestTab,
+  findTabBySavedRef,
+  formatTabTitle,
+  getDirtyCollectionIds,
+  getDirtyRequestKeys,
+  getDirtyTabs,
+  isTabDirty,
+  openNewRequestTab,
+  openSavedRequestTab,
+  type RequestSubTab,
+  type RequestTabItem,
+  type SavedRequestRef,
+} from "./utils/requestTabs";
 import { matchAppShortcut } from "./utils/shortcuts";
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -75,44 +95,60 @@ const INITIAL_WORKSPACE_STATE: WorkspaceState = {
   activeEnvironmentId: "",
 };
 
-interface ActiveSavedRef {
-  collectionId: string;
-  requestId: string;
-  name: string;
-}
+type AppRequestTab = RequestTabItem<RequestDraft, HTTPResponse>;
 
 type PendingDiscardAction =
   | {
-      type: "open-request";
-      collectionId: string;
-      requestId: string;
-      requestName: string;
+      type: "close-tab";
+      tabId: string;
+      tabTitle: string;
     }
-  | { type: "new-request" }
-  | { type: "switch-workspace" };
+  | {
+      type: "switch-workspace";
+      dirtyTabTitles: string[];
+    };
 
 function App() {
-  const [initialEditorState] = useState(() => {
-    const initialDraft = createEmptyRequestDraft();
-    return {
-      draft: initialDraft,
-      snapshot: serializeRequestDraft(initialDraft),
-    };
-  });
+  const nextTabCounterRef = useRef(1);
 
-  const [draft, setDraft] = useState<RequestDraft>(initialEditorState.draft);
-  const [baselineSnapshot, setBaselineSnapshot] = useState<string>(
-    initialEditorState.snapshot
-  );
-  const [activeSavedRef, setActiveSavedRef] = useState<ActiveSavedRef | null>(
-    null
-  );
-  const [editorSessionId, setEditorSessionId] = useState(0);
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "saved" | "error">(
-    "idle"
-  );
-  const [saveError, setSaveError] = useState<string | null>(null);
+  function createEmptyTab(): AppRequestTab {
+    const id = `tab-${nextTabCounterRef.current++}`;
+    const emptyDraft = createEmptyRequestDraft();
+    return createRequestTab<RequestDraft, HTTPResponse>({
+      id,
+      draft: emptyDraft,
+      snapshot: serializeRequestDraft(emptyDraft),
+      savedRef: null,
+    });
+  }
+
+  function createSavedTab(
+    collectionId: string,
+    req: SavedRequest,
+    initialSaveStatus: "idle" | "saved" = "idle"
+  ): AppRequestTab {
+    const id = `tab-${nextTabCounterRef.current++}`;
+    const nextDraft = savedRequestToDraft(req);
+    const nextSnapshot = serializeRequestDraft(nextDraft);
+    const tab = createRequestTab<RequestDraft, HTTPResponse>({
+      id,
+      draft: nextDraft,
+      snapshot: nextSnapshot,
+      savedRef: {
+        collectionId,
+        requestId: req.id,
+        name: req.name,
+      },
+    });
+    return initialSaveStatus === "idle"
+      ? tab
+      : { ...tab, saveStatus: initialSaveStatus };
+  }
+
+  const [initialTab] = useState<AppRequestTab>(() => createEmptyTab());
+  const [tabs, setTabs] = useState<AppRequestTab[]>(() => [initialTab]);
+  const [activeTabId, setActiveTabId] = useState<string>(() => initialTab.id);
+
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(true);
   const [isUpdatingAutoSave, setIsUpdatingAutoSave] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH);
@@ -124,10 +160,7 @@ function App() {
     startWidth: number;
   } | null>(null);
 
-  const [isLoading, setIsLoading] = useState(false);
-  const [response, setResponse] = useState<HTTPResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const activeRequestId = useRef(0);
+  const activeHttpRunIdRef = useRef(0);
 
   const [workspaceLoading, setWorkspaceLoading] = useState(true);
   const [workspaceState, setWorkspaceState] = useState<WorkspaceState>(
@@ -150,9 +183,10 @@ function App() {
   } | null>(null);
   const [isDeletingRequest, setIsDeletingRequest] = useState(false);
 
-  const [saveModalMode, setSaveModalMode] = useState<"save" | "save-as" | null>(
-    null
-  );
+  const [saveModalState, setSaveModalState] = useState<{
+    mode: "save" | "save-as";
+    tabId: string;
+  } | null>(null);
   const [saveModalError, setSaveModalError] = useState<string | null>(null);
   const [isSubmittingSaveModal, setIsSubmittingSaveModal] = useState(false);
 
@@ -169,59 +203,139 @@ function App() {
   const [importModalState, setImportModalState] =
     useState<ImportModalState | null>(null);
 
+  const tabsRef = useRef<AppRequestTab[]>(tabs);
+  tabsRef.current = tabs;
+  const activeTabIdRef = useRef<string>(activeTabId);
+  activeTabIdRef.current = activeTabId;
+  const autoSaveEnabledRef = useRef(autoSaveEnabled);
+  autoSaveEnabledRef.current = autoSaveEnabled;
+  const isFlushingRef = useRef(false);
+
+  function applyTabsState(nextTabs: AppRequestTab[], nextActiveId?: string) {
+    tabsRef.current = nextTabs;
+    setTabs(nextTabs);
+    if (nextActiveId !== undefined) {
+      activeTabIdRef.current = nextActiveId;
+      setActiveTabId(nextActiveId);
+    }
+  }
+
+  function updateTabById(
+    tabId: string,
+    updater: (tab: AppRequestTab) => AppRequestTab
+  ) {
+    const next = tabsRef.current.map((tab) =>
+      tab.id === tabId ? updater(tab) : tab
+    );
+    tabsRef.current = next;
+    setTabs(next);
+  }
+
   const collections = workspaceState.collections ?? [];
   const environments = workspaceState.environments ?? [];
   const activeEnvironmentId = workspaceState.activeEnvironmentId ?? "";
   const workspaceReady = workspaceState.status === "ready";
-  const currentSnapshot = useMemo(() => serializeRequestDraft(draft), [draft]);
-  const isDirty = currentSnapshot !== baselineSnapshot;
   const canSaveToWorkspace = workspaceReady && collections.length > 0;
 
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const currentSnapshotRef = useRef(currentSnapshot);
-  currentSnapshotRef.current = currentSnapshot;
-  const baselineSnapshotRef = useRef(baselineSnapshot);
-  baselineSnapshotRef.current = baselineSnapshot;
-  const activeSavedRefCurrent = useRef(activeSavedRef);
-  activeSavedRefCurrent.current = activeSavedRef;
-  const autoSaveEnabledRef = useRef(autoSaveEnabled);
-  autoSaveEnabledRef.current = autoSaveEnabled;
-  const isFlushingNavigationRef = useRef(false);
+  const activeTab = useMemo(
+    () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0],
+    [tabs, activeTabId]
+  );
+
+  const activeSavedRef = activeTab.savedRef;
+  const isDirty = isTabDirty(activeTab);
+
+  const collectionNameById = useMemo(
+    () => new Map(collections.map((c) => [c.id, c.name])),
+    [collections]
+  );
+
+  function getTabDisplayTitle(tab: AppRequestTab): string {
+    const collectionName = tab.savedRef
+      ? collectionNameById.get(tab.savedRef.collectionId) ?? null
+      : null;
+    return formatTabTitle(tab.savedRef, collectionName);
+  }
+
+  const activeCollectionName = activeSavedRef
+    ? collectionNameById.get(activeSavedRef.collectionId) ?? null
+    : null;
+
+  const dirtyRequestKeys = useMemo(() => getDirtyRequestKeys(tabs), [tabs]);
+  const dirtyCollectionIds = useMemo(() => getDirtyCollectionIds(tabs), [tabs]);
+
+  const tabBarItems = useMemo<RequestTabBarItem[]>(
+    () =>
+      tabs.map((tab) => {
+        const colName = tab.savedRef
+          ? collectionNameById.get(tab.savedRef.collectionId) ?? null
+          : null;
+        return {
+          id: tab.id,
+          method: tab.draft.method,
+          title: formatTabTitle(tab.savedRef, colName),
+          isSaved: tab.savedRef !== null,
+          isDirty: isTabDirty(tab),
+          isSaving: tab.isSaving,
+          hasSaveError: tab.saveStatus === "error",
+          saveError: tab.saveError,
+          isLoading: tab.isLoading,
+        };
+      }),
+    [tabs, collectionNameById]
+  );
+
+  const buildCandidateForTab = (
+    tab: AppRequestTab | undefined
+  ): MultiTabAutoSaveCandidate<SaveRequestInput> | null => {
+    if (!tab || !tab.savedRef || !isTabDirty(tab)) {
+      return null;
+    }
+    return {
+      tabId: tab.id,
+      target: { ...tab.savedRef },
+      snapshot: tab.snapshot,
+      payload: toSaveRequestInput(tab.savedRef.name, tab.draft),
+    };
+  };
 
   const performSavedRequestUpdateRef = useRef<
-    (candidate: AutoSaveCandidate<SaveRequestInput>) => Promise<void>
+    (candidate: MultiTabAutoSaveCandidate<SaveRequestInput>) => Promise<void>
   >(async () => {});
 
-  const autoSaveControllerRef = useRef<AutoSaveController<SaveRequestInput> | null>(
+  const autoSaveControllerRef = useRef<MultiTabAutoSaveController<SaveRequestInput> | null>(
     null
   );
   if (autoSaveControllerRef.current === null) {
-    autoSaveControllerRef.current = new AutoSaveController<SaveRequestInput>({
-      delayMs: AUTO_SAVE_DELAY_MS,
-      initialEnabled: true,
-      getPendingCandidate: () => {
-        const target = activeSavedRefCurrent.current;
-        if (!target) {
-          return null;
-        }
-        const snapshot = currentSnapshotRef.current;
-        if (snapshot === baselineSnapshotRef.current) {
-          return null;
-        }
-        return {
-          target: { ...target },
-          snapshot,
-          payload: toSaveRequestInput(target.name, draftRef.current),
-        };
-      },
-      performSave: (candidate) => performSavedRequestUpdateRef.current(candidate),
-    });
+    autoSaveControllerRef.current =
+      new MultiTabAutoSaveController<SaveRequestInput>({
+        delayMs: AUTO_SAVE_DELAY_MS,
+        initialEnabled: true,
+        getPendingCandidate: (tabId) => {
+          const tab = tabsRef.current.find((t) => t.id === tabId);
+          return buildCandidateForTab(tab);
+        },
+        getAllPendingCandidates: () => {
+          const candidates: MultiTabAutoSaveCandidate<SaveRequestInput>[] = [];
+          for (const tab of tabsRef.current) {
+            const candidate = buildCandidateForTab(tab);
+            if (candidate) {
+              candidates.push(candidate);
+            }
+          }
+          return candidates;
+        },
+        performSave: (candidate) =>
+          performSavedRequestUpdateRef.current(candidate),
+      });
   }
 
   performSavedRequestUpdateRef.current = async (candidate) => {
-    setIsSaving(true);
-    setSaveError(null);
+    updateTabById(candidate.tabId, (tab) => ({
+      ...tab,
+      isSaving: true,
+      saveError: null,
+    }));
 
     try {
       await WorkspaceService.UpdateRequest(
@@ -230,22 +344,22 @@ function App() {
         candidate.payload
       );
 
-      const currentTarget = activeSavedRefCurrent.current;
-      const stillOnTarget =
-        currentTarget !== null &&
-        currentTarget.collectionId === candidate.target.collectionId &&
-        currentTarget.requestId === candidate.target.requestId;
-
-      if (stillOnTarget) {
-        baselineSnapshotRef.current = candidate.snapshot;
-        setBaselineSnapshot(candidate.snapshot);
-        if (currentSnapshotRef.current === candidate.snapshot) {
-          setSaveStatus("saved");
-        } else {
-          setSaveStatus("idle");
+      updateTabById(candidate.tabId, (tab) => {
+        const stillMatchesTarget =
+          tab.savedRef !== null &&
+          tab.savedRef.collectionId === candidate.target.collectionId &&
+          tab.savedRef.requestId === candidate.target.requestId;
+        if (!stillMatchesTarget) {
+          return { ...tab, isSaving: false };
         }
-        setSaveError(null);
-      }
+        return {
+          ...tab,
+          baselineSnapshot: candidate.snapshot,
+          isSaving: false,
+          saveStatus: tab.snapshot === candidate.snapshot ? "saved" : "idle",
+          saveError: null,
+        };
+      });
 
       try {
         await refreshCollections();
@@ -255,31 +369,25 @@ function App() {
         );
       }
     } catch (err: unknown) {
-      const currentTarget = activeSavedRefCurrent.current;
-      const stillOnTarget =
-        currentTarget !== null &&
-        currentTarget.collectionId === candidate.target.collectionId &&
-        currentTarget.requestId === candidate.target.requestId;
-
-      if (stillOnTarget) {
-        setSaveStatus("error");
-        setSaveError(extractErrorMessage(err, "Failed to save request."));
-      }
+      const message = extractErrorMessage(err, "Failed to save request.");
+      updateTabById(candidate.tabId, (tab) => {
+        const stillMatchesTarget =
+          tab.savedRef !== null &&
+          tab.savedRef.collectionId === candidate.target.collectionId &&
+          tab.savedRef.requestId === candidate.target.requestId;
+        if (!stillMatchesTarget) {
+          return { ...tab, isSaving: false };
+        }
+        return {
+          ...tab,
+          isSaving: false,
+          saveStatus: "error",
+          saveError: message,
+        };
+      });
       throw err;
-    } finally {
-      setIsSaving(false);
     }
   };
-
-  const activeCollectionName = useMemo(() => {
-    if (!activeSavedRef) {
-      return null;
-    }
-    return (
-      collections.find((c) => c.id === activeSavedRef.collectionId)?.name ??
-      null
-    );
-  }, [activeSavedRef, collections]);
 
   const activeEnvironment = useMemo(
     () => environments.find((env) => env.id === activeEnvironmentId) ?? null,
@@ -296,8 +404,8 @@ function App() {
   );
 
   const unresolvedVariables = useMemo(
-    () => findUnresolvedVariables(draft, activeEnvironment?.variables),
-    [draft, activeEnvironment]
+    () => findUnresolvedVariables(activeTab.draft, activeEnvironment?.variables),
+    [activeTab.draft, activeEnvironment]
   );
 
   const workspacePromptOpen =
@@ -308,7 +416,7 @@ function App() {
 
   const anyModalOpen =
     workspacePromptOpen ||
-    saveModalMode !== null ||
+    saveModalState !== null ||
     pendingDeleteCollection !== null ||
     pendingDeleteRequest !== null ||
     pendingDiscardAction !== null ||
@@ -482,15 +590,6 @@ function App() {
 
   useEffect(() => {
     const controller = autoSaveControllerRef.current;
-    if (!controller) {
-      return;
-    }
-    controller.setEnabled(autoSaveEnabled);
-    controller.notifyChange();
-  }, [autoSaveEnabled, currentSnapshot, baselineSnapshot, activeSavedRef]);
-
-  useEffect(() => {
-    const controller = autoSaveControllerRef.current;
     return () => {
       controller?.dispose();
     };
@@ -500,7 +599,7 @@ function App() {
     const unsubscribe = Events.On(EVENT_BEFORE_CLOSE, () => {
       void (async () => {
         try {
-          await autoSaveControllerRef.current?.flush();
+          await autoSaveControllerRef.current?.flushAll();
         } finally {
           await Events.Emit(EVENT_CLOSE_READY, null);
         }
@@ -511,89 +610,134 @@ function App() {
     };
   }, []);
 
-  function updateDraft(updater: (prev: RequestDraft) => RequestDraft) {
-    setDraft(updater);
-    setSaveStatus("idle");
-    setSaveError(null);
+  function updateActiveDraft(updater: (prev: RequestDraft) => RequestDraft) {
+    const tabId = activeTabIdRef.current;
+    updateTabById(tabId, (tab) => {
+      const nextDraft = updater(tab.draft);
+      const nextSnapshot = serializeRequestDraft(nextDraft);
+      return {
+        ...tab,
+        draft: nextDraft,
+        snapshot: nextSnapshot,
+        saveStatus: "idle",
+        saveError: null,
+      };
+    });
+    autoSaveControllerRef.current?.notifyChange(tabId);
   }
 
-  function resetResponseState() {
-    if (isLoading) {
+  function updateActiveSubTab(nextSubTab: RequestSubTab) {
+    const tabId = activeTabIdRef.current;
+    updateTabById(tabId, (tab) => ({
+      ...tab,
+      activeSubTab: nextSubTab,
+    }));
+  }
+
+  function cancelInFlightHttpRequestIfAny(targetTabs?: AppRequestTab[]) {
+    const list = targetTabs ?? tabsRef.current;
+    if (list.some((t) => t.isLoading)) {
+      activeHttpRunIdRef.current += 1;
       void HTTPService.CancelRequest().catch(() => {
-        // Ignore transport errors when cancelling in-flight request on navigation.
+        // Ignore transport errors when cancelling in-flight request.
       });
     }
-    activeRequestId.current += 1;
-    setIsLoading(false);
-    setResponse(null);
-    setError(null);
   }
 
-  function loadSavedRequestIntoEditor(
-    collectionId: string,
-    req: SavedRequest
-  ) {
-    autoSaveControllerRef.current?.cancelPending();
-    resetResponseState();
-    const nextDraft = savedRequestToDraft(req);
-    const nextSnapshot = serializeRequestDraft(nextDraft);
-    const nextRef: ActiveSavedRef = {
-      collectionId,
-      requestId: req.id,
-      name: req.name,
-    };
-    draftRef.current = nextDraft;
-    currentSnapshotRef.current = nextSnapshot;
-    baselineSnapshotRef.current = nextSnapshot;
-    activeSavedRefCurrent.current = nextRef;
-    setDraft(nextDraft);
-    setBaselineSnapshot(nextSnapshot);
-    setActiveSavedRef(nextRef);
-    setEditorSessionId((prev) => prev + 1);
-    setSaveStatus("idle");
-    setSaveError(null);
+  function resetAllTabsToSingleEmpty() {
+    autoSaveControllerRef.current?.cancelAll();
+    cancelInFlightHttpRequestIfAny();
+    const fresh = createEmptyTab();
+    applyTabsState([fresh], fresh.id);
   }
 
-  function resetEditorToEmpty() {
-    autoSaveControllerRef.current?.cancelPending();
-    resetResponseState();
-    const emptyDraft = createEmptyRequestDraft();
-    const emptySnapshot = serializeRequestDraft(emptyDraft);
-    draftRef.current = emptyDraft;
-    currentSnapshotRef.current = emptySnapshot;
-    baselineSnapshotRef.current = emptySnapshot;
-    activeSavedRefCurrent.current = null;
-    setDraft(emptyDraft);
-    setBaselineSnapshot(emptySnapshot);
-    setActiveSavedRef(null);
-    setEditorSessionId((prev) => prev + 1);
-    setSaveStatus("idle");
-    setSaveError(null);
+  function handleSelectTab(tabId: string) {
+    if (activeTabIdRef.current === tabId) {
+      return;
+    }
+    if (!tabsRef.current.some((t) => t.id === tabId)) {
+      return;
+    }
+    activeTabIdRef.current = tabId;
+    setActiveTabId(tabId);
   }
 
-  async function flushAutoSaveIfApplicable(): Promise<boolean> {
-    if (isFlushingNavigationRef.current) {
+  function performCloseTab(tabId: string) {
+    const closingTab = tabsRef.current.find((t) => t.id === tabId);
+    if (!closingTab) {
+      return;
+    }
+    autoSaveControllerRef.current?.cancelTab(tabId);
+    if (closingTab.isLoading) {
+      cancelInFlightHttpRequestIfAny([closingTab]);
+    }
+    const result = closeRequestTab(
+      tabsRef.current,
+      activeTabIdRef.current,
+      tabId,
+      createEmptyTab
+    );
+    applyTabsState(result.tabs, result.activeTabId);
+  }
+
+  async function handleRequestCloseTab(tabId: string) {
+    const tab = tabsRef.current.find((t) => t.id === tabId);
+    if (!tab) {
+      return;
+    }
+
+    const controller = autoSaveControllerRef.current;
+    const dirty = isTabDirty(tab);
+    const saving = controller?.isSaving(tabId) ?? false;
+
+    if (!dirty && !saving) {
+      performCloseTab(tabId);
+      return;
+    }
+
+    if (autoSaveEnabledRef.current && tab.savedRef !== null && controller) {
+      const flushed = await controller.flushTab(tabId);
+      if (!flushed) {
+        // Focus the tab so the user sees its Save failed indicator/error.
+        handleSelectTab(tabId);
+        return;
+      }
+      const latest = tabsRef.current.find((t) => t.id === tabId);
+      if (!latest || !isTabDirty(latest)) {
+        performCloseTab(tabId);
+        return;
+      }
+    }
+
+    handleSelectTab(tabId);
+    setPendingDiscardAction({
+      type: "close-tab",
+      tabId,
+      tabTitle: getTabDisplayTitle(tab),
+    });
+  }
+
+  async function flushAllAutoSavesIfApplicable(): Promise<boolean> {
+    if (isFlushingRef.current) {
       return false;
     }
     const controller = autoSaveControllerRef.current;
-    if (!controller) {
-      return true;
-    }
-    if (!autoSaveEnabledRef.current || activeSavedRefCurrent.current === null) {
-      return true;
-    }
-    const hasPendingChanges =
-      currentSnapshotRef.current !== baselineSnapshotRef.current ||
-      controller.isSaving();
-    if (!hasPendingChanges) {
+    if (!controller || !autoSaveEnabledRef.current) {
       return true;
     }
 
-    isFlushingNavigationRef.current = true;
+    const hasPending =
+      tabsRef.current.some((t) => t.savedRef !== null && isTabDirty(t)) ||
+      controller.isSaving();
+    if (!hasPending) {
+      return true;
+    }
+
+    isFlushingRef.current = true;
     try {
-      return await controller.flush();
+      return await controller.flushAll();
     } finally {
-      isFlushingNavigationRef.current = false;
+      isFlushingRef.current = false;
     }
   }
 
@@ -752,7 +896,7 @@ function App() {
           activeEnvironmentId: nextState.activeEnvironmentId ?? "",
         });
         setExpandedCollectionIds(new Set());
-        resetEditorToEmpty();
+        resetAllTabsToSingleEmpty();
         setPromptDismissed(false);
       }
     } catch (err: unknown) {
@@ -767,16 +911,16 @@ function App() {
   }
 
   async function handleRequestSelectWorkspace() {
-    if (isDirty) {
-      if (autoSaveEnabled && activeSavedRef !== null) {
-        const flushed = await flushAutoSaveIfApplicable();
-        if (!flushed) {
-          return;
-        }
-        void performSelectWorkspace();
-        return;
-      }
-      setPendingDiscardAction({ type: "switch-workspace" });
+    const flushed = await flushAllAutoSavesIfApplicable();
+    if (!flushed) {
+      return;
+    }
+    const remainingDirty = getDirtyTabs(tabsRef.current);
+    if (remainingDirty.length > 0) {
+      setPendingDiscardAction({
+        type: "switch-workspace",
+        dirtyTabTitles: remainingDirty.map((t) => getTabDisplayTitle(t)),
+      });
       return;
     }
     void performSelectWorkspace();
@@ -820,11 +964,13 @@ function App() {
     }
 
     const deletedId = pendingDeleteCollection.id;
-    const affectsActive =
-      activeSavedRefCurrent.current?.collectionId === deletedId;
-    if (affectsActive) {
-      autoSaveControllerRef.current?.cancelPending();
+    const affectedTabs = tabsRef.current.filter(
+      (t) => t.savedRef?.collectionId === deletedId
+    );
+    for (const tab of affectedTabs) {
+      autoSaveControllerRef.current?.cancelTab(tab.id);
     }
+
     setIsDeletingCollection(true);
     setWorkspaceError(null);
     try {
@@ -838,13 +984,21 @@ function App() {
         next.delete(deletedId);
         return next;
       });
-      if (activeSavedRefCurrent.current?.collectionId === deletedId) {
-        resetEditorToEmpty();
+
+      const closed = closeTabsMatching(
+        tabsRef.current,
+        activeTabIdRef.current,
+        (t) => t.savedRef?.collectionId === deletedId,
+        createEmptyTab
+      );
+      if (closed.removedTabs.length > 0) {
+        cancelInFlightHttpRequestIfAny(closed.removedTabs);
+        applyTabsState(closed.tabs, closed.activeTabId);
       }
       setPendingDeleteCollection(null);
     } catch (err: unknown) {
-      if (affectsActive) {
-        autoSaveControllerRef.current?.notifyChange();
+      for (const tab of affectedTabs) {
+        autoSaveControllerRef.current?.notifyChange(tab.id);
       }
       setWorkspaceError(
         extractErrorMessage(err, "Failed to delete collection.")
@@ -855,11 +1009,23 @@ function App() {
     }
   }
 
-  async function performOpenRequest(collectionId: string, requestId: string) {
+  async function handleSelectRequest(collectionId: string, requestId: string) {
+    const existing = findTabBySavedRef(
+      tabsRef.current,
+      collectionId,
+      requestId
+    );
+    if (existing) {
+      handleSelectTab(existing.id);
+      return;
+    }
+
     setWorkspaceError(null);
     try {
       const req = await WorkspaceService.GetRequest(collectionId, requestId);
-      loadSavedRequestIntoEditor(collectionId, req);
+      const nextTab = createSavedTab(collectionId, req);
+      const opened = openSavedRequestTab(tabsRef.current, nextTab);
+      applyTabsState(opened.tabs, opened.activeTabId);
     } catch (err: unknown) {
       setWorkspaceError(
         extractErrorMessage(err, "Failed to open saved request.")
@@ -867,53 +1033,10 @@ function App() {
     }
   }
 
-  async function handleSelectRequest(
-    collectionId: string,
-    requestId: string,
-    requestName: string
-  ) {
-    if (
-      activeSavedRef?.collectionId === collectionId &&
-      activeSavedRef.requestId === requestId
-    ) {
-      return;
-    }
-
-    if (isDirty) {
-      if (autoSaveEnabled && activeSavedRef !== null) {
-        const flushed = await flushAutoSaveIfApplicable();
-        if (!flushed) {
-          return;
-        }
-        await performOpenRequest(collectionId, requestId);
-        return;
-      }
-      setPendingDiscardAction({
-        type: "open-request",
-        collectionId,
-        requestId,
-        requestName,
-      });
-      return;
-    }
-
-    await performOpenRequest(collectionId, requestId);
-  }
-
-  async function handleNewRequest() {
-    if (isDirty) {
-      if (autoSaveEnabled && activeSavedRef !== null) {
-        const flushed = await flushAutoSaveIfApplicable();
-        if (!flushed) {
-          return;
-        }
-        resetEditorToEmpty();
-        return;
-      }
-      setPendingDiscardAction({ type: "new-request" });
-      return;
-    }
-    resetEditorToEmpty();
+  function handleNewRequest() {
+    const nextTab = createEmptyTab();
+    const opened = openNewRequestTab(tabsRef.current, nextTab);
+    applyTabsState(opened.tabs, opened.activeTabId);
   }
 
   async function handleCreateRequest(
@@ -921,10 +1044,6 @@ function App() {
     name: string
   ): Promise<boolean> {
     setWorkspaceError(null);
-    let canSwitchToCreated = !isDirty;
-    if (isDirty && autoSaveEnabled && activeSavedRef !== null) {
-      canSwitchToCreated = await flushAutoSaveIfApplicable();
-    }
 
     try {
       const created = await WorkspaceService.CreateRequest(collectionId, {
@@ -949,9 +1068,9 @@ function App() {
       });
       await refreshCollections();
       expandCollection(collectionId);
-      if (canSwitchToCreated) {
-        loadSavedRequestIntoEditor(collectionId, created);
-      }
+      const nextTab = createSavedTab(collectionId, created);
+      const opened = openSavedRequestTab(tabsRef.current, nextTab);
+      applyTabsState(opened.tabs, opened.activeTabId);
       return true;
     } catch (err: unknown) {
       setWorkspaceError(extractErrorMessage(err, "Failed to create request."));
@@ -972,22 +1091,18 @@ function App() {
         name
       );
       await refreshCollections();
-      if (
-        activeSavedRefCurrent.current?.collectionId === collectionId &&
-        activeSavedRefCurrent.current?.requestId === requestId
-      ) {
-        activeSavedRefCurrent.current = {
-          ...activeSavedRefCurrent.current,
-          name: renamed.name,
-        };
-      }
-      setActiveSavedRef((prev) =>
-        prev &&
-        prev.collectionId === collectionId &&
-        prev.requestId === requestId
-          ? { ...prev, name: renamed.name }
-          : prev
+
+      const nextTabs = tabsRef.current.map((tab) =>
+        tab.savedRef &&
+        tab.savedRef.collectionId === collectionId &&
+        tab.savedRef.requestId === requestId
+          ? {
+              ...tab,
+              savedRef: { ...tab.savedRef, name: renamed.name },
+            }
+          : tab
       );
+      applyTabsState(nextTabs);
       return true;
     } catch (err: unknown) {
       setWorkspaceError(extractErrorMessage(err, "Failed to rename request."));
@@ -1000,10 +1115,6 @@ function App() {
     requestId: string
   ): Promise<void> {
     setWorkspaceError(null);
-    let canSwitchToDuplicated = !isDirty;
-    if (isDirty && autoSaveEnabled && activeSavedRef !== null) {
-      canSwitchToDuplicated = await flushAutoSaveIfApplicable();
-    }
 
     try {
       const duplicated = await WorkspaceService.DuplicateRequest(
@@ -1013,9 +1124,9 @@ function App() {
       );
       await refreshCollections();
       expandCollection(collectionId);
-      if (canSwitchToDuplicated) {
-        loadSavedRequestIntoEditor(collectionId, duplicated);
-      }
+      const nextTab = createSavedTab(collectionId, duplicated);
+      const opened = openSavedRequestTab(tabsRef.current, nextTab);
+      applyTabsState(opened.tabs, opened.activeTabId);
     } catch (err: unknown) {
       setWorkspaceError(
         extractErrorMessage(err, "Failed to duplicate request.")
@@ -1029,27 +1140,37 @@ function App() {
     }
 
     const { collection, request } = pendingDeleteRequest;
-    const affectsActive =
-      activeSavedRefCurrent.current?.collectionId === collection.id &&
-      activeSavedRefCurrent.current?.requestId === request.id;
-    if (affectsActive) {
-      autoSaveControllerRef.current?.cancelPending();
+    const affectedTabs = tabsRef.current.filter(
+      (t) =>
+        t.savedRef?.collectionId === collection.id &&
+        t.savedRef?.requestId === request.id
+    );
+    for (const tab of affectedTabs) {
+      autoSaveControllerRef.current?.cancelTab(tab.id);
     }
+
     setIsDeletingRequest(true);
     setWorkspaceError(null);
     try {
       await WorkspaceService.DeleteRequest(collection.id, request.id);
       await refreshCollections();
-      if (
-        activeSavedRefCurrent.current?.collectionId === collection.id &&
-        activeSavedRefCurrent.current?.requestId === request.id
-      ) {
-        resetEditorToEmpty();
+
+      const closed = closeTabsMatching(
+        tabsRef.current,
+        activeTabIdRef.current,
+        (t) =>
+          t.savedRef?.collectionId === collection.id &&
+          t.savedRef?.requestId === request.id,
+        createEmptyTab
+      );
+      if (closed.removedTabs.length > 0) {
+        cancelInFlightHttpRequestIfAny(closed.removedTabs);
+        applyTabsState(closed.tabs, closed.activeTabId);
       }
       setPendingDeleteRequest(null);
     } catch (err: unknown) {
-      if (affectsActive) {
-        autoSaveControllerRef.current?.notifyChange();
+      for (const tab of affectedTabs) {
+        autoSaveControllerRef.current?.notifyChange(tab.id);
       }
       setWorkspaceError(extractErrorMessage(err, "Failed to delete request."));
       setPendingDeleteRequest(null);
@@ -1059,36 +1180,54 @@ function App() {
   }
 
   async function handleSave() {
-    if (!activeSavedRef) {
-      if (isSaving) {
+    const current = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+    if (!current) {
+      return;
+    }
+
+    if (!current.savedRef) {
+      if (current.isSaving) {
         return;
       }
       if (canSaveToWorkspace) {
         setSaveModalError(null);
-        setSaveModalMode("save");
+        setSaveModalState({ mode: "save", tabId: current.id });
       }
       return;
     }
 
-    await autoSaveControllerRef.current?.saveManual();
+    await autoSaveControllerRef.current?.saveManual(current.id);
   }
 
   function handleOpenSaveAs() {
-    if (!canSaveToWorkspace || isSaving) {
+    const current = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+    if (!current || !canSaveToWorkspace || current.isSaving) {
       return;
     }
     setSaveModalError(null);
-    setSaveModalMode("save-as");
+    setSaveModalState({ mode: "save-as", tabId: current.id });
   }
 
   async function handleConfirmSaveModal(collectionId: string, name: string) {
-    if (isSubmittingSaveModal) {
+    if (isSubmittingSaveModal || !saveModalState) {
       return;
     }
 
-    autoSaveControllerRef.current?.cancelPending();
-    const snapshotBeingSaved = currentSnapshot;
-    const payload = toSaveRequestInput(name, draft);
+    const sourceTab = tabsRef.current.find(
+      (t) => t.id === saveModalState.tabId
+    );
+    if (!sourceTab) {
+      setSaveModalState(null);
+      return;
+    }
+
+    const isSaveAs = saveModalState.mode === "save-as";
+    if (!isSaveAs) {
+      autoSaveControllerRef.current?.cancelTab(sourceTab.id);
+    }
+
+    const snapshotBeingSaved = sourceTab.snapshot;
+    const payload = toSaveRequestInput(name, sourceTab.draft);
 
     setIsSubmittingSaveModal(true);
     setSaveModalError(null);
@@ -1100,18 +1239,27 @@ function App() {
       );
       await refreshCollections();
       expandCollection(collectionId);
-      const nextRef: ActiveSavedRef = {
-        collectionId,
-        requestId: created.id,
-        name: created.name,
-      };
-      activeSavedRefCurrent.current = nextRef;
-      baselineSnapshotRef.current = snapshotBeingSaved;
-      setActiveSavedRef(nextRef);
-      setBaselineSnapshot(snapshotBeingSaved);
-      setSaveStatus("saved");
-      setSaveError(null);
-      setSaveModalMode(null);
+
+      if (isSaveAs && sourceTab.savedRef !== null) {
+        const copyTab = createSavedTab(collectionId, created, "saved");
+        const opened = openSavedRequestTab(tabsRef.current, copyTab);
+        applyTabsState(opened.tabs, opened.activeTabId);
+      } else {
+        const nextRef: SavedRequestRef = {
+          collectionId,
+          requestId: created.id,
+          name: created.name,
+        };
+        updateTabById(sourceTab.id, (tab) => ({
+          ...tab,
+          savedRef: nextRef,
+          baselineSnapshot: snapshotBeingSaved,
+          saveStatus: tab.snapshot === snapshotBeingSaved ? "saved" : "idle",
+          saveError: null,
+        }));
+      }
+
+      setSaveModalState(null);
     } catch (err: unknown) {
       setSaveModalError(extractErrorMessage(err, "Failed to save request."));
     } finally {
@@ -1127,11 +1275,8 @@ function App() {
     }
 
     switch (action.type) {
-      case "open-request":
-        void performOpenRequest(action.collectionId, action.requestId);
-        break;
-      case "new-request":
-        resetEditorToEmpty();
+      case "close-tab":
+        performCloseTab(action.tabId);
         break;
       case "switch-workspace":
         void performSelectWorkspace();
@@ -1167,40 +1312,65 @@ function App() {
   }, [anyModalOpen]);
 
   async function handleSend() {
-    if (isLoading || draft.url.trim() === "") {
+    const targetTabId = activeTabIdRef.current;
+    const targetTab = tabsRef.current.find((t) => t.id === targetTabId);
+    if (!targetTab || targetTab.isLoading || targetTab.draft.url.trim() === "") {
       return;
     }
 
-    const requestId = activeRequestId.current + 1;
-    activeRequestId.current = requestId;
+    const runId = activeHttpRunIdRef.current + 1;
+    activeHttpRunIdRef.current = runId;
 
-    setIsLoading(true);
-    setError(null);
-    setResponse(null);
+    // HTTPService cancels any previous global in-flight request when a new one starts.
+    const nextTabs = tabsRef.current.map((tab) => {
+      if (tab.id === targetTabId) {
+        return {
+          ...tab,
+          isLoading: true,
+          response: null,
+          responseError: null,
+        };
+      }
+      if (tab.isLoading) {
+        return {
+          ...tab,
+          isLoading: false,
+        };
+      }
+      return tab;
+    });
+    applyTabsState(nextTabs);
 
     try {
-      const result = await HTTPService.SendRequest(toHTTPRequestPayload(draft));
-      if (activeRequestId.current === requestId) {
-        setResponse(result);
+      const result = await HTTPService.SendRequest(
+        toHTTPRequestPayload(targetTab.draft)
+      );
+      if (activeHttpRunIdRef.current === runId) {
+        updateTabById(targetTabId, (tab) => ({
+          ...tab,
+          isLoading: false,
+          response: result,
+          responseError: null,
+        }));
       }
     } catch (err: unknown) {
-      if (activeRequestId.current === requestId) {
-        setError(
-          extractErrorMessage(
-            err,
-            "An unexpected error occurred while sending the request."
-          )
+      if (activeHttpRunIdRef.current === runId) {
+        const message = extractErrorMessage(
+          err,
+          "An unexpected error occurred while sending the request."
         );
-      }
-    } finally {
-      if (activeRequestId.current === requestId) {
-        setIsLoading(false);
+        updateTabById(targetTabId, (tab) => ({
+          ...tab,
+          isLoading: false,
+          responseError: message,
+        }));
       }
     }
   }
 
   function handleCancel() {
-    if (!isLoading) {
+    const current = tabsRef.current.find((t) => t.id === activeTabIdRef.current);
+    if (!current || !current.isLoading) {
       return;
     }
     void HTTPService.CancelRequest().catch(() => {
@@ -1214,9 +1384,7 @@ function App() {
     if (!workspaceReady) {
       return;
     }
-    if (isDirty && autoSaveEnabled && activeSavedRef !== null) {
-      await flushAutoSaveIfApplicable();
-    }
+    await flushAllAutoSavesIfApplicable();
     setExportInitialTarget(target);
     setExportModalOpen(true);
   }
@@ -1313,45 +1481,51 @@ function App() {
           count > 0
             ? ` and its ${count} saved ${count === 1 ? "request" : "requests"}`
             : "";
-        const isActiveCol =
-          activeSavedRef?.collectionId === pendingDeleteCollection.id;
-        const activePart = isActiveCol
-          ? isDirty
-            ? " The currently open request belongs to this collection and its unsaved changes will be discarded."
-            : " The currently open request belongs to this collection and will be cleared from the editor."
-          : "";
-        return `Are you sure you want to delete "${pendingDeleteCollection.name}"${reqPart}? This permanently removes its JSON file from your workspace folder.${activePart}`;
+        const affectedTabs = tabs.filter(
+          (t) => t.savedRef?.collectionId === pendingDeleteCollection.id
+        );
+        const affectedDirtyCount = affectedTabs.filter(isTabDirty).length;
+        const openPart =
+          affectedTabs.length > 0
+            ? affectedDirtyCount > 0
+              ? ` ${affectedTabs.length} open ${
+                  affectedTabs.length === 1 ? "tab belongs" : "tabs belong"
+                } to this collection (${affectedDirtyCount} with unsaved changes) and will be closed.`
+              : ` ${affectedTabs.length} open ${
+                  affectedTabs.length === 1 ? "tab belongs" : "tabs belong"
+                } to this collection and will be closed.`
+            : "";
+        return `Are you sure you want to delete "${pendingDeleteCollection.name}"${reqPart}? This permanently removes its JSON file from your workspace folder.${openPart}`;
       })()
     : "";
 
   const deleteRequestDescription = pendingDeleteRequest
     ? (() => {
-        const isActiveReq =
-          activeSavedRef?.collectionId ===
-            pendingDeleteRequest.collection.id &&
-          activeSavedRef?.requestId === pendingDeleteRequest.request.id;
-        const activePart = isActiveReq
-          ? isDirty
-            ? " This request is currently open with unsaved changes and will be cleared from the editor."
-            : " This request is currently open and will be cleared from the editor."
+        const openTab = findTabBySavedRef(
+          tabs,
+          pendingDeleteRequest.collection.id,
+          pendingDeleteRequest.request.id
+        );
+        const openPart = openTab
+          ? isTabDirty(openTab)
+            ? " This request is currently open in a tab with unsaved changes and will be closed."
+            : " This request is currently open in a tab and will be closed."
           : "";
-        return `Are you sure you want to delete "${pendingDeleteRequest.request.name}" from "${pendingDeleteRequest.collection.name}"?${activePart}`;
+        return `Are you sure you want to delete "${pendingDeleteRequest.request.name}" from "${pendingDeleteRequest.collection.name}"?${openPart}`;
       })()
     : "";
 
   const discardDescription = pendingDiscardAction
-    ? pendingDiscardAction.type === "open-request"
-      ? `You have unsaved changes in ${
-          activeSavedRef ? `"${activeSavedRef.name}"` : "the current request"
-        }. Discard them and open "${pendingDiscardAction.requestName}"?`
-      : pendingDiscardAction.type === "new-request"
-        ? `You have unsaved changes in ${
-            activeSavedRef ? `"${activeSavedRef.name}"` : "the current request"
-          }. Discard them and start a new request?`
-        : `You have unsaved changes in ${
-            activeSavedRef ? `"${activeSavedRef.name}"` : "the current request"
-          }. Discard them and switch workspace?`
+    ? pendingDiscardAction.type === "close-tab"
+      ? `You have unsaved changes in "${pendingDiscardAction.tabTitle}". Discard them and close this tab?`
+      : pendingDiscardAction.dirtyTabTitles.length === 1
+        ? `You have unsaved changes in "${pendingDiscardAction.dirtyTabTitles[0]}". Discard them and switch workspace?`
+        : `You have unsaved changes in ${pendingDiscardAction.dirtyTabTitles.length} open tabs (${pendingDiscardAction.dirtyTabTitles.join(", ")}). Discard them and switch workspace?`
     : "";
+
+  const saveModalSourceTab = saveModalState
+    ? tabs.find((t) => t.id === saveModalState.tabId) ?? null
+    : null;
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
@@ -1400,7 +1574,7 @@ function App() {
             onClick={() => void handleToggleAutoSave()}
             title={
               autoSaveEnabled
-                ? "Auto-save is on (saves dirty requests after 5s of inactivity)"
+                ? "Auto-save is on (saves all dirty saved tabs after 5s of inactivity)"
                 : "Auto-save is off (use Ctrl+S or Save button to save)"
             }
             className="inline-flex cursor-pointer items-center gap-2 rounded border border-slate-700 bg-slate-800/70 px-2.5 py-1 text-xs text-slate-300 transition-colors hover:border-slate-600 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
@@ -1489,7 +1663,7 @@ function App() {
           onToggleCollectionExpand={handleToggleCollectionExpand}
           activeCollectionId={activeSavedRef?.collectionId ?? null}
           activeRequestId={activeSavedRef?.requestId ?? null}
-          activeRequestDirty={isDirty}
+          dirtyRequestKeys={dirtyRequestKeys}
           isLoading={workspaceLoading}
           isPickingWorkspace={isPickingWorkspace}
           isImporting={isImporting}
@@ -1506,8 +1680,8 @@ function App() {
             })
           }
           onRequestDeleteCollection={setPendingDeleteCollection}
-          onSelectRequest={(collectionId, requestId, requestName) =>
-            void handleSelectRequest(collectionId, requestId, requestName)
+          onSelectRequest={(collectionId, requestId) =>
+            void handleSelectRequest(collectionId, requestId)
           }
           onCreateRequest={handleCreateRequest}
           onRenameRequest={handleRenameRequest}
@@ -1546,41 +1720,52 @@ function App() {
 
         {/* Request & Response Area */}
         <main className="flex min-w-0 flex-1 flex-col">
+          <RequestTabBar
+            tabs={tabBarItems}
+            activeTabId={activeTab.id}
+            onSelectTab={handleSelectTab}
+            onCloseTab={(tabId) => void handleRequestCloseTab(tabId)}
+            onNewTab={handleNewRequest}
+          />
           <RequestPanel
-            editorSessionId={editorSessionId}
-            draft={draft}
-            onChange={updateDraft}
+            editorSessionId={activeTab.id}
+            draft={activeTab.draft}
+            onChange={updateActiveDraft}
+            activeSubTab={activeTab.activeSubTab}
+            onChangeActiveSubTab={updateActiveSubTab}
             activeCollectionName={activeCollectionName}
             activeRequestName={activeSavedRef?.name ?? null}
             isSavedRequest={activeSavedRef !== null}
             isDirty={isDirty}
-            isSaving={isSaving}
-            saveStatus={saveStatus}
-            saveError={saveError}
+            isSaving={activeTab.isSaving}
+            saveStatus={activeTab.saveStatus}
+            saveError={activeTab.saveError}
             onDismissSaveError={() => {
-              setSaveError(null);
-              if (saveStatus === "error") {
-                setSaveStatus("idle");
-              }
+              const tabId = activeTab.id;
+              updateTabById(tabId, (tab) => ({
+                ...tab,
+                saveError: null,
+                saveStatus: tab.saveStatus === "error" ? "idle" : tab.saveStatus,
+              }));
             }}
             workspaceReady={workspaceReady}
             canSaveToWorkspace={canSaveToWorkspace}
             onSave={() => void handleSave()}
             onSaveAs={handleOpenSaveAs}
-            onNewRequest={() => void handleNewRequest()}
+            onNewRequest={handleNewRequest}
             activeEnvironmentName={activeEnvironment?.name ?? null}
             variableContext={variableContext}
             unresolvedVariables={unresolvedVariables}
             canManageEnvironments={workspaceReady}
             onOpenEnvironments={() => setEnvironmentModalOpen(true)}
-            isLoading={isLoading}
+            isLoading={activeTab.isLoading}
             onSend={() => void handleSend()}
             onCancel={handleCancel}
           />
           <ResponsePanel
-            isLoading={isLoading}
-            response={response}
-            error={error}
+            isLoading={activeTab.isLoading}
+            response={activeTab.response}
+            error={activeTab.responseError}
           />
         </main>
       </div>
@@ -1598,16 +1783,16 @@ function App() {
       />
 
       <SaveRequestModal
-        open={saveModalMode !== null}
-        mode={saveModalMode === "save-as" ? "save-as" : "save"}
+        open={saveModalState !== null}
+        mode={saveModalState?.mode === "save-as" ? "save-as" : "save"}
         collections={collections}
         initialName={
-          saveModalMode === "save-as" && activeSavedRef
-            ? `${activeSavedRef.name} (copy)`
+          saveModalState?.mode === "save-as" && saveModalSourceTab?.savedRef
+            ? `${saveModalSourceTab.savedRef.name} (copy)`
             : ""
         }
         initialCollectionId={
-          activeSavedRef?.collectionId ?? collections[0]?.id ?? ""
+          saveModalSourceTab?.savedRef?.collectionId ?? collections[0]?.id ?? ""
         }
         busy={isSubmittingSaveModal}
         error={saveModalError}
@@ -1615,7 +1800,7 @@ function App() {
           void handleConfirmSaveModal(collectionId, name)
         }
         onCancel={() => {
-          setSaveModalMode(null);
+          setSaveModalState(null);
           setSaveModalError(null);
         }}
       />
@@ -1679,7 +1864,7 @@ function App() {
         environments={environments}
         activeEnvironmentId={activeEnvironmentId}
         initialTarget={exportInitialTarget}
-        unsavedCollectionId={isDirty ? activeSavedRef?.collectionId ?? null : null}
+        unsavedCollectionIds={dirtyCollectionIds}
         onExportCollection={handleExportCollection}
         onExportEnvironment={handleExportEnvironment}
         onExportBundle={handleExportBundle}

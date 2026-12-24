@@ -25,7 +25,7 @@ interface ExportModalProps {
   environments: Environment[];
   activeEnvironmentId: string;
   initialTarget: ExportModalInitialTarget | null;
-  unsavedCollectionId: string | null;
+  unsavedCollectionIds: ReadonlySet<string>;
   onExportCollection: (
     collectionId: string,
     destPath: string
@@ -71,7 +71,7 @@ export function ExportModal({
   environments,
   activeEnvironmentId,
   initialTarget,
-  unsavedCollectionId,
+  unsavedCollectionIds,
   onExportCollection,
   onExportEnvironment,
   onExportBundle,
@@ -228,9 +228,9 @@ export function ExportModal({
   ]);
 
   const showUnsavedCollectionNote =
-    unsavedCollectionId !== null &&
     (mode === "collection" || mode === "bundle") &&
-    selectedCollectionId === unsavedCollectionId;
+    selectedCollectionId !== "" &&
+    unsavedCollectionIds.has(selectedCollectionId);
 
   if (!open) {
     return null;

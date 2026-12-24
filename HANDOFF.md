@@ -1,36 +1,35 @@
 # Handoff
 
-- **Last completed slice:** Slice 16 — Inline variable highlighting (v2)
-- **Commit:** committed (`feat: add inline variable highlighting across request editors`; previous: `feat: add Postman Collection v2.1 importer`)
+- **Last completed slice:** Slice 17 — Request tabs (v2)
+- **Commit:** committed (`feat: add multi-tab request editor with per-tab state and auto-save`; previous: `chore: use per-user Windows installer and add MIT license`)
 - **Current state:**
-  - **v1 MVP (Slices 01–13)** and **v2 Slices 14–16** in `docs/BACKLOG.md` are complete and verified.
-  - **Slice 16:**
-    - `frontend/src/utils/interpolation.ts` + `frontend/src/utils/interpolation.test.mjs`: Added shared placeholder tokenization (`tokenizeVariables`), variable resolution context & classification (`buildVariableResolutionContext`, `resolveVariableInfo`, matching Go's dynamic-first precedence and last-enabled-wins map semantics), caret offset lookup (`findVariableTokenAtOffset`), and preview formatting (`formatVariablePreview`).
-    - `frontend/src/components/VariableTooltip.tsx`: Portal-based, viewport-clamped `pointer-events-none` preview tooltip displaying variable name, status badge (`Resolved · <Env>`, `Dynamic`, `Unresolved`), resolved value (including empty string & long-value truncation), dynamic description, or unresolved reason (`no-environment`, `disabled`, `missing`).
-    - `frontend/src/components/VariableInput.tsx`: Lightweight single-line input wrapping native `<input>` with a pixel-aligned, horizontally scroll-synced backdrop when `{{var}}` tokens exist (plain native `<input>` when no tokens exist or when masked for hidden Basic Auth passwords). Uses emerald (resolved), sky (dynamic), and amber (unresolved) highlights with hover and focus-caret preview tooltips without breaking selection, cursor alignment, or form submission.
-    - `frontend/src/components/variableHighlightExtension.ts` + `frontend/src/components/CodeEditor.tsx`: CodeMirror 6 `ViewPlugin` (`Decoration.mark` over `visibleRanges`), `hoverTooltip`, and collapsed-caret `showTooltip` wired via a `Compartment` only on the raw request body editor (response body viewer untouched).
-    - Wired `VariableResolutionContext` from `frontend/src/App.tsx` through `RequestPanel.tsx` into the URL bar, query params, headers, auth fields (Basic username/unmasked password, Bearer token), urlencoded form fields, multipart text fields (skipping file rows to match Go interpolation), and raw request body editor.
+  - **v1 MVP (Slices 01–13)** and **v2 Slices 14–17** in `docs/BACKLOG.md` are complete and verified.
+  - **Slice 17:**
+    - `frontend/src/utils/requestTabs.ts` + `frontend/src/utils/requestTabs.test.mjs`: Added pure multi-tab state helpers (`RequestTabItem`, `formatTabTitle`, `findTabBySavedRef`, `openSavedRequestTab`, `openNewRequestTab`, `closeRequestTab`, `closeTabsMatching`, `isTabDirty`, `getDirtyTabs`, `getDirtySavedTabs`, `getDirtyRequestKeys`, `getDirtyCollectionIds`).
+    - `frontend/src/utils/autoSave.ts` + `frontend/src/utils/autoSave.test.mjs`: Added `MultiTabAutoSaveController` managing independent per-tab 5s debounce timers, per-tab manual save / flush, and `flushAll()` so auto-save persists all dirty saved tabs across collections without losing edits when switching tabs.
+    - `frontend/src/components/RequestTabBar.tsx`: Scrollable request tab strip displaying HTTP method badge, `Collection / Request` (or `Unsaved Request`) title, per-tab unsaved/saving/error/loading indicators, close (`×` / middle-click) button, and trailing `+` new-tab button.
+    - `frontend/src/App.tsx`, `frontend/src/components/RequestPanel.tsx`, `frontend/src/components/WorkspaceSidebar.tsx`, `frontend/src/components/CollectionItem.tsx`, `frontend/src/components/ExportModal.tsx`: Replaced single-request editor state with per-tab state (draft, baseline, savedRef, sub-tab, save status/error, and response/loading state); clicking a sidebar request opens a new tab (or focuses its existing tab); creating/duplicating/Save As opens in a new tab; per-tab unsaved close warnings and multi-tab delete/workspace-switch warnings; per-request dirty dots across all open tabs in the sidebar; CodeMirror keyed per tab so undo history stays isolated.
   - **Windows installer & license updates:**
     - Added MIT [LICENSE](LICENSE).
     - Updated `build/windows/Taskfile.yml` and `.github/workflows/release.yml` to use per-user NSIS install scope (`INSTALL_SCOPE=user`, installing to `%LOCALAPPDATA%\Programs\RequestMonkey` without an admin UAC prompt).
     - Updated `README.md` with per-user Windows install instructions, SmartScreen / `SHA256SUMS.txt` note, and MIT License link.
-  - Full verification (`go vet ./...`, `go test -count=1 ./...`, `cd frontend && npx tsc --noEmit`, `npm --prefix frontend test` 45/45, `npm --prefix frontend run build`) passes cleanly.
+  - Full verification (`go vet ./...`, `go test -count=1 ./...`, `cd frontend && npx tsc --noEmit`, `npm --prefix frontend test`, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
-  - Kept Basic Auth password unhighlighted while masked (`type="password"`) to avoid leaking characters or breaking bullet alignment; inline highlighting activates when the user clicks `Show`.
-  - Highlighted multipart `type === "text"` keys and values only (leaving `type === "file"` rows unhighlighted to match `internal/httpclient/interpolate.go`).
+  - Clicking a saved request that is already open in a tab focuses that existing tab instead of opening a duplicate, preventing conflicting edits to the same saved request.
+  - Closing a dirty saved tab while auto-save is enabled flushes that tab first before closing (keeping it open and focused if the save fails); closing an unsaved scratchpad tab or closing a dirty tab with auto-save off shows a per-tab discard confirmation dialog.
+  - Closing the last open tab opens a fresh clean `Unsaved Request` tab.
   - Adopted MIT License and switched Windows NSIS installer to per-user scope (`INSTALL_SCOPE=user`); deferred Authenticode code signing for now.
 - **Exact next step:**
-  1. Start Slice 17 (Request tabs) from `docs/BACKLOG.md`.
+  1. All v1 and v2 backlog slices (01–17) in `docs/BACKLOG.md` are complete; confirm next roadmap item (e.g., v3 OpenAPI specification viewer or additional v2 polish).
 - **Relevant files:**
-  - `frontend/src/utils/interpolation.ts`
-  - `frontend/src/utils/interpolation.test.mjs`
-  - `frontend/src/components/VariableTooltip.tsx`
-  - `frontend/src/components/VariableInput.tsx`
-  - `frontend/src/components/variableHighlightExtension.ts`
-  - `frontend/src/components/CodeEditor.tsx`
+  - `frontend/src/utils/requestTabs.ts`
+  - `frontend/src/utils/requestTabs.test.mjs`
+  - `frontend/src/utils/autoSave.ts`
+  - `frontend/src/utils/autoSave.test.mjs`
+  - `frontend/src/components/RequestTabBar.tsx`
   - `frontend/src/components/RequestPanel.tsx`
-  - `frontend/src/components/KeyValueTable.tsx`
-  - `frontend/src/components/MultipartTable.tsx`
-  - `frontend/src/components/AuthEditor.tsx`
+  - `frontend/src/components/WorkspaceSidebar.tsx`
+  - `frontend/src/components/CollectionItem.tsx`
+  - `frontend/src/components/ExportModal.tsx`
   - `frontend/src/App.tsx`
   - `docs/BACKLOG.md`
