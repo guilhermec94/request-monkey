@@ -15,7 +15,8 @@
   - Chose a neutral charcoal dark palette (`#181a1f` canvas / `#20232a` surfaces) paired with a crisp light theme and a persisted Dark/Light toggle (`config.json`, mirrored in `localStorage` to prevent launch flicker).
   - Reused CodeMirror `basicSetup`'s built-in `defaultHighlightStyle` for light mode and `oneDark` + custom charcoal chrome for dark mode so no extra npm dependencies were needed.
 - **Exact next step:**
-  1. Choose and scope the next slice (e.g., begin **v3: OpenAPI specification viewer** from `docs/BACKLOG.md`, or pick any remaining v2 polish items / release a new version).
+  1. Implement **Slice 19 — Postman environment importer** from `docs/BACKLOG.md`.
+  2. Follow in the next session with **Slice 20 — Collection folders & Postman folder tree import**.
 - **Relevant files:**
   - `internal/storage/config.go`
   - `internal/storage/store.go`

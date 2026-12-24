@@ -123,6 +123,18 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Add a full Light theme and a Light/Dark toggle in the top bar, persisted in `config.json` (`GetTheme` / `SetTheme`) with a startup cache to avoid theme flash.
   - Adapt CodeMirror editors, inline `{{variable}}` pills, variable tooltips, scrollbars, HTTP method colors, status badges, and all modals/tables cleanly to both themes.
   - Tests covering Go config persistence/normalization and frontend theme helpers.
+
+- [ ] **Slice 19: Postman environment importer**
+  - Auto-detect Postman Environment JSON files (e.g., `_postman_variable_scope: "environment"` / `{ name, values: [{ key, value, type, enabled }] }`) in the existing native Import flow alongside RequestMonkey JSON and Postman Collection v2.1.
+  - Convert Postman `values` entries into RequestMonkey environment variables (`key`, `value`, `enabled`), handling omitted `enabled` flags (default `true`), non-string values, and reporting clear warnings where relevant (e.g., Postman `secret`-typed variables imported as plain text).
+  - Reuse collision-safe import (new IDs and `(imported)` suffix on name collision) and display imported Postman environments clearly in `ImportResultModal` (with a `Postman Environment` badge and updated supported-formats help text).
+  - Tests covering valid Postman environment imports (enabled/disabled/secret/non-string values), re-import collision handling, format auto-detection alongside native/collection files, and invalid/malformed payloads.
+
+- [ ] **Slice 20: Collection folders & Postman folder tree import**
+  - Extend the collection schema (backward-compatible with existing flat collections on disk and in native v1 exports) to support nested folders inside collections, following Postman's recursive folder/request hierarchy.
+  - Add folder CRUD in Go (`internal/storage`, `services/`) and the sidebar UI: create folder (at collection root or inside another folder), rename folder, delete folder (with confirmation summarizing affected nested items and open tabs), expand/collapse folders, and create/save/Save As/duplicate requests into any folder (or collection root).
+  - Update native RequestMonkey export/import, tab titles / context breadcrumbs, and the **Postman Collection v2.1 importer** so nested Postman folders are preserved as real nested folders instead of being flattened into `Folder / Request Name` prefixes (while keeping folder-level auth inheritance working).
+  - Tests covering nested folder CRUD, cascade deletion, backward-compatible loading of existing flat collections, native export/import round-trip with folders, Postman v2.1 nested folder import + auth inheritance, and frontend folder/tab state helpers.
 ---
 
 ## Future (Unscoped)
