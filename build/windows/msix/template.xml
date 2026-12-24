@@ -8,15 +8,15 @@
         AllowPromptForPassword="false">
     </Settings>
     <Installer
-        Path="request-monkey.exe"
+        Path="rogue-monkey.exe"
         Arguments=""
-        InstallLocation="C:\Program Files\RequestMonkey\RequestMonkey">
+        InstallLocation="C:\Program Files\RogueMonkey\RogueMonkey">
     </Installer>
     <PackageInformation
-        PackageName="RequestMonkey"
-        PackageDisplayName="RequestMonkey"
-        PublisherName="CN=RequestMonkey"
-        PublisherDisplayName="RequestMonkey"
+        PackageName="RogueMonkey"
+        PackageDisplayName="RogueMonkey"
+        PublisherName="CN=RogueMonkey"
+        PublisherDisplayName="RogueMonkey"
         Version="0.1.0.0"
         PackageDescription="Lightweight, local-first desktop HTTP client">
         <Capabilities>
@@ -25,10 +25,10 @@
         </Capabilities>
         <Applications>
             <Application
-                Id="com.requestmonkey.app"
+                Id="com.roguemonkey.app"
                 Description="Lightweight, local-first desktop HTTP client"
-                DisplayName="RequestMonkey"
-                ExecutableName="request-monkey.exe"
+                DisplayName="RogueMonkey"
+                ExecutableName="rogue-monkey.exe"
                 EntryPoint="Windows.FullTrustApplication">
                 
             </Application>
@@ -41,13 +41,13 @@
         </Dependencies>
         <Properties>
             <Framework>false</Framework>
-            <DisplayName>RequestMonkey</DisplayName>
-            <PublisherDisplayName>RequestMonkey</PublisherDisplayName>
+            <DisplayName>RogueMonkey</DisplayName>
+            <PublisherDisplayName>RogueMonkey</PublisherDisplayName>
             <Description>Lightweight, local-first desktop HTTP client</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>
     </PackageInformation>
-    <SaveLocation PackagePath="request-monkey.msix" />
+    <SaveLocation PackagePath="rogue-monkey.msix" />
     <PackageIntegrity>
         <CertificatePath></CertificatePath>
     </PackageIntegrity>

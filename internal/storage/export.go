@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// ExportDocument is the versioned RequestMonkey-native JSON payload for collection,
+// ExportDocument is the versioned Rogue Monkey-native JSON payload for collection,
 // environment, and bundle exports.
 type ExportDocument struct {
 	SchemaVersion int           `json:"schemaVersion"`

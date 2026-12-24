@@ -17,18 +17,18 @@ describe("formatWindowTitle", () => {
   it("shows dirty indicator for an unsaved scratchpad request", () => {
     assert.equal(
       formatWindowTitle({ activeRequestName: null, isDirty: true }),
-      "• Unsaved Request — Request Monkey"
+      "• Unsaved Request — Rogue Monkey"
     );
   });
 
   it("shows saved request name with and without dirty indicator", () => {
     assert.equal(
       formatWindowTitle({ activeRequestName: "List Users", isDirty: false }),
-      "List Users — Request Monkey"
+      "List Users — Rogue Monkey"
     );
     assert.equal(
       formatWindowTitle({ activeRequestName: "List Users", isDirty: true }),
-      "• List Users — Request Monkey"
+      "• List Users — Rogue Monkey"
     );
   });
 });

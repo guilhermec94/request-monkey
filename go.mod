@@ -1,4 +1,4 @@
-module github.com/guilhermec94/request-monkey
+module github.com/guilhermec94/rogue-monkey
 
 go 1.26.0
 

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { ImportResult } from "../../bindings/github.com/guilhermec94/request-monkey/services";
+import type { ImportResult } from "../../bindings/github.com/guilhermec94/rogue-monkey/services";
 import {
   collectImportRenameNotices,
   collectImportWarnings,
@@ -231,7 +231,7 @@ export function ImportResultModal({
                 )}
               </div>
               <p className="text-xs leading-relaxed text-ink-muted">
-                RequestMonkey supports its native JSON export format (
+                Rogue Monkey supports its native JSON export format (
                 <code className="rounded bg-elevated px-1 py-0.5 font-mono text-[11px] text-ink">
                   schemaVersion: 1
                 </code>

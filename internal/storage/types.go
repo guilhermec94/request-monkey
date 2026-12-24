@@ -5,7 +5,7 @@ import "errors"
 const (
 	// SchemaVersion is the current on-disk JSON schema version for collections and environments.
 	SchemaVersion = 1
-	// ExportSchemaVersion is the current JSON schema version for RequestMonkey export files.
+	// ExportSchemaVersion is the current JSON schema version for Rogue Monkey export files.
 	ExportSchemaVersion = 1
 	// CollectionsDirName is the subdirectory inside a workspace where collection JSON files live.
 	CollectionsDirName = "collections"
@@ -13,7 +13,7 @@ const (
 	EnvironmentsDirName = "environments"
 )
 
-// Export document types supported by RequestMonkey's native export format.
+// Export document types supported by Rogue Monkey's native export format.
 const (
 	ExportTypeCollection  = "collection"
 	ExportTypeEnvironment = "environment"
@@ -22,7 +22,7 @@ const (
 
 // Import source formats reported by ImportResult.
 const (
-	ImportFormatRequestMonkey      = "requestmonkey"
+	ImportFormatRogueMonkey        = "roguemonkey"
 	ImportFormatPostmanV21         = "postman-v2.1"
 	ImportFormatPostmanEnvironment = "postman-environment"
 )

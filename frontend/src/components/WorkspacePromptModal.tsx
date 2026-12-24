@@ -66,7 +66,7 @@ export function WorkspacePromptModal({
             >
               {isMissing
                 ? "Your previously selected workspace folder is missing or unavailable. Pick an existing folder or create a new one to continue working with collections."
-                : "RequestMonkey stores your collections as readable JSON files inside a local folder you choose — easy to inspect, back up, or version with Git."}
+                : "Rogue Monkey stores your collections as readable JSON files inside a local folder you choose — easy to inspect, back up, or version with Git."}
             </p>
           </div>
         </div>

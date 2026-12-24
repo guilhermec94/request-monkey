@@ -21,7 +21,7 @@ import {
   type SavedRequest,
   type SavedRequestSummary,
   type WorkspaceState,
-} from "../bindings/github.com/guilhermec94/request-monkey/services";
+} from "../bindings/github.com/guilhermec94/rogue-monkey/services";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import {
   EnvironmentManagerModal,
@@ -1829,7 +1829,7 @@ function App() {
       const picked = await Dialogs.OpenFile({
         Title: "Import Collection or Environment JSON",
         Message:
-          "Choose a RequestMonkey JSON export (collection, environment, or bundle), a Postman Collection v2.1, or a Postman Environment JSON file to import.",
+          "Choose a Rogue Monkey JSON export (collection, environment, or bundle), a Postman Collection v2.1, or a Postman Environment JSON file to import.",
         CanChooseFiles: true,
         CanChooseDirectories: false,
         AllowsMultipleSelection: false,
@@ -2005,7 +2005,7 @@ function App() {
               title={
                 !workspaceReady
                   ? "Select a workspace folder to import"
-                  : "Import a RequestMonkey JSON export, Postman Collection v2.1, or Postman Environment JSON file"
+                  : "Import a Rogue Monkey JSON export, Postman Collection v2.1, or Postman Environment JSON file"
               }
               className="cursor-pointer rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >

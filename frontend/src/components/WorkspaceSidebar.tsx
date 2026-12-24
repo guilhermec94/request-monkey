@@ -3,7 +3,7 @@ import type {
   CollectionSummary,
   FolderSummary,
   SavedRequestSummary,
-} from "../../bindings/github.com/guilhermec94/request-monkey/services";
+} from "../../bindings/github.com/guilhermec94/rogue-monkey/services";
 import {
   evaluateRequestDrop,
   type DraggedRequestPayload,

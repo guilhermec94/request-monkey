@@ -7,8 +7,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/guilhermec94/request-monkey/internal/httpclient"
-	"github.com/guilhermec94/request-monkey/internal/storage"
+	"github.com/guilhermec94/rogue-monkey/internal/httpclient"
+	"github.com/guilhermec94/rogue-monkey/internal/storage"
 )
 
 // HTTPService is a thin Wails v3 service adapter over internal/httpclient.

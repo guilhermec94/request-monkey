@@ -1,7 +1,8 @@
 export type ThemeMode = "dark" | "light";
 
 export const DEFAULT_THEME: ThemeMode = "dark";
-export const THEME_STORAGE_KEY = "request-monkey:theme";
+export const THEME_STORAGE_KEY = "rogue-monkey:theme";
+export const LEGACY_THEME_STORAGE_KEY = "request-monkey:theme";
 
 export function normalizeTheme(value: unknown): ThemeMode {
   if (typeof value !== "string") {
@@ -42,7 +43,10 @@ export function readCachedTheme(
     if (!target) {
       return DEFAULT_THEME;
     }
-    return normalizeTheme(target.getItem(THEME_STORAGE_KEY));
+    const stored =
+      target.getItem(THEME_STORAGE_KEY) ??
+      target.getItem(LEGACY_THEME_STORAGE_KEY);
+    return normalizeTheme(stored);
   } catch {
     return DEFAULT_THEME;
   }

@@ -4,11 +4,11 @@
         <key>CFBundlePackageType</key>
             <string>APPL</string>
         <key>CFBundleName</key>
-            <string>RequestMonkey</string>
+            <string>RogueMonkey</string>
         <key>CFBundleExecutable</key>
-            <string>request-monkey</string>
+            <string>rogue-monkey</string>
         <key>CFBundleIdentifier</key>
-            <string>com.requestmonkey.app</string>
+            <string>com.roguemonkey.app</string>
         <key>CFBundleVersion</key>
             <string>1.4.0</string>
         <key>CFBundleGetInfoString</key>
@@ -22,7 +22,7 @@
         <key>NSHighResolutionCapable</key>
             <string>true</string>
         <key>NSHumanReadableCopyright</key>
-            <string>(c) 2026, RequestMonkey</string>
+            <string>(c) 2026, RogueMonkey</string>
         <key>NSAppTransportSecurity</key>
         <dict>
             <key>NSAllowsLocalNetworking</key>

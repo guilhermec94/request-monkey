@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/guilhermec94/request-monkey/internal/httpclient"
-	"github.com/guilhermec94/request-monkey/internal/storage"
+	"github.com/guilhermec94/rogue-monkey/internal/httpclient"
+	"github.com/guilhermec94/rogue-monkey/internal/storage"
 )
 
 func TestHTTPService_SendRequest(t *testing.T) {
@@ -50,7 +50,7 @@ func TestHTTPService_SendRequest(t *testing.T) {
 			{Key: "ignored", Value: "3", Enabled: false},
 		},
 		Headers: []KeyValue{
-			{Key: "X-Client", Value: "request-monkey", Enabled: true},
+			{Key: "X-Client", Value: "rogue-monkey", Enabled: true},
 			{Key: "X-Disabled", Value: "nope", Enabled: false},
 		},
 		Body: HTTPBody{
@@ -68,8 +68,8 @@ func TestHTTPService_SendRequest(t *testing.T) {
 	if receivedQuery != "added=2&existing=1" {
 		t.Errorf("expected query %q, got %q", "added=2&existing=1", receivedQuery)
 	}
-	if receivedHeader != "request-monkey" {
-		t.Errorf("expected X-Client header %q, got %q", "request-monkey", receivedHeader)
+	if receivedHeader != "rogue-monkey" {
+		t.Errorf("expected X-Client header %q, got %q", "rogue-monkey", receivedHeader)
 	}
 	if receivedDisabledHeader != "" {
 		t.Errorf("expected disabled header to be omitted, got %q", receivedDisabledHeader)

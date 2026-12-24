@@ -4,10 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/png" href="/logo.png" />
-    <title>Request Monkey</title>
+    <title>Rogue Monkey</title>
     <script>
       try {
-        var cached = window.localStorage.getItem("request-monkey:theme");
+        var cached =
+          window.localStorage.getItem("rogue-monkey:theme") ||
+          window.localStorage.getItem("request-monkey:theme");
         var theme = cached === "light" ? "light" : "dark";
         document.documentElement.setAttribute("data-theme", theme);
         document.documentElement.style.colorScheme = theme;

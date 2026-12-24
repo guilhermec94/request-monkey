@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   DEFAULT_THEME,
+  LEGACY_THEME_STORAGE_KEY,
   THEME_STORAGE_KEY,
   normalizeTheme,
   readCachedTheme,
@@ -50,6 +51,11 @@ describe("theme", () => {
     // Corrupt values in storage normalize back to default.
     store.set(THEME_STORAGE_KEY, "invalid-value");
     assert.equal(readCachedTheme(fakeStorage), DEFAULT_THEME);
+
+    // Falls back to legacy request-monkey:theme key when new key is unset.
+    store.clear();
+    store.set(LEGACY_THEME_STORAGE_KEY, "light");
+    assert.equal(readCachedTheme(fakeStorage), "light");
   });
 
   it("handles missing or throwing storage gracefully", () => {

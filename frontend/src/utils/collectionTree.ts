@@ -39,7 +39,7 @@ export interface FlattenedFolderOption {
   pathLabel: string;
 }
 
-export const REQUEST_DRAG_MIME_TYPE = "application/x-request-monkey-request";
+export const REQUEST_DRAG_MIME_TYPE = "application/x-rogue-monkey-request";
 
 export interface DraggedRequestPayload {
   collectionId: string;

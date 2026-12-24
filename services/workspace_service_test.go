@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/guilhermec94/request-monkey/internal/storage"
+	"github.com/guilhermec94/rogue-monkey/internal/storage"
 )
 
 func newTestWorkspaceService(t *testing.T) (*WorkspaceService, string) {

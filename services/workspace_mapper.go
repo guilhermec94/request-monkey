@@ -1,6 +1,6 @@
 package services
 
-import "github.com/guilhermec94/request-monkey/internal/storage"
+import "github.com/guilhermec94/rogue-monkey/internal/storage"
 
 func toWorkspaceState(state storage.WorkspaceState) WorkspaceState {
 	return WorkspaceState{

@@ -40,7 +40,7 @@ type ImportResult struct {
 	Warnings     []string              `json:"warnings"`
 }
 
-// ImportFile reads, validates, and imports a RequestMonkey JSON export file (collection,
+// ImportFile reads, validates, and imports a Rogue Monkey JSON export file (collection,
 // environment, or bundle), a Postman Collection v2.1 JSON file, or a Postman Environment
 // JSON file into the active workspace without overwriting existing items.
 func (s *Store) ImportFile(srcPath string) (ImportResult, error) {
@@ -195,7 +195,7 @@ func parseAndValidateImportDocument(data []byte) (ExportDocument, string, []stri
 		return ExportDocument{}, "", nil, fmt.Errorf("%w: %v", ErrInvalidImportFormat, err)
 	}
 
-	// Detect Postman Collection or Environment format when there is no RequestMonkey schemaVersion.
+	// Detect Postman Collection or Environment format when there is no Rogue Monkey schemaVersion.
 	if _, hasSchemaVersion := topLevel["schemaVersion"]; !hasSchemaVersion {
 		if _, hasInfo := topLevel["info"]; hasInfo {
 			col, env, warnings, err := parseAndConvertPostmanCollection(trimmed)
@@ -279,7 +279,7 @@ func parseAndValidateImportDocument(data []byte) (ExportDocument, string, []stri
 		return ExportDocument{}, "", nil, fmt.Errorf("%w: %q (expected \"collection\", \"environment\", or \"bundle\")", ErrUnsupportedImportType, doc.Type)
 	}
 
-	return doc, ImportFormatRequestMonkey, make([]string, 0), nil
+	return doc, ImportFormatRogueMonkey, make([]string, 0), nil
 }
 
 func validateImportedCollection(col Collection) error {

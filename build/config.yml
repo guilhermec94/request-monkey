@@ -5,11 +5,11 @@ version: '3'
 
 # This information is used to generate the build assets.
 info:
-  companyName: "RequestMonkey" # The name of the company
-  productName: "RequestMonkey" # The name of the application
-  productIdentifier: "com.requestmonkey.app" # The unique product identifier
+  companyName: "RogueMonkey" # The name of the company
+  productName: "RogueMonkey" # The name of the application
+  productIdentifier: "com.roguemonkey.app" # The unique product identifier
   description: "Lightweight, local-first desktop HTTP client" # The application description
-  copyright: "(c) 2026, RequestMonkey" # Copyright text
+  copyright: "(c) 2026, RogueMonkey" # Copyright text
   comments: "Lightweight, local-first desktop HTTP client" # Comments
   version: "1.4.0" # The application version
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)

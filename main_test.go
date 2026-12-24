@@ -9,8 +9,8 @@ import (
 func TestDefaultAppOptions(t *testing.T) {
 	opts := defaultAppOptions(assets)
 
-	if opts.Name != "RequestMonkey" {
-		t.Errorf("expected app Name %q, got %q", "RequestMonkey", opts.Name)
+	if opts.Name != "RogueMonkey" {
+		t.Errorf("expected app Name %q, got %q", "RogueMonkey", opts.Name)
 	}
 	if opts.Description == "" {
 		t.Error("expected non-empty app Description")
@@ -29,8 +29,8 @@ func TestDefaultAppOptions(t *testing.T) {
 func TestDefaultWindowOptions(t *testing.T) {
 	opts := defaultWindowOptions()
 
-	if opts.Title != "Request Monkey" {
-		t.Errorf("expected window Title %q, got %q", "Request Monkey", opts.Title)
+	if opts.Title != "Rogue Monkey" {
+		t.Errorf("expected window Title %q, got %q", "Rogue Monkey", opts.Title)
 	}
 	if opts.MinWidth <= 0 || opts.MinHeight <= 0 {
 		t.Errorf("expected positive minimum dimensions, got %dx%d", opts.MinWidth, opts.MinHeight)

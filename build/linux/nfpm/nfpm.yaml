@@ -3,7 +3,7 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: "request-monkey"
+name: "rogue-monkey"
 arch: ${GOARCH}
 platform: "linux"
 version: "1.4.0"
@@ -11,18 +11,24 @@ section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
 description: "Lightweight, local-first desktop HTTP client"
-vendor: "RequestMonkey"
-homepage: "https://github.com/guilhermec94/request-monkey"
+vendor: "RogueMonkey"
+homepage: "https://github.com/guilhermec94/rogue-monkey"
 license: "MIT"
 release: "1"
 
+# Seamlessly replace legacy RequestMonkey packages on upgrade
+replaces:
+  - request-monkey
+conflicts:
+  - request-monkey
+
 contents:
-  - src: "./bin/request-monkey"
-    dst: "/usr/local/bin/request-monkey"
+  - src: "./bin/rogue-monkey"
+    dst: "/usr/local/bin/rogue-monkey"
   - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/request-monkey.png"
-  - src: "./build/linux/request-monkey.desktop"
-    dst: "/usr/share/applications/request-monkey.desktop"
+    dst: "/usr/share/icons/hicolor/128x128/apps/rogue-monkey.png"
+  - src: "./build/linux/rogue-monkey.desktop"
+    dst: "/usr/share/applications/rogue-monkey.desktop"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:

@@ -28,7 +28,7 @@ type DynamicVarConfig struct {
 	RandomInt func(maxInclusive int) int
 }
 
-// NewDynamicVariableResolver returns a VariableResolver for RequestMonkey's built-in
+// NewDynamicVariableResolver returns a VariableResolver for Rogue Monkey's built-in
 // dynamic variables ($uuid, $timestamp, $isoTimestamp, $randomInt), generating fresh
 // values on every resolution.
 func NewDynamicVariableResolver(cfg DynamicVarConfig) VariableResolver {

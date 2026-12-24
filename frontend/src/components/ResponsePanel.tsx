@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type {
   HTTPHeader,
   HTTPResponse,
-} from "../../bindings/github.com/guilhermec94/request-monkey/services";
+} from "../../bindings/github.com/guilhermec94/rogue-monkey/services";
 import { CodeEditor, type CodeEditorLanguage } from "./CodeEditor";
 import type { ThemeMode } from "../utils/theme";
 

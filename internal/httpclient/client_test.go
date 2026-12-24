@@ -18,7 +18,7 @@ import (
 )
 
 func TestExecute_200OK(t *testing.T) {
-	const payload = `{"status":"ok","message":"hello request-monkey"}`
+	const payload = `{"status":"ok","message":"hello rogue-monkey"}`
 	var receivedMethod string
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

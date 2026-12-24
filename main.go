@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/guilhermec94/request-monkey/internal/httpclient"
-	"github.com/guilhermec94/request-monkey/services"
+	"github.com/guilhermec94/rogue-monkey/internal/httpclient"
+	"github.com/guilhermec94/rogue-monkey/services"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -94,7 +94,7 @@ func defaultAppOptions(assetsFS embed.FS) application.Options {
 	httpService := services.NewHTTPServiceWithWorkspace(httpClient, workspaceService)
 
 	return application.Options{
-		Name:        "RequestMonkey",
+		Name:        "RogueMonkey",
 		Description: "Lightweight, local-first desktop HTTP client",
 		Icon:        appIcon,
 		Services: []application.Service{
@@ -112,7 +112,7 @@ func defaultAppOptions(assetsFS embed.FS) application.Options {
 
 func defaultWindowOptions() application.WebviewWindowOptions {
 	return application.WebviewWindowOptions{
-		Title:            "Request Monkey",
+		Title:            "Rogue Monkey",
 		Width:            1200,
 		Height:           800,
 		MinWidth:         900,

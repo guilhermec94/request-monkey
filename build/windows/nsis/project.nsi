@@ -19,9 +19,9 @@ Unicode true
 ####
 ## The following information is taken from the wails_tools.nsh file, but they can be overwritten here.
 ####
-## !define INFO_PROJECTNAME    "my-project" # Default "request-monkey"
-## !define INFO_COMPANYNAME    "My Company" # Default "RequestMonkey"
-## !define INFO_PRODUCTNAME    "My Product Name" # Default "RequestMonkey"
+## !define INFO_PROJECTNAME    "my-project" # Default "rogue-monkey"
+## !define INFO_COMPANYNAME    "My Company" # Default "RogueMonkey"
+## !define INFO_PRODUCTNAME    "My Product Name" # Default "RogueMonkey"
 ## !define INFO_PRODUCTVERSION "1.0.0"     # Default "0.1.0"
 ## !define INFO_COPYRIGHT      "(c) Now, My Company" # Default "(c) 2026, My Company"
 ###
@@ -45,6 +45,18 @@ Unicode true
     !define DEFAULT_INSTDIR "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
 !endif
 
+# Legacy RequestMonkey identity (used to seamlessly replace older RequestMonkey installations).
+!ifndef LEGACY_PRODUCTNAME
+    !define LEGACY_PRODUCTNAME "RequestMonkey"
+!endif
+!ifndef LEGACY_EXECUTABLE
+    !define LEGACY_EXECUTABLE "request-monkey.exe"
+!endif
+!ifndef LEGACY_UNINST_KEY_NAME
+    !define LEGACY_UNINST_KEY_NAME "RequestMonkeyRequestMonkey"
+!endif
+!define LEGACY_UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${LEGACY_UNINST_KEY_NAME}"
+
 # The version information for this two must consist of 4 parts
 VIProductVersion "${INFO_PRODUCTVERSION}.0"
 VIFileVersion    "${INFO_PRODUCTVERSION}.0"
@@ -64,6 +76,9 @@ ManifestDPIAware true
 Var InstalledVersion
 Var ExistingInstDir
 Var IsExistingInstall
+Var LegacyDetected
+Var LegacyVersion
+Var LegacyInstDir
 Var InstallMode
 Var WelcomeTitle
 Var WelcomeText
@@ -124,9 +139,9 @@ Function TrimTrailingBackslash
 FunctionEnd
 
 # Extracts the install directory from an UninstallString such as:
-#   "C:\Users\Alice\AppData\Local\Programs\RequestMonkey\uninstall.exe"
-#   "C:\Custom\RequestMonkey\uninstall.exe" /S
-#   C:\Custom\RequestMonkey\uninstall.exe
+#   "C:\Users\Alice\AppData\Local\Programs\RogueMonkey\uninstall.exe"
+#   "C:\Custom\RogueMonkey\uninstall.exe" /S
+#   C:\Custom\RogueMonkey\uninstall.exe
 Function ExtractInstDirFromUninstallString
     Exch $R0
     Push $R1
@@ -158,7 +173,8 @@ FunctionEnd
 
 # Shared running-process detection and shutdown logic for installer and uninstaller.
 !macro DEFINE_PROCESS_CHECK UN
-    # Pushes "1" if ${PRODUCT_EXECUTABLE} is currently running or locked in $INSTDIR, otherwise "0".
+    # Pushes "1" if ${PRODUCT_EXECUTABLE} (or legacy ${LEGACY_EXECUTABLE} during migration)
+    # is currently running or locked, otherwise "0".
     Function ${UN}IsAppRunning
         Push $R0
         Push $R1
@@ -183,6 +199,13 @@ FunctionEnd
                         StrCpy $R9 "1"
                         ${ExitDo}
                     ${EndIf}
+                    !if "${UN}" == ""
+                        ${If} $LegacyDetected == "1"
+                        ${AndIf} $R3 == "${LEGACY_EXECUTABLE}"
+                            StrCpy $R9 "1"
+                            ${ExitDo}
+                        ${EndIf}
+                    !endif
                     System::Call 'kernel32::Process32NextW(p R0, p R1) i.R2'
                 ${Loop}
                 System::Free $R1
@@ -201,6 +224,21 @@ FunctionEnd
                 FileClose $R4
             ${EndIf}
         ${EndIf}
+
+        !if "${UN}" == ""
+            ${If} $R9 == "0"
+            ${AndIf} $LegacyDetected == "1"
+            ${AndIf} $LegacyInstDir != ""
+            ${AndIf} ${FileExists} "$LegacyInstDir\${LEGACY_EXECUTABLE}"
+                ClearErrors
+                FileOpen $R4 "$LegacyInstDir\${LEGACY_EXECUTABLE}" a
+                ${If} ${Errors}
+                    StrCpy $R9 "1"
+                ${Else}
+                    FileClose $R4
+                ${EndIf}
+            ${EndIf}
+        !endif
 
         StrCpy $R0 $R9
         Pop $R9
@@ -227,6 +265,13 @@ FunctionEnd
                 nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /IM "${PRODUCT_EXECUTABLE}" /T'
                 Pop $0
                 Pop $1
+                !if "${UN}" == ""
+                    ${If} $LegacyDetected == "1"
+                        nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /IM "${LEGACY_EXECUTABLE}" /T'
+                        Pop $0
+                        Pop $1
+                    ${EndIf}
+                !endif
                 Sleep 1500
 
                 Call ${UN}IsAppRunning
@@ -235,10 +280,17 @@ FunctionEnd
                     Goto app_not_running
                 ${EndIf}
 
-                DetailPrint "Forcing ${INFO_PRODUCTNAME} to close..."
+                DetailPrint "Forcing running process to close..."
                 nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /IM "${PRODUCT_EXECUTABLE}" /T'
                 Pop $0
                 Pop $1
+                !if "${UN}" == ""
+                    ${If} $LegacyDetected == "1"
+                        nsExec::ExecToStack '"$SYSDIR\taskkill.exe" /F /IM "${LEGACY_EXECUTABLE}" /T'
+                        Pop $0
+                        Pop $1
+                    ${EndIf}
+                !endif
                 Sleep 1000
 
                 Call ${UN}IsAppRunning
@@ -247,19 +299,19 @@ FunctionEnd
                     Goto app_not_running
                 ${EndIf}
 
-                DetailPrint "Unable to close running ${INFO_PRODUCTNAME} process."
+                DetailPrint "Unable to close running application process."
                 Pop $1
                 Pop $0
                 SetErrorLevel 1618
                 Abort
             ${Else}
                 MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
-                    "${INFO_PRODUCTNAME} is currently running.$\r$\n$\r$\nPlease close ${INFO_PRODUCTNAME} and click Retry to continue, or Cancel to abort." \
+                    "${INFO_PRODUCTNAME} (or ${LEGACY_PRODUCTNAME}) is currently running.$\r$\n$\r$\nPlease close it and click Retry to continue, or Cancel to abort." \
                     IDRETRY check_running_loop
                 Pop $1
                 Pop $0
                 SetErrorLevel 1602
-                Abort "Operation cancelled because ${INFO_PRODUCTNAME} is running."
+                Abort "Operation cancelled because the application is running."
             ${EndIf}
 
         app_not_running:
@@ -286,6 +338,9 @@ Function .onInit
     StrCpy $InstalledVersion ""
     StrCpy $ExistingInstDir ""
     StrCpy $IsExistingInstall "0"
+    StrCpy $LegacyDetected "0"
+    StrCpy $LegacyVersion ""
+    StrCpy $LegacyInstDir ""
     StrCpy $InstallMode "fresh"
 
     SetRegView 64
@@ -312,16 +367,49 @@ Function .onInit
         StrCpy $IsExistingInstall "1"
     ${EndIf}
 
-    # Pre-fill $INSTDIR with the existing install location unless /D=... was explicitly passed.
+    # If no RogueMonkey install exists yet, check for a legacy RequestMonkey installation to replace seamlessly.
+    ${If} $IsExistingInstall == "0"
+        ReadRegStr $LegacyVersion ${UNINST_ROOT_KEY} "${LEGACY_UNINST_KEY}" "DisplayVersion"
+        ReadRegStr $LegacyInstDir ${UNINST_ROOT_KEY} "${LEGACY_UNINST_KEY}" "InstallLocation"
+        ${If} $LegacyInstDir == ""
+            ReadRegStr $0 ${UNINST_ROOT_KEY} "${LEGACY_UNINST_KEY}" "UninstallString"
+            ${If} $0 != ""
+                Push $0
+                Call ExtractInstDirFromUninstallString
+                Pop $LegacyInstDir
+            ${EndIf}
+        ${EndIf}
+        ${If} $LegacyInstDir != ""
+            Push $LegacyInstDir
+            Call TrimTrailingBackslash
+            Pop $LegacyInstDir
+        ${EndIf}
+        ${If} $LegacyVersion != ""
+        ${OrIf} $LegacyInstDir != ""
+            StrCpy $LegacyDetected "1"
+        ${EndIf}
+    ${EndIf}
+
+    # Pre-fill $INSTDIR with the existing RogueMonkey install location unless /D=... was explicitly passed.
     ${If} $ExistingInstDir != ""
     ${AndIf} $INSTDIR == "${DEFAULT_INSTDIR}"
         StrCpy $INSTDIR $ExistingInstDir
     ${EndIf}
 
     ${If} $IsExistingInstall == "0"
-        StrCpy $InstallMode "fresh"
-        StrCpy $WelcomeTitle "Welcome to ${INFO_PRODUCTNAME} ${INFO_PRODUCTVERSION}"
-        StrCpy $WelcomeText "Setup will install ${INFO_PRODUCTNAME} ${INFO_PRODUCTVERSION} on your computer.$\r$\n$\r$\nClick Next to continue."
+        ${If} $LegacyDetected == "1"
+            StrCpy $InstallMode "migrate"
+            StrCpy $WelcomeTitle "Upgrade ${LEGACY_PRODUCTNAME} to ${INFO_PRODUCTNAME}"
+            ${If} $LegacyVersion != ""
+                StrCpy $WelcomeText "An existing installation of ${LEGACY_PRODUCTNAME} (v$LegacyVersion) was detected.$\r$\n$\r$\nSetup will upgrade it to ${INFO_PRODUCTNAME} v${INFO_PRODUCTVERSION} and clean up legacy shortcuts and files. Your settings, environments, and workspaces will be preserved and migrated automatically.$\r$\n$\r$\nClick Next to continue."
+            ${Else}
+                StrCpy $WelcomeText "An existing installation of ${LEGACY_PRODUCTNAME} was detected.$\r$\n$\r$\nSetup will upgrade it to ${INFO_PRODUCTNAME} v${INFO_PRODUCTVERSION} and clean up legacy shortcuts and files. Your settings, environments, and workspaces will be preserved and migrated automatically.$\r$\n$\r$\nClick Next to continue."
+            ${EndIf}
+        ${Else}
+            StrCpy $InstallMode "fresh"
+            StrCpy $WelcomeTitle "Welcome to ${INFO_PRODUCTNAME} ${INFO_PRODUCTVERSION}"
+            StrCpy $WelcomeText "Setup will install ${INFO_PRODUCTNAME} ${INFO_PRODUCTVERSION} on your computer.$\r$\n$\r$\nClick Next to continue."
+        ${EndIf}
     ${ElseIf} $InstalledVersion == ""
         StrCpy $InstallMode "upgrade"
         StrCpy $WelcomeTitle "Upgrade ${INFO_PRODUCTNAME} to ${INFO_PRODUCTVERSION}"
@@ -354,7 +442,9 @@ FunctionEnd
 Section
     !insertmacro wails.setShellContext
 
-    ${If} $InstallMode == "upgrade"
+    ${If} $InstallMode == "migrate"
+        DetailPrint "Upgrading legacy ${LEGACY_PRODUCTNAME} to ${INFO_PRODUCTNAME} v${INFO_PRODUCTVERSION} in $INSTDIR..."
+    ${ElseIf} $InstallMode == "upgrade"
         ${If} $InstalledVersion != ""
             DetailPrint "Upgrading ${INFO_PRODUCTNAME} from v$InstalledVersion to v${INFO_PRODUCTVERSION} in $INSTDIR..."
         ${Else}
@@ -387,6 +477,25 @@ Section
     # Persist InstallLocation so future in-place upgrades detect custom paths cleanly.
     SetRegView 64
     WriteRegStr ${UNINST_ROOT_KEY} "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+
+    # Clean up legacy RequestMonkey binaries, shortcuts, and Uninstall entry while preserving
+    # %APPDATA%\RequestMonkey\config.json (auto-migrated on first launch) and user workspaces.
+    ${If} $LegacyDetected == "1"
+        DetailPrint "Cleaning up legacy ${LEGACY_PRODUCTNAME} shortcuts and installation files..."
+        Delete "$SMPROGRAMS\${LEGACY_PRODUCTNAME}.lnk"
+        Delete "$DESKTOP\${LEGACY_PRODUCTNAME}.lnk"
+
+        ${If} $LegacyInstDir != ""
+            Delete "$LegacyInstDir\${LEGACY_EXECUTABLE}"
+            ${If} $LegacyInstDir != $INSTDIR
+                Delete "$LegacyInstDir\uninstall.exe"
+                RMDir "$LegacyInstDir"
+            ${EndIf}
+        ${EndIf}
+
+        SetRegView 64
+        DeleteRegKey ${UNINST_ROOT_KEY} "${LEGACY_UNINST_KEY}"
+    ${EndIf}
 
     # Notify Windows Shell so updated exe/shortcut icons replace any cached icons on upgrades.
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'

@@ -1,7 +1,7 @@
-# RequestMonkey — Specification
+# Rogue Monkey — Specification
 
 ## Overview
-RequestMonkey is a fast, lightweight, local-first desktop HTTP client built as a focused alternative to Postman.
+Rogue Monkey is a fast, lightweight, local-first desktop HTTP client built as a focused alternative to Postman.
 
 ## Problem
 Postman has become slow to start and increasingly locked behind mandatory accounts, cloud sync, and bloated collaboration features. Developers often just need a snappy, offline-ready tool to organize and run HTTP requests without signing in.
@@ -60,7 +60,7 @@ Postman has become slow to start and increasingly locked behind mandatory accoun
 - Built-in dynamic variables evaluated fresh at send time: `{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`.
 
 ### 4. Import & Export
-- Use a single versioned, RequestMonkey-native JSON format (`schemaVersion: 1`) with an explicit `type`:
+- Use a single versioned, Rogue Monkey-native JSON format (`schemaVersion: 1`) with an explicit `type`:
   - `collection` — exports/imports a single collection (with its requests).
   - `environment` — exports/imports a single environment (with its variables).
   - `bundle` — exports/imports a collection together with one or more selected environments.

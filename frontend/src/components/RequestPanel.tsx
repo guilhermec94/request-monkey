@@ -6,7 +6,7 @@ import type {
   MultipartField,
   SaveRequestInput,
   SavedRequest,
-} from "../../bindings/github.com/guilhermec94/request-monkey/services";
+} from "../../bindings/github.com/guilhermec94/rogue-monkey/services";
 import {
   AUTH_TYPES,
   AuthEditor,

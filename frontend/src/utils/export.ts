@@ -59,7 +59,7 @@ export function sanitizeFilenameSegment(
 }
 
 /**
- * Builds the default filename pre-filled in the native save dialog for a RequestMonkey export.
+ * Builds the default filename pre-filled in the native save dialog for a Rogue Monkey export.
  */
 export function buildSuggestedExportFilename(
   mode: ExportMode,

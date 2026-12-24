@@ -751,3 +751,75 @@ func TestStore_CollectionAuthCRUDAndLegacyLoading(t *testing.T) {
 		t.Errorf("expected legacy collection without auth field to default to %q, got %+v", AuthTypeNone, legacyAuth)
 	}
 }
+
+func TestResolveDefaultConfigPath_MigratesLegacyConfig(t *testing.T) {
+	baseDir := t.TempDir()
+	wsDir := t.TempDir()
+
+	// Fresh install: neither new nor legacy config exists.
+	freshPath, err := resolveDefaultConfigPath(baseDir)
+	if err != nil {
+		t.Fatalf("resolveDefaultConfigPath fresh failed: %v", err)
+	}
+	expectedNewPath := filepath.Join(baseDir, ConfigDirName, ConfigFileName)
+	if freshPath != expectedNewPath {
+		t.Fatalf("expected %q, got %q", expectedNewPath, freshPath)
+	}
+	if _, err := os.Stat(freshPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected fresh config not to be created yet, got err=%v", err)
+	}
+
+	// Seed legacy RequestMonkey config.json.
+	legacyPath := filepath.Join(baseDir, LegacyConfigDirName, ConfigFileName)
+	legacyCfg := AppConfig{
+		WorkspacePath:       wsDir,
+		AutoSave:            false,
+		ActiveEnvironmentID: "env-prod",
+		SidebarWidth:        340,
+		Theme:               ThemeLight,
+	}
+	if err := saveConfig(legacyPath, legacyCfg); err != nil {
+		t.Fatalf("saveConfig legacy failed: %v", err)
+	}
+
+	// First launch of Rogue Monkey migrates legacy config.json into RogueMonkey/config.json.
+	migratedPath, err := resolveDefaultConfigPath(baseDir)
+	if err != nil {
+		t.Fatalf("resolveDefaultConfigPath migrate failed: %v", err)
+	}
+	if migratedPath != expectedNewPath {
+		t.Fatalf("expected %q, got %q", expectedNewPath, migratedPath)
+	}
+
+	migratedCfg, err := loadConfig(migratedPath)
+	if err != nil {
+		t.Fatalf("loadConfig migrated failed: %v", err)
+	}
+	if migratedCfg != legacyCfg {
+		t.Errorf("expected migrated config %+v, got %+v", legacyCfg, migratedCfg)
+	}
+
+	// Legacy file remains intact as a backup.
+	if _, err := os.Stat(legacyPath); err != nil {
+		t.Errorf("expected legacy config to remain intact, got err=%v", err)
+	}
+
+	// Subsequent launches must not overwrite an existing RogueMonkey/config.json.
+	updatedCfg := migratedCfg
+	updatedCfg.Theme = ThemeDark
+	updatedCfg.SidebarWidth = 260
+	if err := saveConfig(migratedPath, updatedCfg); err != nil {
+		t.Fatalf("saveConfig updated failed: %v", err)
+	}
+
+	if _, err := resolveDefaultConfigPath(baseDir); err != nil {
+		t.Fatalf("resolveDefaultConfigPath second launch failed: %v", err)
+	}
+	reloadedCfg, err := loadConfig(migratedPath)
+	if err != nil {
+		t.Fatalf("loadConfig reloaded failed: %v", err)
+	}
+	if reloadedCfg.Theme != ThemeDark || reloadedCfg.SidebarWidth != 260 {
+		t.Errorf("expected existing RogueMonkey config to be preserved, got %+v", reloadedCfg)
+	}
+}

@@ -234,10 +234,10 @@ jobs:
           if (-not $installer) {
             throw "Expected Windows NSIS installer in bin/"
           }
-          Copy-Item $installer.FullName "dist-release/RequestMonkey-$env:RELEASE_VERSION-windows-amd64-installer.exe"
+          Copy-Item $installer.FullName "dist-release/RogueMonkey-$env:RELEASE_VERSION-windows-amd64-installer.exe"
 
-          $portable = Get-Item "bin/request-monkey.exe"
-          Copy-Item $portable.FullName "dist-release/RequestMonkey-$env:RELEASE_VERSION-windows-amd64-portable.exe"
+          $portable = Get-Item "bin/rogue-monkey.exe"
+          Copy-Item $portable.FullName "dist-release/RogueMonkey-$env:RELEASE_VERSION-windows-amd64-portable.exe"
 
           Get-ChildItem dist-release
 
@@ -247,8 +247,8 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           GOARCH: "amd64"
-          GIT_COMMITTER_NAME: "RequestMonkey"
-          GIT_COMMITTER_EMAIL: "noreply@requestmonkey.local"
+          GIT_COMMITTER_NAME: "RogueMonkey"
+          GIT_COMMITTER_EMAIL: "noreply@roguemonkey.local"
           APPIMAGE_EXTRACT_AND_RUN: "1"
         run: |
           set -euo pipefail
@@ -269,10 +269,10 @@ jobs:
             exit 1
           fi
 
-          cp "${deb_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-linux-amd64.deb"
-          cp "${rpm_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-linux-amd64.rpm"
-          cp "${appimage_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-linux-amd64.AppImage"
-          chmod +x "dist-release/RequestMonkey-${RELEASE_VERSION}-linux-amd64.AppImage"
+          cp "${deb_file}" "dist-release/RogueMonkey-${RELEASE_VERSION}-linux-amd64.deb"
+          cp "${rpm_file}" "dist-release/RogueMonkey-${RELEASE_VERSION}-linux-amd64.rpm"
+          cp "${appimage_file}" "dist-release/RogueMonkey-${RELEASE_VERSION}-linux-amd64.AppImage"
+          chmod +x "dist-release/RogueMonkey-${RELEASE_VERSION}-linux-amd64.AppImage"
           ls -la dist-release
 
       - name: Upload platform release artifacts
@@ -332,7 +332,7 @@ jobs:
             ls -la bin
             exit 1
           fi
-          cp "${dmg_file}" "dist-release/RequestMonkey-${RELEASE_VERSION}-macos-universal.dmg"
+          cp "${dmg_file}" "dist-release/RogueMonkey-${RELEASE_VERSION}-macos-universal.dmg"
           ls -la dist-release
 
       - name: Upload macOS release artifact
@@ -365,7 +365,7 @@ jobs:
         working-directory: release-assets
         run: |
           set -euo pipefail
-          sha256sum RequestMonkey-* > SHA256SUMS.txt
+          sha256sum RogueMonkey-* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create or update GitHub Release
@@ -383,7 +383,7 @@ jobs:
             ARGS=(
               release create "${TAG}"
               release-assets/*
-              --title "RequestMonkey ${TAG}"
+              --title "Rogue Monkey ${TAG}"
               --generate-notes
             )
             if [ "${PRERELEASE}" = "true" ]; then

@@ -1,30 +1,24 @@
 # Handoff
 
-- **Last completed slice:** Slice 24 — In-place updates in Windows & Linux installers (v2)
-- **Commit:** `feat: support in-place upgrades in Windows NSIS and Linux installers` (previous: `feat: add inline and CodeMirror autocomplete for environment and dynamic variables`)
+- **Last completed work:** Rebrand / rename from **RequestMonkey** to **Rogue Monkey** (`RogueMonkey` / `rogue-monkey`) + new app/README logos (previous slice: Slice 24 — In-place updates in Windows & Linux installers)
+- **Commit:** `feat: rename application to Rogue Monkey with new logos and migration support` (previous: `feat: support in-place upgrades in Windows NSIS and Linux installers`)
 - **Current state:**
   - **v1 MVP (Slices 01–13)** and **v2 Slices 14–24** in `docs/BACKLOG.md` are complete and verified.
-  - **Slice 24:**
-    - `build/windows/nsis/project.nsi`:
-      - Migrated to `MUI2.nsh` and added `.onInit` existing-installation detection against `HKCU` (`user` scope) or `HKLM` (`machine` scope) with `SetRegView 64`, reading `DisplayVersion`, `InstallLocation`, and falling back to parsing `UninstallString` (handling quoted and unquoted paths) so upgrades from older releases pre-fill `$INSTDIR` in-place while preserving explicit `/D=` overrides.
-      - Added `${VersionCompare}`-based install mode detection (`fresh`, `upgrade`, `reinstall`, `downgrade`) with tailored Welcome page copy, interactive downgrade confirmation (`MB_YESNO|MB_DEFBUTTON2`), and fully non-interactive `/S` silent behavior.
-      - Added shared `IsAppRunning` / `EnsureAppNotRunning` (and `un.` variants for uninstall) using Win32 `CreateToolhelp32Snapshot`/`Process32FirstW`/`Process32NextW` (`System::Call`) plus a write-lock check on `$INSTDIR\${PRODUCT_EXECUTABLE}`; interactive installs prompt Retry/Cancel, while silent `/S` installs attempt graceful `taskkill /IM /T`, fall back to `taskkill /F /IM /T`, and abort cleanly on failure.
-      - Kept upgrades strictly in-place—updating `request-monkey.exe`, `uninstall.exe`, shortcuts, shell icon cache (`SHChangeNotify`), `DisplayVersion`, and writing `InstallLocation`—without touching `%APPDATA%\RequestMonkey` config, WebView2 data, or local workspaces, and added the Finish page `MUI_FINISHPAGE_RUN` ("Launch RequestMonkey") checkbox (de-elevating via `explorer.exe` in `machine` scope).
-    - `build/linux/nfpm/nfpm.yaml`, `build/linux/nfpm/scripts/postinstall.sh`, `build/linux/nfpm/scripts/postremove.sh`:
-      - Updated `postinstall.sh` (POSIX `#!/bin/sh`, LF endings) to refresh desktop database, hicolor icon cache (`gtk-update-icon-cache` with `gtk4-update-icon-cache` fallback), and MIME database non-fatally (`|| true`).
-      - Implemented upgrade-aware `postremove.sh` (POSIX `#!/bin/sh`, LF endings) and registered it under `scripts.postremove` in `nfpm.yaml`, skipping removal-only cleanup on `.deb` upgrades (`upgrade`, `failed-upgrade`, `abort-upgrade`) and `.rpm` upgrades (`$1 >= 1`) while refreshing caches on actual removal without touching user config or workspaces.
-    - `scripts/installer-scripts.test.mjs`: Added automated Node tests verifying LF line endings, `sh -n` POSIX syntax, `nfpm.yaml` script registration, `postinstall.sh` cache refreshes (including `gtk4-update-icon-cache` fallback), and `postremove.sh` upgrade-vs-removal branching across `.deb` and `.rpm` arguments.
-  - Full verification (`makensis` compile for both `user` and `machine` scopes, 7 isolated Windows NSIS E2E tests covering fresh install, default upgrade, custom-path `UninstallString` fallback & `InstallLocation` upgrades, running-process upgrade & uninstall, and clean uninstall; `wails3 tool package` `.deb`/`.rpm` packaging; `node --test scripts/installer-scripts.test.mjs scripts/bump-version.test.mjs`; `go vet ./...`; `go test -count=1 ./...`) passes cleanly.
+  - **Rogue Monkey Rename & Branding:**
+    - **Logos & Icons:** Resized new source logos into `build/appicon.png` (1024×1024), `frontend/public/logo.png` (128×128), and `docs/logo.png` (512×512), regenerated `build/windows/icon.ico` and `build/darwin/icons.icns`, and removed the temporary root source PNGs.
+    - **Go Module & Backend (`go.mod`, `main.go`, `internal/`, `services/`):** Renamed module to `github.com/guilhermec94/rogue-monkey`, updated app/window identity to `RogueMonkey` / `Rogue Monkey`, renamed native import format constant to `ImportFormatRogueMonkey` (`"roguemonkey"`), and updated `internal/storage/config.go` to `<UserConfigDir>/RogueMonkey/config.json` with automatic first-launch migration from legacy `<UserConfigDir>/RequestMonkey/config.json` (preserving the legacy file intact).
+    - **Frontend & Wails v3 Bindings:** Regenerated `frontend/bindings/` for `github.com/guilhermec94/rogue-monkey`, updated all frontend imports, `frontend/package.json` (`rogue-monkey-frontend`), `frontend/index.html`, `windowTitle.ts` (`Rogue Monkey`), `theme.ts` (`rogue-monkey:theme` with fallback read from legacy `request-monkey:theme`), drag MIME type, and modal/tooltip copy.
+    - **Build, Packaging, Installers, & Workflows:** Updated `Taskfile.yml`, `build/config.yml`, Windows manifests/info/MSIX/`wails_tools.nsh`, macOS `Info*.plist`, Linux `desktop` & `nfpm.yaml` (with `replaces: [request-monkey]` and `conflicts: [request-monkey]`), `.github/workflows/release.yml` (`RogueMonkey-*` artifacts), and `build/windows/nsis/project.nsi` (seamless legacy `RequestMonkey` detection, running-process handling for both `rogue-monkey.exe` and `request-monkey.exe`, and post-install cleanup of legacy shortcuts/binaries/Uninstall registry key while preserving `%APPDATA%\RequestMonkey\config.json` for auto-migration).
+    - **Docs & Tests:** Updated `README.md`, `AGENTS.md`, `LICENSE`, `docs/SPEC.md`, `scripts/bump-version.test.mjs`, `scripts/installer-scripts.test.mjs`, and added unit tests for legacy config migration and theme key fallback.
 - **Decisions made:**
-  - Kept `build/windows/nsis/wails_tools.nsh` untouched (generated by Wails and updated by `scripts/bump-version.mjs`) and confined all custom installer logic to `build/windows/nsis/project.nsi` using only built-in NSIS 3.x headers/plugins (`MUI2.nsh`, `LogicLib.nsh`, `WordFunc.nsh`, `FileFunc.nsh`, `System`, `nsExec`) so CI needs no third-party NSIS plugins.
-  - Used Win32 Toolhelp32 (`CreateToolhelp32Snapshot`) via `System::Call` instead of spawning `tasklist.exe` for locale-independent, WMI-free process detection, paired with an existing-binary lock check.
-  - Supported both `gtk-update-icon-cache` and `gtk4-update-icon-cache` in Linux maintainer scripts to cover GTK4-only distributions cleanly.
+  - Full rename including `go.mod` (`github.com/guilhermec94/rogue-monkey`) and GitHub repository URLs (assuming the GitHub repo is renamed to `rogue-monkey`).
+  - Automatic first-launch migration from `<UserConfigDir>/RequestMonkey/config.json` → `<UserConfigDir>/RogueMonkey/config.json` (leaving the legacy file as a safe backup) and localStorage fallback read from `request-monkey:theme` → `rogue-monkey:theme`.
+  - Seamless replacement of legacy `RequestMonkey` installations on both Linux (`replaces`/`conflicts` in `nfpm.yaml`) and Windows (legacy Uninstall detection + safe cleanup in `project.nsi`).
 - **Exact next step:**
-  1. All planned v1 and v2 slices in `docs/BACKLOG.md` are complete. Next is scoping and planning v3 (OpenAPI specification viewer) or any follow-up polish/release tasks requested by the user.
+  1. All planned v1 and v2 slices plus the Rogue Monkey rebrand are complete. Next is scoping and planning v3 (OpenAPI specification viewer) or cutting a release after renaming the GitHub repository to `rogue-monkey`.
 - **Relevant files:**
-  - `build/windows/nsis/project.nsi`
-  - `build/linux/nfpm/nfpm.yaml`
-  - `build/linux/nfpm/scripts/postinstall.sh`
-  - `build/linux/nfpm/scripts/postremove.sh`
-  - `scripts/installer-scripts.test.mjs`
-  - `docs/BACKLOG.md`
+  - `go.mod`, `main.go`, `main_test.go`
+  - `internal/storage/config.go`, `internal/storage/store_test.go`
+  - `build/config.yml`, `build/windows/nsis/project.nsi`, `build/linux/nfpm/nfpm.yaml`
+  - `.github/workflows/release.yml`
+  - `README.md`, `docs/SPEC.md`, `AGENTS.md`, `LICENSE`

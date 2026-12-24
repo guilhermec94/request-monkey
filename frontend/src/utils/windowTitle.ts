@@ -1,4 +1,4 @@
-export const APP_TITLE = "Request Monkey";
+export const APP_TITLE = "Rogue Monkey";
 
 export interface WindowTitleInput {
   activeRequestName: string | null;

@@ -4,7 +4,7 @@ import type {
   CollectionSummary,
   Environment,
   ExportResult,
-} from "../../bindings/github.com/guilhermec94/request-monkey/services";
+} from "../../bindings/github.com/guilhermec94/rogue-monkey/services";
 import { extractErrorMessage, isDialogCancelledError } from "../utils/errors";
 import {
   buildSuggestedExportFilename,
@@ -360,7 +360,7 @@ export function ExportModal({
               Export JSON
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted">
-              Export using RequestMonkey&apos;s versioned JSON format (schema
+              Export using Rogue Monkey&apos;s versioned JSON format (schema
               v1).
             </p>
           </div>

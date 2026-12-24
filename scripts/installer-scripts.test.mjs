@@ -140,8 +140,11 @@ describe("Linux nfpm packaging scripts", () => {
     }
   });
 
-  it("registers both postinstall and postremove scripts in nfpm.yaml", () => {
+  it("registers both postinstall and postremove scripts and legacy replacement in nfpm.yaml", () => {
     const nfpm = fs.readFileSync(NFPM_YAML_PATH, "utf8");
+    assert.match(nfpm, /^name:\s*"rogue-monkey"/m);
+    assert.match(nfpm, /^replaces:\s*\r?\n\s*-\s*request-monkey/m);
+    assert.match(nfpm, /^conflicts:\s*\r?\n\s*-\s*request-monkey/m);
     assert.match(nfpm, /^\s*postinstall:\s*"\.\/build\/linux\/nfpm\/scripts\/postinstall\.sh"/m);
     assert.match(nfpm, /^\s*postremove:\s*"\.\/build\/linux\/nfpm\/scripts\/postremove\.sh"/m);
   });

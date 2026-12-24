@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import type {
   CollectionSummary,
   SavedRequestSummary,
-} from "../../bindings/github.com/guilhermec94/request-monkey/services";
+} from "../../bindings/github.com/guilhermec94/rogue-monkey/services";
 import { buildMoveDestinationOptions } from "../utils/collectionTree";
 import { getMethodTextClass } from "./RequestPanel";
 

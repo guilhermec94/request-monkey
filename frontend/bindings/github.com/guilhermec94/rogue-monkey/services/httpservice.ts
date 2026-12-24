@@ -19,7 +19,7 @@ import * as $models from "./models.js";
  * Returns true if an active request was canceled.
  */
 export function CancelRequest(): $CancellablePromise<boolean> {
-    return $Call.ByID(2572149885);
+    return $Call.ByID(2646317538);
 }
 
 /**
@@ -27,5 +27,5 @@ export function CancelRequest(): $CancellablePromise<boolean> {
  * returning its response metadata, headers, body, and any unresolved placeholders.
  */
 export function SendRequest(req: $models.HTTPRequest): $CancellablePromise<$models.HTTPResponse> {
-    return $Call.ByID(3763836237, req);
+    return $Call.ByID(576560274, req);
 }

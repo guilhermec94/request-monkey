@@ -1,6 +1,6 @@
 package services
 
-import "github.com/guilhermec94/request-monkey/internal/httpclient"
+import "github.com/guilhermec94/rogue-monkey/internal/httpclient"
 
 func toClientRequest(req HTTPRequest) httpclient.Request {
 	return httpclient.Request{

@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import type { CollectionSummary } from "../../bindings/github.com/guilhermec94/request-monkey/services";
+import type { CollectionSummary } from "../../bindings/github.com/guilhermec94/rogue-monkey/services";
 import { flattenCollectionFolders } from "../utils/collectionTree";
 
 interface SaveRequestModalProps {

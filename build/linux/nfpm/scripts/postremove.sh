@@ -2,7 +2,7 @@
 set -eu
 
 # Upgrade-aware postremove script for .deb (dpkg) and .rpm (rpm) packages.
-# User configuration (~/.config/RequestMonkey) and local workspaces are never touched.
+# User configuration (~/.config/RogueMonkey) and local workspaces are never touched.
 #
 # Package manager argument conventions:
 # - dpkg passes "upgrade", "failed-upgrade", or "abort-upgrade" on upgrades,

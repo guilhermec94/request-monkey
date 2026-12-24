@@ -1112,7 +1112,7 @@ func TestImportFile_AutoDetectionAcrossAllSupportedFormats(t *testing.T) {
 	if err != nil {
 		t.Fatalf("native import failed: %v", err)
 	}
-	if nativeRes.SourceFormat != ImportFormatRequestMonkey || nativeRes.Type != ExportTypeEnvironment {
+	if nativeRes.SourceFormat != ImportFormatRogueMonkey || nativeRes.Type != ExportTypeEnvironment {
 		t.Errorf("unexpected native result: %+v", nativeRes)
 	}
 

@@ -18,156 +18,156 @@ import * as $models from "./models.js";
  * CreateCollection creates a new collection in the active workspace.
  */
 export function CreateCollection(name: string): $CancellablePromise<$models.CollectionSummary> {
-    return $Call.ByID(1033939149, name);
+    return $Call.ByID(3782526878, name);
 }
 
 /**
  * CreateEnvironment creates a new environment in the active workspace.
  */
 export function CreateEnvironment(name: string): $CancellablePromise<$models.Environment> {
-    return $Call.ByID(3057905198, name);
+    return $Call.ByID(1605879779, name);
 }
 
 /**
  * CreateFolder creates a new folder inside a collection (at root when parentFolderID is empty, or nested inside parentFolderID).
  */
 export function CreateFolder(collectionID: string, parentFolderID: string, name: string): $CancellablePromise<$models.FolderSummary> {
-    return $Call.ByID(409356153, collectionID, parentFolderID, name);
+    return $Call.ByID(427101558, collectionID, parentFolderID, name);
 }
 
 /**
  * CreateRequest creates a new saved request at the root of a collection.
  */
 export function CreateRequest(collectionID: string, input: $models.SaveRequestInput): $CancellablePromise<$models.SavedRequest> {
-    return $Call.ByID(3418714846, collectionID, input);
+    return $Call.ByID(2067612939, collectionID, input);
 }
 
 /**
  * CreateRequestInFolder creates a new saved request at collection root (when folderID is empty) or inside a nested folder.
  */
 export function CreateRequestInFolder(collectionID: string, folderID: string, input: $models.SaveRequestInput): $CancellablePromise<$models.SavedRequest> {
-    return $Call.ByID(2750000673, collectionID, folderID, input);
+    return $Call.ByID(2649768412, collectionID, folderID, input);
 }
 
 /**
  * DeleteCollection removes a collection from the active workspace.
  */
 export function DeleteCollection(id: string): $CancellablePromise<void> {
-    return $Call.ByID(2645501030, id);
+    return $Call.ByID(1231618073, id);
 }
 
 /**
  * DeleteEnvironment removes an environment from the active workspace.
  */
 export function DeleteEnvironment(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3476334043, id);
+    return $Call.ByID(3119943474, id);
 }
 
 /**
  * DeleteFolder removes a folder and its nested subfolders and requests from a collection.
  */
 export function DeleteFolder(collectionID: string, folderID: string): $CancellablePromise<void> {
-    return $Call.ByID(2762829470, collectionID, folderID);
+    return $Call.ByID(222950085, collectionID, folderID);
 }
 
 /**
  * DeleteRequest removes a saved request from a collection.
  */
 export function DeleteRequest(collectionID: string, requestID: string): $CancellablePromise<void> {
-    return $Call.ByID(2312667075, collectionID, requestID);
+    return $Call.ByID(1097369546, collectionID, requestID);
 }
 
 /**
  * DuplicateRequest duplicates an existing saved request inside the same collection.
  */
 export function DuplicateRequest(collectionID: string, requestID: string, newName: string): $CancellablePromise<$models.SavedRequest> {
-    return $Call.ByID(1452305959, collectionID, requestID, newName);
+    return $Call.ByID(566132156, collectionID, requestID, newName);
 }
 
 /**
  * ExportBundle exports a collection together with selected environments from the active workspace to destPath.
  */
 export function ExportBundle(collectionID: string, environmentIDs: string[] | null, destPath: string): $CancellablePromise<$models.ExportResult> {
-    return $Call.ByID(3443165191, collectionID, environmentIDs, destPath);
+    return $Call.ByID(2498015176, collectionID, environmentIDs, destPath);
 }
 
 /**
  * ExportCollection exports a single collection from the active workspace to destPath.
  */
 export function ExportCollection(collectionID: string, destPath: string): $CancellablePromise<$models.ExportResult> {
-    return $Call.ByID(1510625343, collectionID, destPath);
+    return $Call.ByID(736253388, collectionID, destPath);
 }
 
 /**
  * ExportEnvironment exports a single environment from the active workspace to destPath.
  */
 export function ExportEnvironment(environmentID: string, destPath: string): $CancellablePromise<$models.ExportResult> {
-    return $Call.ByID(616064776, environmentID, destPath);
+    return $Call.ByID(1790721377, environmentID, destPath);
 }
 
 /**
  * GetAutoSave returns whether auto-save is enabled in the app configuration (default: true).
  */
 export function GetAutoSave(): $CancellablePromise<boolean> {
-    return $Call.ByID(4006636301);
+    return $Call.ByID(1802623988);
 }
 
 /**
  * GetEnvironment loads a single environment from the active workspace.
  */
 export function GetEnvironment(id: string): $CancellablePromise<$models.Environment> {
-    return $Call.ByID(493685396, id);
+    return $Call.ByID(501454443, id);
 }
 
 /**
  * GetRequest loads a saved request from a collection in the active workspace.
  */
 export function GetRequest(collectionID: string, requestID: string): $CancellablePromise<$models.SavedRequest> {
-    return $Call.ByID(82181076, collectionID, requestID);
+    return $Call.ByID(1385907091, collectionID, requestID);
 }
 
 /**
  * GetSidebarWidth returns the persisted sidebar width in pixels.
  */
 export function GetSidebarWidth(): $CancellablePromise<number> {
-    return $Call.ByID(1302790047);
+    return $Call.ByID(3190605806);
 }
 
 /**
  * GetTheme returns the persisted UI theme ("dark" or "light", default: "dark").
  */
 export function GetTheme(): $CancellablePromise<string> {
-    return $Call.ByID(2947282772);
+    return $Call.ByID(1691267271);
 }
 
 /**
  * GetWorkspaceState returns the current workspace availability and loaded collections.
  */
 export function GetWorkspaceState(): $CancellablePromise<$models.WorkspaceState> {
-    return $Call.ByID(4162202837);
+    return $Call.ByID(1547170528);
 }
 
 /**
- * ImportFile validates and imports a RequestMonkey JSON export file (collection, environment, or bundle),
+ * ImportFile validates and imports a Rogue Monkey JSON export file (collection, environment, or bundle),
  * a Postman Collection v2.1 JSON file, or a Postman Environment JSON file into the active workspace
  * without overwriting existing items.
  */
 export function ImportFile(srcPath: string): $CancellablePromise<$models.ImportResult> {
-    return $Call.ByID(1088659462, srcPath);
+    return $Call.ByID(102412641, srcPath);
 }
 
 /**
  * ListCollections lists all collections in the active workspace.
  */
 export function ListCollections(): $CancellablePromise<$models.CollectionSummary[] | null> {
-    return $Call.ByID(1679016278);
+    return $Call.ByID(2691725615);
 }
 
 /**
  * ListEnvironments lists all environments in the active workspace.
  */
 export function ListEnvironments(): $CancellablePromise<$models.Environment[] | null> {
-    return $Call.ByID(2284477339);
+    return $Call.ByID(2287621144);
 }
 
 /**
@@ -175,89 +175,89 @@ export function ListEnvironments(): $CancellablePromise<$models.Environment[] | 
  * and any nested folder within the same collection.
  */
 export function MoveRequest(collectionID: string, requestID: string, targetFolderID: string): $CancellablePromise<$models.SavedRequest> {
-    return $Call.ByID(221793337, collectionID, requestID, targetFolderID);
+    return $Call.ByID(3577399920, collectionID, requestID, targetFolderID);
 }
 
 /**
  * RenameCollection renames an existing collection in the active workspace.
  */
 export function RenameCollection(id: string, name: string): $CancellablePromise<$models.CollectionSummary> {
-    return $Call.ByID(1710287047, id, name);
+    return $Call.ByID(1864416256, id, name);
 }
 
 /**
  * RenameEnvironment renames an existing environment in the active workspace.
  */
 export function RenameEnvironment(id: string, name: string): $CancellablePromise<$models.Environment> {
-    return $Call.ByID(2556550240, id, name);
+    return $Call.ByID(1475961853, id, name);
 }
 
 /**
  * RenameFolder renames an existing folder inside a collection.
  */
 export function RenameFolder(collectionID: string, folderID: string, name: string): $CancellablePromise<$models.FolderSummary> {
-    return $Call.ByID(971110483, collectionID, folderID, name);
+    return $Call.ByID(62632488, collectionID, folderID, name);
 }
 
 /**
  * RenameRequest renames an existing saved request inside a collection.
  */
 export function RenameRequest(collectionID: string, requestID: string, name: string): $CancellablePromise<$models.SavedRequest> {
-    return $Call.ByID(3134678520, collectionID, requestID, name);
+    return $Call.ByID(2246475333, collectionID, requestID, name);
 }
 
 /**
  * SelectWorkspace validates and persists a workspace folder path and returns its loaded state.
  */
 export function SelectWorkspace(path: string): $CancellablePromise<$models.WorkspaceState> {
-    return $Call.ByID(3835618130, path);
+    return $Call.ByID(1151758747, path);
 }
 
 /**
  * SetActiveEnvironment persists the active environment ID (or "" for None) and returns it.
  */
 export function SetActiveEnvironment(id: string): $CancellablePromise<string> {
-    return $Call.ByID(1778346438, id);
+    return $Call.ByID(1590815093, id);
 }
 
 /**
  * SetAutoSave persists the auto-save preference and returns the updated setting.
  */
 export function SetAutoSave(enabled: boolean): $CancellablePromise<boolean> {
-    return $Call.ByID(1122911369, enabled);
+    return $Call.ByID(4025572336, enabled);
 }
 
 /**
  * SetSidebarWidth clamps and persists the sidebar width in pixels and returns the saved value.
  */
 export function SetSidebarWidth(width: number): $CancellablePromise<number> {
-    return $Call.ByID(4109344971, width);
+    return $Call.ByID(1907281658, width);
 }
 
 /**
  * SetTheme normalizes and persists the UI theme preference and returns the saved value.
  */
 export function SetTheme(theme: string): $CancellablePromise<string> {
-    return $Call.ByID(1905974384, theme);
+    return $Call.ByID(2802912915, theme);
 }
 
 /**
  * UpdateCollectionAuth updates the authentication configuration for a collection in the active workspace.
  */
 export function UpdateCollectionAuth(collectionID: string, auth: $models.HTTPAuth): $CancellablePromise<$models.CollectionSummary> {
-    return $Call.ByID(1689474466, collectionID, auth);
+    return $Call.ByID(494634909, collectionID, auth);
 }
 
 /**
  * UpdateEnvironment updates an existing environment's name and variables.
  */
 export function UpdateEnvironment(id: string, input: $models.EnvironmentInput): $CancellablePromise<$models.Environment> {
-    return $Call.ByID(706274345, id, input);
+    return $Call.ByID(1075815892, id, input);
 }
 
 /**
  * UpdateRequest updates an existing saved request inside a collection.
  */
 export function UpdateRequest(collectionID: string, requestID: string, input: $models.SaveRequestInput): $CancellablePromise<$models.SavedRequest> {
-    return $Call.ByID(3577543129, collectionID, requestID, input);
+    return $Call.ByID(3735966740, collectionID, requestID, input);
 }

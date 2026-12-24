@@ -11,7 +11,9 @@ import (
 
 const (
 	// ConfigDirName is the application directory created inside os.UserConfigDir().
-	ConfigDirName = "RequestMonkey"
+	ConfigDirName = "RogueMonkey"
+	// LegacyConfigDirName is the previous application config directory used before renaming to Rogue Monkey.
+	LegacyConfigDirName = "RequestMonkey"
 	// ConfigFileName is the minimal app configuration filename.
 	ConfigFileName = "config.json"
 
@@ -71,13 +73,51 @@ func ClampSidebarWidth(width int) int {
 	return width
 }
 
-// DefaultConfigPath resolves the OS-appropriate config.json path via os.UserConfigDir().
+// DefaultConfigPath resolves the OS-appropriate config.json path via os.UserConfigDir(),
+// automatically migrating a legacy RequestMonkey config.json on first launch if present.
 func DefaultConfigPath() (string, error) {
 	baseDir, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve user config directory: %w", err)
 	}
-	return filepath.Join(baseDir, ConfigDirName, ConfigFileName), nil
+	return resolveDefaultConfigPath(baseDir)
+}
+
+func resolveDefaultConfigPath(baseDir string) (string, error) {
+	newPath := filepath.Join(baseDir, ConfigDirName, ConfigFileName)
+	legacyPath := filepath.Join(baseDir, LegacyConfigDirName, ConfigFileName)
+	if err := migrateLegacyConfigIfNeeded(newPath, legacyPath); err != nil {
+		return "", err
+	}
+	return newPath, nil
+}
+
+// migrateLegacyConfigIfNeeded copies a legacy RequestMonkey config.json into configPath
+// when configPath does not exist yet and legacyPath exists and parses cleanly.
+// The legacy file is preserved untouched as a backup.
+func migrateLegacyConfigIfNeeded(configPath, legacyPath string) error {
+	if configPath == "" || legacyPath == "" || configPath == legacyPath {
+		return nil
+	}
+	if _, err := os.Stat(configPath); err == nil {
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("failed to inspect app config %q: %w", configPath, err)
+	}
+
+	if _, err := os.Stat(legacyPath); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("failed to inspect legacy app config %q: %w", legacyPath, err)
+	}
+
+	cfg, err := loadConfig(legacyPath)
+	if err != nil {
+		// Do not block startup if the legacy file is corrupt; fall back to defaults.
+		return nil
+	}
+	return saveConfig(configPath, cfg)
 }
 
 func loadConfig(path string) (AppConfig, error) {

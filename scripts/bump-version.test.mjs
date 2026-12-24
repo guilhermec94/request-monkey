@@ -18,7 +18,7 @@ function createTempRepoFixture(version = "0.1.0") {
     "build/config.yml": [
       "version: '3'",
       "info:",
-      '  productName: "RequestMonkey"',
+      '  productName: "RogueMonkey"',
       `  version: "${version}" # The application version`,
       "",
     ].join("\n"),
@@ -32,7 +32,7 @@ function createTempRepoFixture(version = "0.1.0") {
           "0409": {
             FileVersion: version,
             ProductVersion: version,
-            ProductName: "RequestMonkey",
+            ProductName: "RogueMonkey",
           },
         },
       },
@@ -66,14 +66,14 @@ function createTempRepoFixture(version = "0.1.0") {
       "</plist>",
     ].join("\n"),
     "build/linux/nfpm/nfpm.yaml": [
-      'name: "request-monkey"',
+      'name: "rogue-monkey"',
       `version: "${version}"`,
       "",
     ].join("\n"),
     "frontend/package.json":
       JSON.stringify(
         {
-          name: "request-monkey-frontend",
+          name: "rogue-monkey-frontend",
           version,
         },
         null,
@@ -82,12 +82,12 @@ function createTempRepoFixture(version = "0.1.0") {
     "frontend/package-lock.json":
       JSON.stringify(
         {
-          name: "request-monkey-frontend",
+          name: "rogue-monkey-frontend",
           version,
           lockfileVersion: 3,
           packages: {
             "": {
-              name: "request-monkey-frontend",
+              name: "rogue-monkey-frontend",
               version,
             },
           },

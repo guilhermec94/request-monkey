@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/guilhermec94/request-monkey/internal/storage"
+	"github.com/guilhermec94/rogue-monkey/internal/storage"
 )
 
 // WorkspaceService is a thin Wails v3 service adapter over internal/storage.
@@ -484,7 +484,7 @@ func (s *WorkspaceService) ExportBundle(collectionID string, environmentIDs []st
 	}, nil
 }
 
-// ImportFile validates and imports a RequestMonkey JSON export file (collection, environment, or bundle),
+// ImportFile validates and imports a Rogue Monkey JSON export file (collection, environment, or bundle),
 // a Postman Collection v2.1 JSON file, or a Postman Environment JSON file into the active workspace
 // without overwriting existing items.
 func (s *WorkspaceService) ImportFile(srcPath string) (ImportResult, error) {

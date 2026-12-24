@@ -1,13 +1,13 @@
 [Desktop Entry]
 Version=1.0
-Name=RequestMonkey
+Name=Rogue Monkey
 Comment=Lightweight, local-first desktop HTTP client
 # The Exec line includes %u to pass the URL to the application
-Exec=/usr/local/bin/request-monkey.exe %u
+Exec=/usr/local/bin/rogue-monkey %u
 Terminal=false
 Type=Application
-Icon=request-monkey.exe
-Categories=Utility;
-StartupWMClass=request-monkey.exe
+Icon=rogue-monkey
+Categories=Development;
+StartupWMClass=rogue-monkey
 
  

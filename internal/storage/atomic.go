@@ -23,7 +23,7 @@ func writeJSONAtomic(path string, v any) error {
 		return fmt.Errorf("failed to create directory %q: %w", dir, err)
 	}
 
-	tmpFile, err := os.CreateTemp(dir, ".requestmonkey-*.tmp")
+	tmpFile, err := os.CreateTemp(dir, ".roguemonkey-*.tmp")
 	if err != nil {
 		return fmt.Errorf("failed to create temporary file: %w", err)
 	}

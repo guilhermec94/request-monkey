@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Request Monkey" width="280" />
+  <img src="docs/logo.png" alt="Rogue Monkey" width="280" />
 </p>
 
 <p align="center">
@@ -8,14 +8,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/guilhermec94/request-monkey/releases">
-    <img src="https://img.shields.io/github/v/release/guilhermec94/request-monkey?label=Release&color=4f46e5" alt="Latest Release" />
+  <a href="https://github.com/guilhermec94/rogue-monkey/releases">
+    <img src="https://img.shields.io/github/v/release/guilhermec94/rogue-monkey?label=Release&color=4f46e5" alt="Latest Release" />
   </a>
-  <a href="https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml">
-    <img src="https://github.com/guilhermec94/request-monkey/actions/workflows/ci.yml/badge.svg" alt="CI" />
+  <a href="https://github.com/guilhermec94/rogue-monkey/actions/workflows/ci.yml">
+    <img src="https://github.com/guilhermec94/rogue-monkey/actions/workflows/ci.yml/badge.svg" alt="CI" />
   </a>
-  <a href="https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml">
-    <img src="https://github.com/guilhermec94/request-monkey/actions/workflows/release.yml/badge.svg" alt="Release Pipeline" />
+  <a href="https://github.com/guilhermec94/rogue-monkey/actions/workflows/release.yml">
+    <img src="https://github.com/guilhermec94/rogue-monkey/actions/workflows/release.yml/badge.svg" alt="Release Pipeline" />
   </a>
 </p>
 
@@ -41,13 +41,13 @@
 
 ## Download & Install
 
-Download prebuilt installers for **Request Monkey** from the **[GitHub Releases](https://github.com/guilhermec94/request-monkey/releases)** page:
+Download prebuilt installers for **Rogue Monkey** from the **[GitHub Releases](https://github.com/guilhermec94/rogue-monkey/releases)** page:
 
 | OS | Artifacts | How to install |
 | --- | --- | --- |
-| **Windows (x64)** | `RequestMonkey-<version>-windows-amd64-installer.exe`<br />`RequestMonkey-<version>-windows-amd64-portable.exe` | Run the per-user installer `.exe` (installs to `%LOCALAPPDATA%\Programs\RequestMonkey` without admin privileges), or run the portable `.exe` directly without installing. |
-| **Linux (x64)** | `RequestMonkey-<version>-linux-amd64.deb`<br />`RequestMonkey-<version>-linux-amd64.rpm`<br />`RequestMonkey-<version>-linux-amd64.AppImage` | Install the `.deb` (Ubuntu/Debian) or `.rpm` (Fedora/RHEL), or `chmod +x` and run the `.AppImage`. |
-| **macOS (Universal)** | `RequestMonkey-<version>-macos-universal.dmg` *(when included)* | Open the `.dmg` and drag **Request Monkey** to **Applications** (or build locally with `wails3 task darwin:package:dmg`). |
+| **Windows (x64)** | `RogueMonkey-<version>-windows-amd64-installer.exe`<br />`RogueMonkey-<version>-windows-amd64-portable.exe` | Run the per-user installer `.exe` (installs to `%LOCALAPPDATA%\Programs\RogueMonkey` without admin privileges and upgrades existing installations in-place), or run the portable `.exe` directly without installing. |
+| **Linux (x64)** | `RogueMonkey-<version>-linux-amd64.deb`<br />`RogueMonkey-<version>-linux-amd64.rpm`<br />`RogueMonkey-<version>-linux-amd64.AppImage` | Install the `.deb` (Ubuntu/Debian) or `.rpm` (Fedora/RHEL), or `chmod +x` and run the `.AppImage`. |
+| **macOS (Universal)** | `RogueMonkey-<version>-macos-universal.dmg` *(when included)* | Open the `.dmg` and drag **Rogue Monkey** to **Applications** (or build locally with `wails3 task darwin:package:dmg`). |
 
 Each release also ships a `SHA256SUMS.txt` file to verify download integrity.
 
@@ -64,7 +64,7 @@ Each release also ships a `SHA256SUMS.txt` file to verify download integrity.
 - **Response Viewer:** Status code/text, elapsed time, payload size, pretty/raw JSON body viewer, and response headers table.
 - **Workspaces, Collections & Auto-Save:** Local folder switching, resizable sidebar with persisted width, full CRUD for collections and saved requests, per-tab inline save states (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that persists all dirty saved tabs independently and flushes pending edits on tab close, workspace switch, export, or app exit.
 - **Environments, Interpolation & Inline Highlighting:** Full CRUD for environments and enabled/disabled variables, active environment selector, single-pass `{{var_name}}` interpolation across every request field, inline variable highlighting (resolved, built-in dynamic, and unresolved) with hover/focus value previews across single-line fields and the CodeMirror raw body editor, plus unresolved-variable warnings.
-- **Import & Export:** Versioned Request Monkey JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles, plus auto-detected **Postman Collection v2.1** import (flattening nested folders, preserving auth inheritance and collection variables as an environment, and reporting skipped unsupported features).
+- **Import & Export:** Versioned Rogue Monkey JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles, plus auto-detected **Postman Collection v2.1** and **Postman Environment** import.
 - **Themes & Readability:** Soft neutral charcoal **Dark** theme and crisp **Light** theme with a persisted top-bar toggle that adapts all panels, tables, modals, scrollbars, CodeMirror editors, and inline variable pills/tooltips.
 
 See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap (including upcoming v3 OpenAPI viewer and v4 local mock servers).
@@ -97,7 +97,7 @@ See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md
 ### Project Structure
 
 ```text
-request-monkey/
+rogue-monkey/
 ├── main.go                    # Wails v3 app bootstrap, window options, close-flush hook
 ├── window_icon_*.go           # Platform-specific native window/taskbar icon handling
 ├── internal/
@@ -119,7 +119,7 @@ request-monkey/
 
 ### Local Data Storage
 
-- **App settings:** `<os.UserConfigDir()>/RequestMonkey/config.json` (`workspacePath`, `autoSave`, `activeEnvironmentId`, `sidebarWidth`, `theme`).
+- **App settings:** `<os.UserConfigDir()>/RogueMonkey/config.json` (`workspacePath`, `autoSave`, `activeEnvironmentId`, `sidebarWidth`, `theme`; automatically migrates legacy `RequestMonkey/config.json` on first launch).
 - **Workspace data:** Atomic, indented JSON files (`schemaVersion: 1`):
   - Collections & saved requests: `<workspace>/collections/<id>.json`
   - Environments & variables: `<workspace>/environments/<id>.json`

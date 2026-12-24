@@ -5,7 +5,7 @@ import type {
   EnvironmentInput,
   HTTPAuth,
   KeyValue,
-} from "../../bindings/github.com/guilhermec94/request-monkey/services";
+} from "../../bindings/github.com/guilhermec94/rogue-monkey/services";
 import {
   COLLECTION_AUTH_TYPES,
   type CollectionAuthType,

@@ -7,10 +7,10 @@
 		"0409": {
 			"FileVersion": "1.4.0",
 			"ProductVersion": "1.4.0",
-			"CompanyName": "RequestMonkey",
+			"CompanyName": "RogueMonkey",
 			"FileDescription": "Lightweight, local-first desktop HTTP client",
-			"LegalCopyright": "(c) 2026, RequestMonkey",
-			"ProductName": "RequestMonkey",
+			"LegalCopyright": "(c) 2026, RogueMonkey",
+			"ProductName": "RogueMonkey",
 			"Comments": "Lightweight, local-first desktop HTTP client"
 		}
 	}
