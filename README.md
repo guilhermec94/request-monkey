@@ -58,12 +58,14 @@ Each release also ships a `SHA256SUMS.txt` file to verify download integrity.
 ## Features
 
 - **HTTP Execution:** `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS` with timeouts and in-flight cancellation.
+- **Multi-Tab Request Editor:** Open multiple saved and scratchpad requests simultaneously in a scrollable tab bar (`Collection / Request` or `Unsaved Request`), focus already-open tabs instead of duplicating them, track unsaved/saving/error/loading states and CodeMirror undo history per tab, and close tabs via `×` or middle-click with unsaved-change confirmation.
 - **Params, Headers & Bodies:** Per-row enable/disable toggles; `None`, `Raw` (JSON, Text, XML with CodeMirror 6), `x-www-form-urlencoded`, and `multipart/form-data` (text fields + local file paths via native OS picker).
 - **Authentication:** `None`, `Basic Auth`, and `Bearer Token` with clear manual `Authorization` header precedence.
 - **Response Viewer:** Status code/text, elapsed time, payload size, pretty/raw JSON body viewer, and response headers table.
-- **Workspaces, Collections & Auto-Save:** Local folder switching, resizable sidebar with persisted width, full CRUD for collections and saved requests, inline save states (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that flushes pending edits on switch or close.
+- **Workspaces, Collections & Auto-Save:** Local folder switching, resizable sidebar with persisted width, full CRUD for collections and saved requests, per-tab inline save states (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that persists all dirty saved tabs independently and flushes pending edits on tab close, workspace switch, export, or app exit.
 - **Environments, Interpolation & Inline Highlighting:** Full CRUD for environments and enabled/disabled variables, active environment selector, single-pass `{{var_name}}` interpolation across every request field, inline variable highlighting (resolved, built-in dynamic, and unresolved) with hover/focus value previews across single-line fields and the CodeMirror raw body editor, plus unresolved-variable warnings.
 - **Import & Export:** Versioned Request Monkey JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles, plus auto-detected **Postman Collection v2.1** import (flattening nested folders, preserving auth inheritance and collection variables as an environment, and reporting skipped unsupported features).
+- **Themes & Readability:** Soft neutral charcoal **Dark** theme and crisp **Light** theme with a persisted top-bar toggle that adapts all panels, tables, modals, scrollbars, CodeMirror editors, and inline variable pills/tooltips.
 
 See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap (including upcoming v3 OpenAPI viewer and v4 local mock servers).
 
@@ -92,9 +94,32 @@ See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md
 - **Service adapters (`services/`):** Thin Go service layer exposed to the frontend (`HTTPService`, `WorkspaceService`), with interface-based TypeScript bindings generated into `frontend/bindings/`.
 - **Frontend (`frontend/`):** React 18, TypeScript, Vite, Tailwind CSS v4, and CodeMirror 6.
 
+### Project Structure
+
+```text
+request-monkey/
+├── main.go                    # Wails v3 app bootstrap, window options, close-flush hook
+├── window_icon_*.go           # Platform-specific native window/taskbar icon handling
+├── internal/
+│   ├── httpclient/            # Pure Go HTTP execution, auth, bodies, interpolation, dynamic vars
+│   └── storage/               # Pure Go workspace store, atomic JSON persistence, import/export, Postman v2.1
+├── services/                  # Thin Wails v3 service adapters (HTTPService, WorkspaceService)
+├── frontend/
+│   ├── bindings/              # Auto-generated Wails v3 TypeScript bindings (do not edit manually)
+│   └── src/
+│       ├── App.tsx            # Top bar, multi-tab request orchestration, workspace & modal state
+│       ├── index.css          # Tailwind v4 dual-theme design tokens (charcoal dark & light)
+│       ├── components/        # Tab bar, sidebar, request/response panels, CodeMirror, variable inputs, modals
+│       └── utils/             # Pure state/formatting helpers + Node unit tests (*.test.mjs)
+├── build/                     # Wails v3 packaging configs, app icons, Windows/Linux/macOS Taskfiles
+├── scripts/                   # Release version-bump script and tests
+├── docs/                      # Product specification (SPEC.md), backlog/roadmap (BACKLOG.md), logo
+└── .github/workflows/         # CI and release GitHub Actions workflows
+```
+
 ### Local Data Storage
 
-- **App settings:** `<os.UserConfigDir()>/RequestMonkey/config.json` (`workspacePath`, `autoSave`, `activeEnvironmentId`, `sidebarWidth`).
+- **App settings:** `<os.UserConfigDir()>/RequestMonkey/config.json` (`workspacePath`, `autoSave`, `activeEnvironmentId`, `sidebarWidth`, `theme`).
 - **Workspace data:** Atomic, indented JSON files (`schemaVersion: 1`):
   - Collections & saved requests: `<workspace>/collections/<id>.json`
   - Environments & variables: `<workspace>/environments/<id>.json`
@@ -136,7 +161,7 @@ wails3 build
 wails3 generate bindings -clean=true -ts -i
 
 # Go checks & tests
-gofmt -l main.go main_test.go internal services
+gofmt -l *.go internal services
 go vet ./...
 go test -race ./...
 
