@@ -824,3 +824,102 @@ func TestWorkspaceService_FoldersAndRecursiveSummaries(t *testing.T) {
 		t.Errorf("expected 0 folders and 1 root request remaining, got %d folders / %d requests", colsAfter[0].FolderCount, colsAfter[0].RequestCount)
 	}
 }
+
+func TestWorkspaceService_MoveRequest(t *testing.T) {
+	svc, configPath := newTestWorkspaceService(t)
+	wsDir := t.TempDir()
+	if _, err := svc.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	col, err := svc.CreateCollection("Users API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	otherCol, err := svc.CreateCollection("Other API")
+	if err != nil {
+		t.Fatalf("CreateCollection other failed: %v", err)
+	}
+	otherFolder, err := svc.CreateFolder(otherCol.ID, "", "Foreign Folder")
+	if err != nil {
+		t.Fatalf("CreateFolder other failed: %v", err)
+	}
+
+	rootFolder, err := svc.CreateFolder(col.ID, "", "Auth")
+	if err != nil {
+		t.Fatalf("CreateFolder Auth failed: %v", err)
+	}
+	nestedFolder, err := svc.CreateFolder(col.ID, rootFolder.ID, "OAuth")
+	if err != nil {
+		t.Fatalf("CreateFolder OAuth failed: %v", err)
+	}
+
+	req, err := svc.CreateRequest(col.ID, SaveRequestInput{
+		Name:   "Refresh Token",
+		Method: "POST",
+		URL:    "https://users.test/oauth/refresh",
+		Auth:   HTTPAuth{Type: "bearer", Token: "tok-1"},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+
+	// Move root -> nested folder.
+	moved, err := svc.MoveRequest(col.ID, req.ID, nestedFolder.ID)
+	if err != nil {
+		t.Fatalf("MoveRequest root->nested failed: %v", err)
+	}
+	if moved.ID != req.ID || moved.Auth.Token != "tok-1" {
+		t.Fatalf("unexpected moved request: %+v", moved)
+	}
+
+	// Updating the request after moving (e.g., auto-save / manual save from open tab) continues working by ID.
+	updated, err := svc.UpdateRequest(col.ID, req.ID, SaveRequestInput{
+		Name:   "Refresh Token",
+		Method: "POST",
+		URL:    "https://users.test/oauth/refresh?v=2",
+		Auth:   HTTPAuth{Type: "bearer", Token: "tok-2"},
+	})
+	if err != nil {
+		t.Fatalf("UpdateRequest after move failed: %v", err)
+	}
+	if updated.URL != "https://users.test/oauth/refresh?v=2" || updated.Auth.Token != "tok-2" {
+		t.Fatalf("unexpected updated request after move: %+v", updated)
+	}
+
+	// Cross-collection move rejected.
+	if _, err := svc.MoveRequest(col.ID, req.ID, otherFolder.ID); err == nil {
+		t.Fatalf("expected error for cross-collection folder target")
+	}
+
+	// Move nested -> root and verify reloaded summary counts.
+	if _, err := svc.MoveRequest(col.ID, req.ID, ""); err != nil {
+		t.Fatalf("MoveRequest nested->root failed: %v", err)
+	}
+
+	reloadedStore, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore reload failed: %v", err)
+	}
+	reloadedSvc := NewWorkspaceService(reloadedStore)
+	cols, err := reloadedSvc.ListCollections()
+	if err != nil {
+		t.Fatalf("reloaded ListCollections failed: %v", err)
+	}
+	var usersCol *CollectionSummary
+	for i := range cols {
+		if cols[i].ID == col.ID {
+			usersCol = &cols[i]
+			break
+		}
+	}
+	if usersCol == nil {
+		t.Fatalf("Users API collection not found after reload")
+	}
+	if usersCol.RequestCount != 1 || len(usersCol.Requests) != 1 || usersCol.Requests[0].ID != req.ID {
+		t.Fatalf("expected moved request at Users API root, got %+v", usersCol)
+	}
+	if usersCol.Folders[0].RequestCount != 0 || usersCol.Folders[0].Folders[0].RequestCount != 0 {
+		t.Fatalf("expected 0 requests in folders after moving back to root, got %+v", usersCol.Folders)
+	}
+}

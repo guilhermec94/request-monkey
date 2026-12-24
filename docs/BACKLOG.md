@@ -136,7 +136,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Update native RequestMonkey export/import, tab titles / context breadcrumbs, and the **Postman Collection v2.1 importer** so nested Postman folders are preserved as real nested folders instead of being flattened into `Folder / Request Name` prefixes (while keeping folder-level auth inheritance working).
   - Tests covering nested folder CRUD, cascade deletion, backward-compatible loading of existing flat collections, native export/import round-trip with folders, Postman v2.1 nested folder import + auth inheritance, and frontend folder/tab state helpers.
 
-- [ ] **Slice 21: Move requests between folders within a collection**
+- [x] **Slice 21: Move requests between folders within a collection**
   - Add `MoveRequest(collectionID, requestID, targetFolderID)` in Go (`internal/storage`, `services/`) to move an existing saved request between collection root (`""`) and any nested folder **within the same collection** atomically (preserving request ID, payload, open tabs, and dirty/auto-save state; rejecting cross-collection moves or missing target folders).
   - Add sidebar drag-and-drop so users can drag any request onto a folder or collection root within the same collection (with clear drop-target highlighting and visual rejection/no-op for drops onto other collections or the request's current container).
   - Add a "Move to folder" action on each request row opening a compact destination picker modal listing `Collection root` and all folders within that same collection (pre-selecting or marking the current location), updating breadcrumbs, tab titles, and auto-expanding the destination folder on move.

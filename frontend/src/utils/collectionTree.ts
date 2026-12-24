@@ -39,6 +39,38 @@ export interface FlattenedFolderOption {
   pathLabel: string;
 }
 
+export const REQUEST_DRAG_MIME_TYPE = "application/x-request-monkey-request";
+
+export interface DraggedRequestPayload {
+  collectionId: string;
+  requestId: string;
+  sourceFolderId: string;
+}
+
+export interface DropTargetContainer {
+  collectionId: string;
+  folderId: string;
+}
+
+export type RequestDropReason =
+  | "ok"
+  | "same-container"
+  | "cross-collection"
+  | "none";
+
+export interface RequestDropEvaluation {
+  allowed: boolean;
+  reason: RequestDropReason;
+}
+
+export interface MoveDestinationOption {
+  id: string;
+  name: string;
+  depth: number;
+  pathLabel: string;
+  isCurrent: boolean;
+}
+
 function findRequestInFolders(
   folders: ReadonlyArray<FolderTreeNode>,
   requestId: string,
@@ -221,5 +253,111 @@ export function flattenCollectionFolders(
   }
 
   visit(collection.folders ?? [], 0, []);
+  return options;
+}
+
+/**
+ * Evaluates whether a dragged request can be dropped onto a target collection root
+ * (folderId === "") or folder within the sidebar.
+ */
+export function evaluateRequestDrop(
+  dragged: DraggedRequestPayload | null | undefined,
+  target: DropTargetContainer
+): RequestDropEvaluation {
+  if (!dragged || !dragged.collectionId || !dragged.requestId) {
+    return { allowed: false, reason: "none" };
+  }
+  if (dragged.collectionId !== target.collectionId) {
+    return { allowed: false, reason: "cross-collection" };
+  }
+  const sourceFolderId = dragged.sourceFolderId || "";
+  const targetFolderId = target.folderId || "";
+  if (sourceFolderId === targetFolderId) {
+    return { allowed: false, reason: "same-container" };
+  }
+  return { allowed: true, reason: "ok" };
+}
+
+/**
+ * Serializes a dragged request reference for HTML5 DataTransfer interoperability.
+ */
+export function serializeDraggedRequest(
+  payload: DraggedRequestPayload
+): string {
+  return JSON.stringify({
+    collectionId: payload.collectionId,
+    requestId: payload.requestId,
+    sourceFolderId: payload.sourceFolderId || "",
+  });
+}
+
+/**
+ * Parses a serialized dragged request payload from HTML5 DataTransfer.
+ */
+export function parseDraggedRequest(
+  raw: string | null | undefined
+): DraggedRequestPayload | null {
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") {
+      return null;
+    }
+    const record = parsed as Record<string, unknown>;
+    if (
+      typeof record.collectionId !== "string" ||
+      record.collectionId.trim() === "" ||
+      typeof record.requestId !== "string" ||
+      record.requestId.trim() === ""
+    ) {
+      return null;
+    }
+    const sourceFolderId =
+      typeof record.sourceFolderId === "string" ? record.sourceFolderId : "";
+    return {
+      collectionId: record.collectionId,
+      requestId: record.requestId,
+      sourceFolderId,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Builds the ordered destination list (Collection root + nested folders)
+ * for moving a request within the same collection, marking its current parent container.
+ */
+export function buildMoveDestinationOptions(
+  collection: CollectionTreeNode | null | undefined,
+  currentFolderId: string
+): MoveDestinationOption[] {
+  if (!collection) {
+    return [];
+  }
+
+  const normalizedCurrent = currentFolderId || "";
+  const options: MoveDestinationOption[] = [
+    {
+      id: "",
+      name: "Collection root",
+      depth: 0,
+      pathLabel: "Collection root",
+      isCurrent: normalizedCurrent === "",
+    },
+  ];
+
+  for (const folder of flattenCollectionFolders(collection)) {
+    options.push({
+      id: folder.id,
+      name: folder.name,
+      depth: folder.depth + 1,
+      pathLabel: folder.pathLabel,
+      isCurrent: folder.id === normalizedCurrent,
+    });
+  }
+
   return options;
 }

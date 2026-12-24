@@ -294,6 +294,21 @@ func (s *WorkspaceService) DuplicateRequest(collectionID string, requestID strin
 	return toSavedRequest(req), nil
 }
 
+// MoveRequest moves an existing saved request between collection root (when targetFolderID is empty)
+// and any nested folder within the same collection.
+func (s *WorkspaceService) MoveRequest(collectionID string, requestID string, targetFolderID string) (SavedRequest, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	req, err := store.MoveRequest(collectionID, requestID, targetFolderID)
+	if err != nil {
+		return SavedRequest{}, err
+	}
+	return toSavedRequest(req), nil
+}
+
 // DeleteRequest removes a saved request from a collection.
 func (s *WorkspaceService) DeleteRequest(collectionID string, requestID string) error {
 	store, err := s.ensureStore()

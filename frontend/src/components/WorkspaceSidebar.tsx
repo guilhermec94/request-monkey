@@ -4,6 +4,11 @@ import type {
   FolderSummary,
   SavedRequestSummary,
 } from "../../bindings/github.com/guilhermec94/request-monkey/services";
+import {
+  evaluateRequestDrop,
+  type DraggedRequestPayload,
+  type DropTargetContainer,
+} from "../utils/collectionTree";
 import { CollectionItem } from "./CollectionItem";
 
 interface WorkspaceSidebarProps {
@@ -63,6 +68,16 @@ interface WorkspaceSidebarProps {
     collectionId: string,
     requestId: string
   ) => Promise<void>;
+  onMoveRequest: (
+    collectionId: string,
+    requestId: string,
+    targetFolderId: string
+  ) => Promise<boolean>;
+  onRequestMoveRequest: (
+    collection: CollectionSummary,
+    request: SavedRequestSummary,
+    currentFolderId: string
+  ) => void;
   onRequestDeleteRequest: (
     collection: CollectionSummary,
     request: SavedRequestSummary
@@ -110,6 +125,8 @@ export function WorkspaceSidebar({
   onCreateRequest,
   onRenameRequest,
   onDuplicateRequest,
+  onMoveRequest,
+  onRequestMoveRequest,
   onRequestDeleteRequest,
 }: WorkspaceSidebarProps) {
   const [isCreating, setIsCreating] = useState(false);
@@ -119,6 +136,10 @@ export function WorkspaceSidebar({
   const [renamingCollectionId, setRenamingCollectionId] = useState<
     string | null
   >(null);
+  const [draggedRequest, setDraggedRequest] =
+    useState<DraggedRequestPayload | null>(null);
+  const [activeDropTarget, setActiveDropTarget] =
+    useState<DropTargetContainer | null>(null);
 
   const createInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -131,11 +152,55 @@ export function WorkspaceSidebar({
   }, [isCreating]);
 
   useEffect(() => {
-    // Reset inline forms whenever the active workspace changes.
+    // Reset inline forms and drag state whenever the active workspace changes.
     setIsCreating(false);
     setNewCollectionName("");
     setRenamingCollectionId(null);
+    setDraggedRequest(null);
+    setActiveDropTarget(null);
   }, [workspacePath, status]);
+
+  function handleDragStartRequest(payload: DraggedRequestPayload) {
+    setDraggedRequest(payload);
+    setActiveDropTarget(null);
+  }
+
+  function handleDragEndRequest() {
+    setDraggedRequest(null);
+    setActiveDropTarget(null);
+  }
+
+  function handleDragHoverTarget(target: DropTargetContainer | null) {
+    setActiveDropTarget((prev) => {
+      if (target === null) {
+        return prev === null ? prev : null;
+      }
+      if (
+        prev !== null &&
+        prev.collectionId === target.collectionId &&
+        prev.folderId === target.folderId
+      ) {
+        return prev;
+      }
+      return target;
+    });
+  }
+
+  function handleDropOnTarget(
+    payload: DraggedRequestPayload,
+    target: DropTargetContainer
+  ) {
+    setDraggedRequest(null);
+    setActiveDropTarget(null);
+    if (!evaluateRequestDrop(payload, target).allowed) {
+      return;
+    }
+    void onMoveRequest(
+      payload.collectionId,
+      payload.requestId,
+      target.folderId
+    );
+  }
 
   function startCreate() {
     if (!isReady) {
@@ -271,7 +336,15 @@ export function WorkspaceSidebar({
       )}
 
       {/* Collections Body */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto p-2"
+        onDragLeave={(e) => {
+          const related = e.relatedTarget as Node | null;
+          if (!related || !e.currentTarget.contains(related)) {
+            handleDragHoverTarget(null);
+          }
+        }}
+      >
         {isLoading ? (
           <div className="flex h-full items-center justify-center p-4 text-xs text-ink-muted">
             Loading collections...
@@ -393,7 +466,14 @@ export function WorkspaceSidebar({
                     onCreateRequest={onCreateRequest}
                     onRenameRequest={onRenameRequest}
                     onDuplicateRequest={onDuplicateRequest}
+                    onRequestMoveRequest={onRequestMoveRequest}
                     onRequestDeleteRequest={onRequestDeleteRequest}
+                    draggedRequest={draggedRequest}
+                    activeDropTarget={activeDropTarget}
+                    onDragStartRequest={handleDragStartRequest}
+                    onDragEndRequest={handleDragEndRequest}
+                    onDragHoverTarget={handleDragHoverTarget}
+                    onDropOnTarget={handleDropOnTarget}
                   />
                 ))}
               </ul>

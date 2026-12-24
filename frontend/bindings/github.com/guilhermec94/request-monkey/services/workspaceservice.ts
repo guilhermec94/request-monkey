@@ -171,6 +171,14 @@ export function ListEnvironments(): $CancellablePromise<$models.Environment[] | 
 }
 
 /**
+ * MoveRequest moves an existing saved request between collection root (when targetFolderID is empty)
+ * and any nested folder within the same collection.
+ */
+export function MoveRequest(collectionID: string, requestID: string, targetFolderID: string): $CancellablePromise<$models.SavedRequest> {
+    return $Call.ByID(221793337, collectionID, requestID, targetFolderID);
+}
+
+/**
  * RenameCollection renames an existing collection in the active workspace.
  */
 export function RenameCollection(id: string, name: string): $CancellablePromise<$models.CollectionSummary> {

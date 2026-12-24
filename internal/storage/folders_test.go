@@ -331,3 +331,198 @@ func TestFolders_BackwardCompatibleFlatCollectionLoad(t *testing.T) {
 		t.Fatalf("expected 1 folder and 2 total requests, got %d folders, %d requests", colsAfter[0].TotalFolderCount(), colsAfter[0].TotalRequestCount())
 	}
 }
+
+func TestFolders_MoveRequest(t *testing.T) {
+	store, _ := newTestStoreWithWorkspace(t)
+
+	col, err := store.CreateCollection("Move API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+
+	req, err := store.CreateRequest(col.ID, RequestInput{
+		Name:   "Create Order",
+		Method: "POST",
+		URL:    "https://api.test/orders",
+		Params: []KeyValue{{Key: "dryRun", Value: "true", Enabled: true}},
+		Headers: []KeyValue{
+			{Key: "X-Trace", Value: "abc", Enabled: true},
+		},
+		Body: RequestBody{
+			Mode:    "raw",
+			RawType: "json",
+			Raw:     `{"item":"book"}`,
+		},
+		Auth: RequestAuth{
+			Type:  "bearer",
+			Token: "tok-move",
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+	siblingRoot, err := store.CreateRequest(col.ID, RequestInput{
+		Name:   "Health",
+		Method: "GET",
+		URL:    "https://api.test/health",
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest sibling failed: %v", err)
+	}
+
+	ordersFolder, err := store.CreateFolder(col.ID, "", "Orders")
+	if err != nil {
+		t.Fatalf("CreateFolder Orders failed: %v", err)
+	}
+	v2Folder, err := store.CreateFolder(col.ID, ordersFolder.ID, "V2")
+	if err != nil {
+		t.Fatalf("CreateFolder V2 failed: %v", err)
+	}
+
+	// 1. No-op: root -> root preserves timestamp and order.
+	noopRoot, err := store.MoveRequest(col.ID, req.ID, "")
+	if err != nil {
+		t.Fatalf("MoveRequest noop root->root failed: %v", err)
+	}
+	if noopRoot.ID != req.ID || noopRoot.UpdatedAt != req.UpdatedAt {
+		t.Errorf("expected noop root->root to preserve request untouched, got %+v", noopRoot)
+	}
+
+	// 2. Root -> top-level folder.
+	movedToOrders, err := store.MoveRequest(col.ID, req.ID, ordersFolder.ID)
+	if err != nil {
+		t.Fatalf("MoveRequest root->folder failed: %v", err)
+	}
+	if movedToOrders.ID != req.ID ||
+		movedToOrders.CreatedAt != req.CreatedAt ||
+		movedToOrders.Name != "Create Order" ||
+		movedToOrders.Method != "POST" ||
+		movedToOrders.Body.Raw != `{"item":"book"}` ||
+		movedToOrders.Auth.Token != "tok-move" ||
+		len(movedToOrders.Params) != 1 ||
+		len(movedToOrders.Headers) != 1 {
+		t.Fatalf("moved request lost fields: %+v", movedToOrders)
+	}
+
+	cols, err := store.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections failed: %v", err)
+	}
+	if len(cols[0].Requests) != 1 || cols[0].Requests[0].ID != siblingRoot.ID {
+		t.Fatalf("expected only siblingRoot at root, got %+v", cols[0].Requests)
+	}
+	if len(cols[0].Folders[0].Requests) != 1 || cols[0].Folders[0].Requests[0].ID != req.ID {
+		t.Fatalf("expected moved request in Orders folder, got %+v", cols[0].Folders[0].Requests)
+	}
+
+	// 3. No-op: folder -> same folder.
+	noopFolder, err := store.MoveRequest(col.ID, req.ID, ordersFolder.ID)
+	if err != nil {
+		t.Fatalf("MoveRequest noop folder->same folder failed: %v", err)
+	}
+	if noopFolder.UpdatedAt != movedToOrders.UpdatedAt {
+		t.Errorf("expected noop folder->folder to preserve UpdatedAt, got %q vs %q", noopFolder.UpdatedAt, movedToOrders.UpdatedAt)
+	}
+
+	// 4. Folder -> nested subfolder.
+	if _, err := store.MoveRequest(col.ID, req.ID, v2Folder.ID); err != nil {
+		t.Fatalf("MoveRequest folder->nested failed: %v", err)
+	}
+	cols, err = store.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections after nested move failed: %v", err)
+	}
+	if len(cols[0].Folders[0].Requests) != 0 {
+		t.Fatalf("expected Orders folder requests to be empty after move, got %+v", cols[0].Folders[0].Requests)
+	}
+	if len(cols[0].Folders[0].Folders[0].Requests) != 1 || cols[0].Folders[0].Folders[0].Requests[0].ID != req.ID {
+		t.Fatalf("expected request in nested V2 folder, got %+v", cols[0].Folders[0].Folders[0].Requests)
+	}
+
+	// 5. Nested subfolder -> collection root.
+	if _, err := store.MoveRequest(col.ID, req.ID, ""); err != nil {
+		t.Fatalf("MoveRequest nested->root failed: %v", err)
+	}
+
+	// 6. Reload via fresh Store instance to confirm atomic persistence.
+	reloadedStore, err := NewStore(store.configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	reloadedCols, err := reloadedStore.ListCollections()
+	if err != nil {
+		t.Fatalf("reloaded ListCollections failed: %v", err)
+	}
+	if reloadedCols[0].TotalRequestCount() != 2 {
+		t.Fatalf("expected 2 total requests after reload, got %d", reloadedCols[0].TotalRequestCount())
+	}
+	if len(reloadedCols[0].Requests) != 2 || reloadedCols[0].Requests[1].ID != req.ID {
+		t.Fatalf("expected moved request back at collection root, got %+v", reloadedCols[0].Requests)
+	}
+	if len(reloadedCols[0].Folders[0].Folders[0].Requests) != 0 {
+		t.Fatalf("expected nested V2 folder empty after moving back to root, got %+v", reloadedCols[0].Folders[0].Folders[0].Requests)
+	}
+	reloadedReq, err := reloadedStore.GetRequest(col.ID, req.ID)
+	if err != nil {
+		t.Fatalf("reloaded GetRequest failed: %v", err)
+	}
+	if reloadedReq.Auth.Token != "tok-move" || reloadedReq.Body.Raw != `{"item":"book"}` {
+		t.Errorf("reloaded request payload mismatch: %+v", reloadedReq)
+	}
+}
+
+func TestFolders_MoveRequestValidationAndCrossCollection(t *testing.T) {
+	store, _ := newTestStoreWithWorkspace(t)
+
+	colA, err := store.CreateCollection("Collection A")
+	if err != nil {
+		t.Fatalf("CreateCollection A failed: %v", err)
+	}
+	colB, err := store.CreateCollection("Collection B")
+	if err != nil {
+		t.Fatalf("CreateCollection B failed: %v", err)
+	}
+
+	reqA, err := store.CreateRequest(colA.ID, RequestInput{
+		Name:   "Req A",
+		Method: "GET",
+		URL:    "https://a.test",
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest A failed: %v", err)
+	}
+	folderB, err := store.CreateFolder(colB.ID, "", "Folder B")
+	if err != nil {
+		t.Fatalf("CreateFolder B failed: %v", err)
+	}
+
+	if _, err := store.MoveRequest("../bad", reqA.ID, ""); !errors.Is(err, ErrInvalidCollectionID) {
+		t.Errorf("expected ErrInvalidCollectionID, got %v", err)
+	}
+	if _, err := store.MoveRequest(colA.ID, "../bad", ""); !errors.Is(err, ErrInvalidRequestID) {
+		t.Errorf("expected ErrInvalidRequestID, got %v", err)
+	}
+	if _, err := store.MoveRequest(colA.ID, reqA.ID, "../bad"); !errors.Is(err, ErrInvalidFolderID) {
+		t.Errorf("expected ErrInvalidFolderID, got %v", err)
+	}
+	if _, err := store.MoveRequest("missing-col", reqA.ID, ""); !errors.Is(err, ErrCollectionNotFound) {
+		t.Errorf("expected ErrCollectionNotFound, got %v", err)
+	}
+	if _, err := store.MoveRequest(colA.ID, "missing-req", ""); !errors.Is(err, ErrRequestNotFound) {
+		t.Errorf("expected ErrRequestNotFound, got %v", err)
+	}
+	if _, err := store.MoveRequest(colA.ID, reqA.ID, "missing-folder"); !errors.Is(err, ErrFolderNotFound) {
+		t.Errorf("expected ErrFolderNotFound for missing folder, got %v", err)
+	}
+
+	// Cross-collection folder ID must be rejected as ErrFolderNotFound and leave both collections untouched.
+	if _, err := store.MoveRequest(colA.ID, reqA.ID, folderB.ID); !errors.Is(err, ErrFolderNotFound) {
+		t.Errorf("expected ErrFolderNotFound for cross-collection folder target, got %v", err)
+	}
+	if _, err := store.GetRequest(colA.ID, reqA.ID); err != nil {
+		t.Errorf("expected reqA to remain in colA after rejected cross-collection move, got %v", err)
+	}
+	if _, err := store.GetRequest(colB.ID, reqA.ID); !errors.Is(err, ErrRequestNotFound) {
+		t.Errorf("expected reqA not to exist in colB, got %v", err)
+	}
+}

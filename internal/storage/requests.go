@@ -296,6 +296,83 @@ func (s *Store) DuplicateRequest(collectionID, requestID, newName string) (Saved
 	return cloned, nil
 }
 
+// MoveRequest moves an existing saved request between collection root (when targetFolderID is empty)
+// and any nested folder within the same collection, preserving its ID, payload, and CreatedAt.
+// Moving a request to its current parent container is a clean no-op.
+func (s *Store) MoveRequest(collectionID, requestID, targetFolderID string) (SavedRequest, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := validateID(collectionID, ErrInvalidCollectionID); err != nil {
+		return SavedRequest{}, err
+	}
+	if err := validateID(requestID, ErrInvalidRequestID); err != nil {
+		return SavedRequest{}, err
+	}
+	if targetFolderID != "" {
+		if err := validateID(targetFolderID, ErrInvalidFolderID); err != nil {
+			return SavedRequest{}, err
+		}
+	}
+
+	wsPath, err := s.activeWorkspaceLocked()
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	col, filePath, err := loadCollectionLocked(wsPath, collectionID)
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	sourceFolder, sourceSlice, idx := findRequestWithParentInCollection(&col, requestID)
+	if idx < 0 {
+		return SavedRequest{}, fmt.Errorf("%w: %s", ErrRequestNotFound, requestID)
+	}
+
+	var targetFolder *Folder
+	var targetSlice *[]SavedRequest
+	if targetFolderID == "" {
+		targetSlice = &col.Requests
+	} else {
+		targetFolder = findFolderByID(col.Folders, targetFolderID)
+		if targetFolder == nil {
+			return SavedRequest{}, fmt.Errorf("%w: %s", ErrFolderNotFound, targetFolderID)
+		}
+		targetSlice = &targetFolder.Requests
+	}
+
+	currentParentID := ""
+	if sourceFolder != nil {
+		currentParentID = sourceFolder.ID
+	}
+	if currentParentID == targetFolderID {
+		return (*sourceSlice)[idx], nil
+	}
+
+	timestamp := s.now().UTC().Format(time.RFC3339)
+	moved := normalizeSavedRequest((*sourceSlice)[idx])
+	moved.UpdatedAt = timestamp
+
+	sourceList := *sourceSlice
+	*sourceSlice = append(sourceList[:idx], sourceList[idx+1:]...)
+	*targetSlice = append(*targetSlice, moved)
+
+	if sourceFolder != nil {
+		sourceFolder.UpdatedAt = timestamp
+	}
+	if targetFolder != nil {
+		targetFolder.UpdatedAt = timestamp
+	}
+	col.UpdatedAt = timestamp
+
+	if err := writeJSONAtomic(filePath, col); err != nil {
+		return SavedRequest{}, fmt.Errorf("failed to move request: %w", err)
+	}
+
+	return moved, nil
+}
+
 // DeleteRequest removes a saved request from a collection and writes the collection atomically.
 func (s *Store) DeleteRequest(collectionID, requestID string) error {
 	s.mu.Lock()

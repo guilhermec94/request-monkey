@@ -219,22 +219,27 @@ func deleteFolderByID(folders *[]Folder, folderID string) bool {
 }
 
 func findRequestInCollection(col *Collection, requestID string) (*[]SavedRequest, int) {
-	if idx := findRequestIndex(col.Requests, requestID); idx >= 0 {
-		return &col.Requests, idx
-	}
-	return findRequestInFolders(col.Folders, requestID)
+	_, slice, idx := findRequestWithParentInCollection(col, requestID)
+	return slice, idx
 }
 
-func findRequestInFolders(folders []Folder, requestID string) (*[]SavedRequest, int) {
+func findRequestWithParentInCollection(col *Collection, requestID string) (*Folder, *[]SavedRequest, int) {
+	if idx := findRequestIndex(col.Requests, requestID); idx >= 0 {
+		return nil, &col.Requests, idx
+	}
+	return findRequestWithParentInFolders(col.Folders, requestID)
+}
+
+func findRequestWithParentInFolders(folders []Folder, requestID string) (*Folder, *[]SavedRequest, int) {
 	for i := range folders {
 		if idx := findRequestIndex(folders[i].Requests, requestID); idx >= 0 {
-			return &folders[i].Requests, idx
+			return &folders[i], &folders[i].Requests, idx
 		}
-		if slice, idx := findRequestInFolders(folders[i].Folders, requestID); idx >= 0 {
-			return slice, idx
+		if parent, slice, idx := findRequestWithParentInFolders(folders[i].Folders, requestID); idx >= 0 {
+			return parent, slice, idx
 		}
 	}
-	return nil, -1
+	return nil, nil, -1
 }
 
 func collectFolderIDs(folders []Folder, out map[string]struct{}) {

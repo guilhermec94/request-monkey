@@ -1,11 +1,84 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import {
+  FormEvent,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+} from "react";
 import type {
   CollectionSummary,
   FolderSummary,
   SavedRequestSummary,
 } from "../../bindings/github.com/guilhermec94/request-monkey/services";
 import { getMethodTextClass } from "./RequestPanel";
+import {
+  REQUEST_DRAG_MIME_TYPE,
+  evaluateRequestDrop,
+  parseDraggedRequest,
+  serializeDraggedRequest,
+  type DraggedRequestPayload,
+  type DropTargetContainer,
+  type RequestDropEvaluation,
+} from "../utils/collectionTree";
 import { makeSavedRequestKey } from "../utils/requestTabs";
+
+function isSameDropTarget(
+  a: DropTargetContainer | null,
+  b: DropTargetContainer
+): boolean {
+  return (
+    a !== null &&
+    a.collectionId === b.collectionId &&
+    a.folderId === b.folderId
+  );
+}
+
+function getDropHighlightClass(
+  evaluation: RequestDropEvaluation | null
+): string {
+  if (!evaluation) {
+    return "";
+  }
+  if (evaluation.reason === "ok") {
+    return "bg-blue-500/15 ring-1 ring-inset ring-blue-500/70";
+  }
+  if (evaluation.reason === "cross-collection") {
+    return "bg-rose-500/10 ring-1 ring-inset ring-rose-500/50 cursor-not-allowed";
+  }
+  if (evaluation.reason === "same-container") {
+    return "ring-1 ring-inset ring-line-strong/80";
+  }
+  return "";
+}
+
+function DropStatusBadge({
+  evaluation,
+}: {
+  evaluation: RequestDropEvaluation | null;
+}) {
+  if (!evaluation || evaluation.reason === "none") {
+    return null;
+  }
+  if (evaluation.reason === "ok") {
+    return (
+      <span className="shrink-0 rounded bg-blue-600/20 px-1.5 py-0.5 text-[10px] font-medium text-blue-700 dark:text-blue-300">
+        Drop here
+      </span>
+    );
+  }
+  if (evaluation.reason === "cross-collection") {
+    return (
+      <span className="shrink-0 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 dark:text-rose-300">
+        Same collection only
+      </span>
+    );
+  }
+  return (
+    <span className="shrink-0 rounded bg-elevated px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+      Current
+    </span>
+  );
+}
 
 interface CollectionItemProps {
   collection: CollectionSummary;
@@ -55,9 +128,23 @@ interface CollectionItemProps {
     collectionId: string,
     requestId: string
   ) => Promise<void>;
+  onRequestMoveRequest: (
+    collection: CollectionSummary,
+    request: SavedRequestSummary,
+    currentFolderId: string
+  ) => void;
   onRequestDeleteRequest: (
     collection: CollectionSummary,
     request: SavedRequestSummary
+  ) => void;
+  draggedRequest: DraggedRequestPayload | null;
+  activeDropTarget: DropTargetContainer | null;
+  onDragStartRequest: (payload: DraggedRequestPayload) => void;
+  onDragEndRequest: () => void;
+  onDragHoverTarget: (target: DropTargetContainer | null) => void;
+  onDropOnTarget: (
+    payload: DraggedRequestPayload,
+    target: DropTargetContainer
   ) => void;
 }
 
@@ -160,8 +247,11 @@ function InlineNameForm({
 interface RequestRowItemProps {
   collection: CollectionSummary;
   request: SavedRequestSummary;
+  sourceFolderId: string;
   isActive: boolean;
   isDirty: boolean;
+  isDragging: boolean;
+  isAnyDragging: boolean;
   onSelectRequest: (
     collectionId: string,
     requestId: string,
@@ -176,21 +266,34 @@ interface RequestRowItemProps {
     collectionId: string,
     requestId: string
   ) => Promise<void>;
+  onRequestMoveRequest: (
+    collection: CollectionSummary,
+    request: SavedRequestSummary,
+    currentFolderId: string
+  ) => void;
   onRequestDeleteRequest: (
     collection: CollectionSummary,
     request: SavedRequestSummary
   ) => void;
+  onDragStartRequest: (payload: DraggedRequestPayload) => void;
+  onDragEndRequest: () => void;
 }
 
 function RequestRowItem({
   collection,
   request,
+  sourceFolderId,
   isActive,
   isDirty,
+  isDragging,
+  isAnyDragging,
   onSelectRequest,
   onRenameRequest,
   onDuplicateRequest,
+  onRequestMoveRequest,
   onRequestDeleteRequest,
+  onDragStartRequest,
+  onDragEndRequest,
 }: RequestRowItemProps) {
   const [isRenaming, setIsRenaming] = useState(false);
   const [isDuplicating, setIsDuplicating] = useState(false);
@@ -226,13 +329,31 @@ function RequestRowItem({
     }
   }
 
+  function handleDragStart(event: DragEvent<HTMLLIElement>) {
+    const payload: DraggedRequestPayload = {
+      collectionId: collection.id,
+      requestId: request.id,
+      sourceFolderId,
+    };
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(
+      REQUEST_DRAG_MIME_TYPE,
+      serializeDraggedRequest(payload)
+    );
+    event.dataTransfer.setData("text/plain", request.name);
+    onDragStartRequest(payload);
+  }
+
   return (
     <li
+      draggable={!isRenaming}
+      onDragStart={handleDragStart}
+      onDragEnd={onDragEndRequest}
       className={`group relative flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors ${
         isActive
           ? "bg-blue-600/15 text-ink ring-1 ring-inset ring-blue-500/40 dark:bg-blue-600/20"
           : "text-ink-secondary hover:bg-hover/70 hover:text-ink"
-      }`}
+      } ${isDragging ? "opacity-45" : ""}`}
     >
       <button
         type="button"
@@ -263,72 +384,102 @@ function RequestRowItem({
         )}
       </button>
 
-      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-        <button
-          type="button"
-          disabled={isDuplicating}
-          onClick={() => void handleDuplicate()}
-          aria-label={`Duplicate ${request.name}`}
-          title="Duplicate request"
-          className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
-        >
-          <svg
-            className="h-3 w-3"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            aria-hidden="true"
+      {!isAnyDragging && (
+        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          <button
+            type="button"
+            onClick={() =>
+              onRequestMoveRequest(collection, request, sourceFolderId)
+            }
+            aria-label={`Move ${request.name} to folder`}
+            title="Move to folder"
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
           >
-            <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1" />
-            <path d="M10.5 5.5V3.8a1 1 0 0 0-1-1H3.8a1 1 0 0 0-1 1v5.7a1 1 0 0 0 1 1h1.7" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={() => setIsRenaming(true)}
-          aria-label={`Rename ${request.name}`}
-          title="Rename request"
-          className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
-        >
-          <svg
-            className="h-3 w-3"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            aria-hidden="true"
+            <svg
+              className="h-3 w-3"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.35"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.25 4.25A1.25 1.25 0 0 1 3.5 3h2.6l1.1 1.35h5.3a1.25 1.25 0 0 1 1.25 1.25v6.15A1.25 1.25 0 0 1 12.5 13h-9a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M6.25 8.75h3.5m0 0-1.35-1.35m1.35 1.35-1.35 1.35"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            disabled={isDuplicating}
+            onClick={() => void handleDuplicate()}
+            aria-label={`Duplicate ${request.name}`}
+            title="Duplicate request"
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
           >
-            <path
-              d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.6 12.4 2.5 13.5l1.1-3.1 7.7-7.7Z"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        <button
-          type="button"
-          onClick={() => onRequestDeleteRequest(collection, request)}
-          aria-label={`Delete ${request.name}`}
-          title="Delete request"
-          className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
-        >
-          <svg
-            className="h-3 w-3"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            aria-hidden="true"
+            <svg
+              className="h-3 w-3"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              aria-hidden="true"
+            >
+              <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1" />
+              <path d="M10.5 5.5V3.8a1 1 0 0 0-1-1H3.8a1 1 0 0 0-1 1v5.7a1 1 0 0 0 1 1h1.7" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsRenaming(true)}
+            aria-label={`Rename ${request.name}`}
+            title="Rename request"
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
           >
-            <path
-              d="M3.5 4.5h9M6 4.5V3.2a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.3m-5 0 .6 8a.8.8 0 0 0 .8.8h3.2a.8.8 0 0 0 .8-.8l.6-8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-      </div>
+            <svg
+              className="h-3 w-3"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              aria-hidden="true"
+            >
+              <path
+                d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.6 12.4 2.5 13.5l1.1-3.1 7.7-7.7Z"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onClick={() => onRequestDeleteRequest(collection, request)}
+            aria-label={`Delete ${request.name}`}
+            title="Delete request"
+            className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
+          >
+            <svg
+              className="h-3 w-3"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              aria-hidden="true"
+            >
+              <path
+                d="M3.5 4.5h9M6 4.5V3.2a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.3m-5 0 .6 8a.8.8 0 0 0 .8.8h3.2a.8.8 0 0 0 .8-.8l.6-8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      )}
     </li>
   );
 }
@@ -374,9 +525,23 @@ interface FolderTreeItemProps {
     collectionId: string,
     requestId: string
   ) => Promise<void>;
+  onRequestMoveRequest: (
+    collection: CollectionSummary,
+    request: SavedRequestSummary,
+    currentFolderId: string
+  ) => void;
   onRequestDeleteRequest: (
     collection: CollectionSummary,
     request: SavedRequestSummary
+  ) => void;
+  draggedRequest: DraggedRequestPayload | null;
+  activeDropTarget: DropTargetContainer | null;
+  onDragStartRequest: (payload: DraggedRequestPayload) => void;
+  onDragEndRequest: () => void;
+  onDragHoverTarget: (target: DropTargetContainer | null) => void;
+  onDropOnTarget: (
+    payload: DraggedRequestPayload,
+    target: DropTargetContainer
   ) => void;
 }
 
@@ -395,7 +560,14 @@ function FolderTreeItem({
   onCreateRequest,
   onRenameRequest,
   onDuplicateRequest,
+  onRequestMoveRequest,
   onRequestDeleteRequest,
+  draggedRequest,
+  activeDropTarget,
+  onDragStartRequest,
+  onDragEndRequest,
+  onDragHoverTarget,
+  onDropOnTarget,
 }: FolderTreeItemProps) {
   const isExpanded = expandedFolderIds.has(folder.id);
   const childFolders = folder.folders ?? [];
@@ -405,6 +577,59 @@ function FolderTreeItem({
   const [creatingChildMode, setCreatingChildMode] = useState<
     "request" | "folder" | null
   >(null);
+
+  const folderDropTarget: DropTargetContainer = {
+    collectionId: collection.id,
+    folderId: folder.id,
+  };
+  const isDropHovered = isSameDropTarget(activeDropTarget, folderDropTarget);
+  const dropEvaluation = isDropHovered
+    ? evaluateRequestDrop(draggedRequest, folderDropTarget)
+    : null;
+
+  function handleFolderDragOver(event: DragEvent<HTMLElement>) {
+    if (!draggedRequest) {
+      return;
+    }
+    event.stopPropagation();
+    const evaluation = evaluateRequestDrop(draggedRequest, folderDropTarget);
+    if (evaluation.allowed) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    onDragHoverTarget(folderDropTarget);
+  }
+
+  function handleFolderDragLeave(event: DragEvent<HTMLElement>) {
+    if (!draggedRequest) {
+      return;
+    }
+    event.stopPropagation();
+    const related = event.relatedTarget as Node | null;
+    if (related && event.currentTarget.contains(related)) {
+      return;
+    }
+    if (isSameDropTarget(activeDropTarget, folderDropTarget)) {
+      onDragHoverTarget(null);
+    }
+  }
+
+  function handleFolderDrop(event: DragEvent<HTMLElement>) {
+    event.stopPropagation();
+    const payload =
+      draggedRequest ??
+      parseDraggedRequest(event.dataTransfer.getData(REQUEST_DRAG_MIME_TYPE));
+    if (!payload) {
+      return;
+    }
+    const evaluation = evaluateRequestDrop(payload, folderDropTarget);
+    if (evaluation.allowed) {
+      event.preventDefault();
+    }
+    onDropOnTarget(payload, folderDropTarget);
+  }
 
   function startCreateChild(mode: "request" | "folder") {
     if (!isExpanded) {
@@ -430,7 +655,16 @@ function FolderTreeItem({
           onCancel={() => setIsRenaming(false)}
         />
       ) : (
-        <div className="group flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors hover:bg-hover/70">
+        <div
+          onDragOver={handleFolderDragOver}
+          onDragLeave={handleFolderDragLeave}
+          onDrop={handleFolderDrop}
+          className={`group flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors ${
+            dropEvaluation
+              ? getDropHighlightClass(dropEvaluation)
+              : "hover:bg-hover/70"
+          }`}
+        >
           <button
             type="button"
             onClick={() => onToggleFolderExpand(folder.id)}
@@ -460,107 +694,122 @@ function FolderTreeItem({
             <span className="truncate text-xs font-medium text-ink">
               {folder.name}
             </span>
-            {folder.requestCount > 0 && (
+            {folder.requestCount > 0 && !dropEvaluation && (
               <span className="shrink-0 font-mono text-[10px] text-ink-muted">
                 {folder.requestCount}
               </span>
             )}
           </button>
 
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-            <button
-              type="button"
-              onClick={() => startCreateChild("request")}
-              aria-label={`New request in ${folder.name}`}
-              title="New request in folder"
-              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
-            >
-              <svg
-                className="h-3 w-3"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                aria-hidden="true"
+          {dropEvaluation ? (
+            <DropStatusBadge evaluation={dropEvaluation} />
+          ) : !draggedRequest ? (
+            <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+              <button
+                type="button"
+                onClick={() => startCreateChild("request")}
+                aria-label={`New request in ${folder.name}`}
+                title="New request in folder"
+                className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
               >
-                <path d="M8 3.25v9.5M3.25 8h9.5" strokeLinecap="round" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={() => startCreateChild("folder")}
-              aria-label={`New subfolder in ${folder.name}`}
-              title="New subfolder"
-              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
-            >
-              <svg
-                className="h-3 w-3"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.35"
-                aria-hidden="true"
+                <svg
+                  className="h-3 w-3"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  aria-hidden="true"
+                >
+                  <path d="M8 3.25v9.5M3.25 8h9.5" strokeLinecap="round" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={() => startCreateChild("folder")}
+                aria-label={`New subfolder in ${folder.name}`}
+                title="New subfolder"
+                className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
               >
-                <path
-                  d="M2.25 4.25A1.25 1.25 0 0 1 3.5 3h2.6l1.1 1.35h5.3a1.25 1.25 0 0 1 1.25 1.25v6.15A1.25 1.25 0 0 1 12.5 13h-9a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"
-                  strokeLinejoin="round"
-                />
-                <path d="M8 6.75v3.5M6.25 8.5h3.5" strokeLinecap="round" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setCreatingChildMode(null);
-                setIsRenaming(true);
-              }}
-              aria-label={`Rename folder ${folder.name}`}
-              title="Rename folder"
-              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
-            >
-              <svg
-                className="h-3 w-3"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                aria-hidden="true"
+                <svg
+                  className="h-3 w-3"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.35"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M2.25 4.25A1.25 1.25 0 0 1 3.5 3h2.6l1.1 1.35h5.3a1.25 1.25 0 0 1 1.25 1.25v6.15A1.25 1.25 0 0 1 12.5 13h-9a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"
+                    strokeLinejoin="round"
+                  />
+                  <path d="M8 6.75v3.5M6.25 8.5h3.5" strokeLinecap="round" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatingChildMode(null);
+                  setIsRenaming(true);
+                }}
+                aria-label={`Rename folder ${folder.name}`}
+                title="Rename folder"
+                className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
               >
-                <path
-                  d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.6 12.4 2.5 13.5l1.1-3.1 7.7-7.7Z"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={() => onRequestDeleteFolder(collection, folder)}
-              aria-label={`Delete folder ${folder.name}`}
-              title="Delete folder"
-              className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
-            >
-              <svg
-                className="h-3 w-3"
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                aria-hidden="true"
+                <svg
+                  className="h-3 w-3"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.6 12.4 2.5 13.5l1.1-3.1 7.7-7.7Z"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                onClick={() => onRequestDeleteFolder(collection, folder)}
+                aria-label={`Delete folder ${folder.name}`}
+                title="Delete folder"
+                className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
               >
-                <path
-                  d="M3.5 4.5h9M6 4.5V3.2a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.3m-5 0 .6 8a.8.8 0 0 0 .8.8h3.2a.8.8 0 0 0 .8-.8l.6-8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-          </div>
+                <svg
+                  className="h-3 w-3"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.4"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M3.5 4.5h9M6 4.5V3.2a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.3m-5 0 .6 8a.8.8 0 0 0 .8.8h3.2a.8.8 0 0 0 .8-.8l.6-8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
+            </div>
+          ) : null}
         </div>
       )}
 
       {isExpanded && (
-        <div className="ml-3 mt-0.5 space-y-0.5 border-l border-line pl-2">
+        <div
+          onDragOver={handleFolderDragOver}
+          onDragLeave={handleFolderDragLeave}
+          onDrop={handleFolderDrop}
+          className={`ml-3 mt-0.5 space-y-0.5 border-l pl-2 transition-colors ${
+            dropEvaluation?.reason === "ok"
+              ? "border-blue-500/70"
+              : dropEvaluation?.reason === "cross-collection"
+                ? "border-rose-500/50"
+                : "border-line"
+          }`}
+        >
           {creatingChildMode === "folder" && (
             <InlineNameForm
               placeholder="Subfolder name"
@@ -631,7 +880,14 @@ function FolderTreeItem({
                   onCreateRequest={onCreateRequest}
                   onRenameRequest={onRenameRequest}
                   onDuplicateRequest={onDuplicateRequest}
+                  onRequestMoveRequest={onRequestMoveRequest}
                   onRequestDeleteRequest={onRequestDeleteRequest}
+                  draggedRequest={draggedRequest}
+                  activeDropTarget={activeDropTarget}
+                  onDragStartRequest={onDragStartRequest}
+                  onDragEndRequest={onDragEndRequest}
+                  onDragHoverTarget={onDragHoverTarget}
+                  onDropOnTarget={onDropOnTarget}
                 />
               ))}
               {childRequests.map((request) => (
@@ -639,6 +895,7 @@ function FolderTreeItem({
                   key={request.id}
                   collection={collection}
                   request={request}
+                  sourceFolderId={folder.id}
                   isActive={
                     activeCollectionId === collection.id &&
                     activeRequestId === request.id
@@ -646,10 +903,18 @@ function FolderTreeItem({
                   isDirty={dirtyRequestKeys.has(
                     makeSavedRequestKey(collection.id, request.id)
                   )}
+                  isDragging={
+                    draggedRequest?.collectionId === collection.id &&
+                    draggedRequest?.requestId === request.id
+                  }
+                  isAnyDragging={draggedRequest !== null}
                   onSelectRequest={onSelectRequest}
                   onRenameRequest={onRenameRequest}
                   onDuplicateRequest={onDuplicateRequest}
+                  onRequestMoveRequest={onRequestMoveRequest}
                   onRequestDeleteRequest={onRequestDeleteRequest}
+                  onDragStartRequest={onDragStartRequest}
+                  onDragEndRequest={onDragEndRequest}
                 />
               ))}
             </ul>
@@ -682,7 +947,14 @@ export function CollectionItem({
   onCreateRequest,
   onRenameRequest,
   onDuplicateRequest,
+  onRequestMoveRequest,
   onRequestDeleteRequest,
+  draggedRequest,
+  activeDropTarget,
+  onDragStartRequest,
+  onDragEndRequest,
+  onDragHoverTarget,
+  onDropOnTarget,
 }: CollectionItemProps) {
   const folders = collection.folders ?? [];
   const requests = collection.requests ?? [];
@@ -690,6 +962,59 @@ export function CollectionItem({
   const [creatingRootMode, setCreatingRootMode] = useState<
     "request" | "folder" | null
   >(null);
+
+  const rootDropTarget: DropTargetContainer = {
+    collectionId: collection.id,
+    folderId: "",
+  };
+  const isRootDropHovered = isSameDropTarget(activeDropTarget, rootDropTarget);
+  const rootDropEvaluation = isRootDropHovered
+    ? evaluateRequestDrop(draggedRequest, rootDropTarget)
+    : null;
+
+  function handleRootDragOver(event: DragEvent<HTMLElement>) {
+    if (!draggedRequest) {
+      return;
+    }
+    event.stopPropagation();
+    const evaluation = evaluateRequestDrop(draggedRequest, rootDropTarget);
+    if (evaluation.allowed) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    onDragHoverTarget(rootDropTarget);
+  }
+
+  function handleRootDragLeave(event: DragEvent<HTMLElement>) {
+    if (!draggedRequest) {
+      return;
+    }
+    event.stopPropagation();
+    const related = event.relatedTarget as Node | null;
+    if (related && event.currentTarget.contains(related)) {
+      return;
+    }
+    if (isSameDropTarget(activeDropTarget, rootDropTarget)) {
+      onDragHoverTarget(null);
+    }
+  }
+
+  function handleRootDrop(event: DragEvent<HTMLElement>) {
+    event.stopPropagation();
+    const payload =
+      draggedRequest ??
+      parseDraggedRequest(event.dataTransfer.getData(REQUEST_DRAG_MIME_TYPE));
+    if (!payload) {
+      return;
+    }
+    const evaluation = evaluateRequestDrop(payload, rootDropTarget);
+    if (evaluation.allowed) {
+      event.preventDefault();
+    }
+    onDropOnTarget(payload, rootDropTarget);
+  }
 
   function startCreateRoot(mode: "request" | "folder") {
     if (!isExpanded) {
@@ -712,7 +1037,16 @@ export function CollectionItem({
           onCancel={onCancelRenameCollection}
         />
       ) : (
-        <div className="group flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors hover:bg-hover/70">
+        <div
+          onDragOver={handleRootDragOver}
+          onDragLeave={handleRootDragLeave}
+          onDrop={handleRootDrop}
+          className={`group flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors ${
+            rootDropEvaluation
+              ? getDropHighlightClass(rootDropEvaluation)
+              : "hover:bg-hover/70"
+          }`}
+        >
           <button
             type="button"
             onClick={onToggleExpand}
@@ -729,14 +1063,17 @@ export function CollectionItem({
             <span className="truncate text-xs font-medium text-ink">
               {collection.name}
             </span>
-            {collection.requestCount > 0 && (
+            {collection.requestCount > 0 && !rootDropEvaluation && (
               <span className="shrink-0 font-mono text-[10px] text-ink-muted">
                 {collection.requestCount}
               </span>
             )}
           </button>
 
-          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+          {rootDropEvaluation ? (
+            <DropStatusBadge evaluation={rootDropEvaluation} />
+          ) : !draggedRequest ? (
+            <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
             <button
               type="button"
               onClick={() => startCreateRoot("request")}
@@ -844,11 +1181,23 @@ export function CollectionItem({
               </svg>
             </button>
           </div>
+          ) : null}
         </div>
       )}
 
       {isExpanded && (
-        <div className="ml-3 mt-0.5 space-y-0.5 border-l border-line pl-2">
+        <div
+          onDragOver={handleRootDragOver}
+          onDragLeave={handleRootDragLeave}
+          onDrop={handleRootDrop}
+          className={`ml-3 mt-0.5 space-y-0.5 border-l pl-2 transition-colors ${
+            rootDropEvaluation?.reason === "ok"
+              ? "border-blue-500/70"
+              : rootDropEvaluation?.reason === "cross-collection"
+                ? "border-rose-500/50"
+                : "border-line"
+          }`}
+        >
           {creatingRootMode === "folder" && (
             <InlineNameForm
               placeholder="Folder name"
@@ -917,7 +1266,14 @@ export function CollectionItem({
                   onCreateRequest={onCreateRequest}
                   onRenameRequest={onRenameRequest}
                   onDuplicateRequest={onDuplicateRequest}
+                  onRequestMoveRequest={onRequestMoveRequest}
                   onRequestDeleteRequest={onRequestDeleteRequest}
+                  draggedRequest={draggedRequest}
+                  activeDropTarget={activeDropTarget}
+                  onDragStartRequest={onDragStartRequest}
+                  onDragEndRequest={onDragEndRequest}
+                  onDragHoverTarget={onDragHoverTarget}
+                  onDropOnTarget={onDropOnTarget}
                 />
               ))}
               {requests.map((request) => (
@@ -925,6 +1281,7 @@ export function CollectionItem({
                   key={request.id}
                   collection={collection}
                   request={request}
+                  sourceFolderId=""
                   isActive={
                     activeCollectionId === collection.id &&
                     activeRequestId === request.id
@@ -932,10 +1289,18 @@ export function CollectionItem({
                   isDirty={dirtyRequestKeys.has(
                     makeSavedRequestKey(collection.id, request.id)
                   )}
+                  isDragging={
+                    draggedRequest?.collectionId === collection.id &&
+                    draggedRequest?.requestId === request.id
+                  }
+                  isAnyDragging={draggedRequest !== null}
                   onSelectRequest={onSelectRequest}
                   onRenameRequest={onRenameRequest}
                   onDuplicateRequest={onDuplicateRequest}
+                  onRequestMoveRequest={onRequestMoveRequest}
                   onRequestDeleteRequest={onRequestDeleteRequest}
+                  onDragStartRequest={onDragStartRequest}
+                  onDragEndRequest={onDragEndRequest}
                 />
               ))}
             </ul>

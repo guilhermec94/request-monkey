@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  buildMoveDestinationOptions,
   collectCollectionFolderIds,
   collectFolderDescendantStats,
+  evaluateRequestDrop,
   findFolderAncestorIds,
   findRequestLocation,
   flattenCollectionFolders,
+  parseDraggedRequest,
+  serializeDraggedRequest,
 } from "./collectionTree.ts";
 
 const sampleCollections = [
@@ -146,5 +150,160 @@ describe("collectionTree utilities", () => {
     ]);
 
     assert.deepEqual(flattenCollectionFolders(null), []);
+  });
+
+  it("evaluates drag-and-drop targets for same-collection, same-container, and cross-collection cases", () => {
+    const rootDrag = {
+      collectionId: "col-1",
+      requestId: "req-root",
+      sourceFolderId: "",
+    };
+    const folderDrag = {
+      collectionId: "col-1",
+      requestId: "req-list",
+      sourceFolderId: "fld-users",
+    };
+
+    assert.deepEqual(
+      evaluateRequestDrop(rootDrag, {
+        collectionId: "col-1",
+        folderId: "fld-users",
+      }),
+      { allowed: true, reason: "ok" }
+    );
+    assert.deepEqual(
+      evaluateRequestDrop(folderDrag, {
+        collectionId: "col-1",
+        folderId: "fld-admin",
+      }),
+      { allowed: true, reason: "ok" }
+    );
+    assert.deepEqual(
+      evaluateRequestDrop(folderDrag, {
+        collectionId: "col-1",
+        folderId: "",
+      }),
+      { allowed: true, reason: "ok" }
+    );
+
+    assert.deepEqual(
+      evaluateRequestDrop(rootDrag, {
+        collectionId: "col-1",
+        folderId: "",
+      }),
+      { allowed: false, reason: "same-container" }
+    );
+    assert.deepEqual(
+      evaluateRequestDrop(folderDrag, {
+        collectionId: "col-1",
+        folderId: "fld-users",
+      }),
+      { allowed: false, reason: "same-container" }
+    );
+
+    assert.deepEqual(
+      evaluateRequestDrop(folderDrag, {
+        collectionId: "col-2",
+        folderId: "",
+      }),
+      { allowed: false, reason: "cross-collection" }
+    );
+    assert.deepEqual(
+      evaluateRequestDrop(folderDrag, {
+        collectionId: "col-2",
+        folderId: "fld-other",
+      }),
+      { allowed: false, reason: "cross-collection" }
+    );
+
+    assert.deepEqual(
+      evaluateRequestDrop(null, { collectionId: "col-1", folderId: "" }),
+      { allowed: false, reason: "none" }
+    );
+  });
+
+  it("serializes and parses dragged request payloads safely", () => {
+    const payload = {
+      collectionId: "col-1",
+      requestId: "req-list",
+      sourceFolderId: "fld-users",
+    };
+    assert.deepEqual(
+      parseDraggedRequest(serializeDraggedRequest(payload)),
+      payload
+    );
+
+    const rootPayload = {
+      collectionId: "col-1",
+      requestId: "req-root",
+      sourceFolderId: "",
+    };
+    assert.deepEqual(
+      parseDraggedRequest(serializeDraggedRequest(rootPayload)),
+      rootPayload
+    );
+
+    assert.equal(parseDraggedRequest(""), null);
+    assert.equal(parseDraggedRequest("not-json"), null);
+    assert.equal(
+      parseDraggedRequest(JSON.stringify({ collectionId: "col-1" })),
+      null
+    );
+    assert.equal(
+      parseDraggedRequest(
+        JSON.stringify({ collectionId: "", requestId: "req-1" })
+      ),
+      null
+    );
+  });
+
+  it("builds move destination options with Collection root and current location marked", () => {
+    assert.deepEqual(buildMoveDestinationOptions(sampleCollections[0], ""), [
+      {
+        id: "",
+        name: "Collection root",
+        depth: 0,
+        pathLabel: "Collection root",
+        isCurrent: true,
+      },
+      {
+        id: "fld-users",
+        name: "Users",
+        depth: 1,
+        pathLabel: "Users",
+        isCurrent: false,
+      },
+      {
+        id: "fld-admin",
+        name: "Admin",
+        depth: 2,
+        pathLabel: "Users / Admin",
+        isCurrent: false,
+      },
+      {
+        id: "fld-audit",
+        name: "Audit",
+        depth: 3,
+        pathLabel: "Users / Admin / Audit",
+        isCurrent: false,
+      },
+      {
+        id: "fld-empty",
+        name: "Empty",
+        depth: 1,
+        pathLabel: "Empty",
+        isCurrent: false,
+      },
+    ]);
+
+    const fromNested = buildMoveDestinationOptions(
+      sampleCollections[0],
+      "fld-admin"
+    );
+    assert.equal(fromNested[0].isCurrent, false);
+    assert.equal(fromNested[2].id, "fld-admin");
+    assert.equal(fromNested[2].isCurrent, true);
+
+    assert.deepEqual(buildMoveDestinationOptions(null, ""), []);
   });
 });

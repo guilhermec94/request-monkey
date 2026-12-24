@@ -45,6 +45,7 @@ import {
   type RequestTabBarItem,
 } from "./components/RequestTabBar";
 import { ResponsePanel } from "./components/ResponsePanel";
+import { MoveRequestModal } from "./components/MoveRequestModal";
 import { SaveRequestModal } from "./components/SaveRequestModal";
 import { WorkspacePromptModal } from "./components/WorkspacePromptModal";
 import { WorkspaceSidebar } from "./components/WorkspaceSidebar";
@@ -209,6 +210,14 @@ function App() {
     request: SavedRequestSummary;
   } | null>(null);
   const [isDeletingRequest, setIsDeletingRequest] = useState(false);
+
+  const [pendingMoveRequest, setPendingMoveRequest] = useState<{
+    collection: CollectionSummary;
+    request: SavedRequestSummary;
+    currentFolderId: string;
+  } | null>(null);
+  const [isMovingRequest, setIsMovingRequest] = useState(false);
+  const [moveModalError, setMoveModalError] = useState<string | null>(null);
 
   const [saveModalState, setSaveModalState] = useState<{
     mode: "save" | "save-as";
@@ -483,6 +492,7 @@ function App() {
   const anyModalOpen =
     workspacePromptOpen ||
     saveModalState !== null ||
+    pendingMoveRequest !== null ||
     pendingDeleteCollection !== null ||
     pendingDeleteFolder !== null ||
     pendingDeleteRequest !== null ||
@@ -1419,6 +1429,51 @@ function App() {
     }
   }
 
+  async function handleMoveRequest(
+    collectionId: string,
+    requestId: string,
+    targetFolderId: string
+  ): Promise<boolean> {
+    setWorkspaceError(null);
+    try {
+      await WorkspaceService.MoveRequest(
+        collectionId,
+        requestId,
+        targetFolderId
+      );
+      const nextCollections = await refreshCollections();
+      expandCollectionAndFolder(collectionId, targetFolderId, nextCollections);
+      return true;
+    } catch (err: unknown) {
+      setWorkspaceError(extractErrorMessage(err, "Failed to move request."));
+      return false;
+    }
+  }
+
+  async function handleConfirmMoveModal(targetFolderId: string) {
+    if (!pendingMoveRequest || isMovingRequest) {
+      return;
+    }
+
+    const { collection, request } = pendingMoveRequest;
+    setIsMovingRequest(true);
+    setMoveModalError(null);
+    try {
+      await WorkspaceService.MoveRequest(
+        collection.id,
+        request.id,
+        targetFolderId
+      );
+      const nextCollections = await refreshCollections();
+      expandCollectionAndFolder(collection.id, targetFolderId, nextCollections);
+      setPendingMoveRequest(null);
+    } catch (err: unknown) {
+      setMoveModalError(extractErrorMessage(err, "Failed to move request."));
+    } finally {
+      setIsMovingRequest(false);
+    }
+  }
+
   async function handleConfirmDeleteRequest() {
     if (!pendingDeleteRequest || isDeletingRequest) {
       return;
@@ -2089,6 +2144,11 @@ function App() {
           onCreateRequest={handleCreateRequest}
           onRenameRequest={handleRenameRequest}
           onDuplicateRequest={handleDuplicateRequest}
+          onMoveRequest={handleMoveRequest}
+          onRequestMoveRequest={(collection, request, currentFolderId) => {
+            setMoveModalError(null);
+            setPendingMoveRequest({ collection, request, currentFolderId });
+          }}
           onRequestDeleteRequest={(collection, request) =>
             setPendingDeleteRequest({ collection, request })
           }
@@ -2209,6 +2269,26 @@ function App() {
         onCancel={() => {
           setSaveModalState(null);
           setSaveModalError(null);
+        }}
+      />
+
+      <MoveRequestModal
+        open={pendingMoveRequest !== null}
+        collection={
+          pendingMoveRequest
+            ? collections.find(
+                (c) => c.id === pendingMoveRequest.collection.id
+              ) ?? pendingMoveRequest.collection
+            : null
+        }
+        request={pendingMoveRequest?.request ?? null}
+        currentFolderId={pendingMoveRequest?.currentFolderId ?? ""}
+        busy={isMovingRequest}
+        error={moveModalError}
+        onMove={(targetFolderId) => void handleConfirmMoveModal(targetFolderId)}
+        onCancel={() => {
+          setPendingMoveRequest(null);
+          setMoveModalError(null);
         }}
       />
 
