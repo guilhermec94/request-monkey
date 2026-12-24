@@ -106,9 +106,9 @@ jobs:
       - name: Run frontend tests
         run: npm test
 
-      - name: Run release script tests
+      - name: Run release and installer script tests
         working-directory: .
-        run: node --test scripts/bump-version.test.mjs
+        run: node --test scripts/bump-version.test.mjs scripts/installer-scripts.test.mjs
 
       - name: Build production bundle
         run: npm run build
@@ -152,6 +152,51 @@ jobs:
 
       - name: Build production binary
         run: wails3 build
+
+      - name: Verify Windows NSIS installer compilation (user & machine scopes)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $nsisDir = "C:\Program Files (x86)\NSIS"
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            if (Test-Path "$nsisDir\makensis.exe") {
+              $env:PATH = "$nsisDir;$env:PATH"
+            } else {
+              choco install nsis -y
+              $env:PATH = "$nsisDir;$env:PATH"
+            }
+          }
+          makensis /VERSION
+
+          wails3 generate webview2bootstrapper -dir "build/windows/nsis"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $bin = (Resolve-Path "bin/rogue-monkey.exe").Path
+          Push-Location "build/windows/nsis"
+          try {
+            makensis -DWAILS_INSTALL_SCOPE=user -DREQUEST_EXECUTION_LEVEL=user "-DARG_WAILS_AMD64_BINARY=$bin" project.nsi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            makensis "-DARG_WAILS_AMD64_BINARY=$bin" project.nsi
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Verify Linux .deb and .rpm packaging
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GOARCH: "amd64"
+          GIT_COMMITTER_NAME: "RogueMonkey"
+          GIT_COMMITTER_EMAIL: "noreply@roguemonkey.local"
+        run: |
+          set -euo pipefail
+          wails3 task linux:generate:dotdesktop
+          wails3 task linux:generate:deb
+          wails3 task linux:generate:rpm
+          ls -la bin/*.deb bin/*.rpm
 
   build-macos:
     name: Desktop Build (macos-15)

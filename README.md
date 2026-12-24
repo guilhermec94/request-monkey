@@ -45,8 +45,8 @@ Download prebuilt installers for **Rogue Monkey** from the **[GitHub Releases](h
 
 | OS | Artifacts | How to install |
 | --- | --- | --- |
-| **Windows (x64)** | `RogueMonkey-<version>-windows-amd64-installer.exe`<br />`RogueMonkey-<version>-windows-amd64-portable.exe` | Run the per-user installer `.exe` (installs to `%LOCALAPPDATA%\Programs\RogueMonkey` without admin privileges and upgrades existing installations in-place), or run the portable `.exe` directly without installing. |
-| **Linux (x64)** | `RogueMonkey-<version>-linux-amd64.deb`<br />`RogueMonkey-<version>-linux-amd64.rpm`<br />`RogueMonkey-<version>-linux-amd64.AppImage` | Install the `.deb` (Ubuntu/Debian) or `.rpm` (Fedora/RHEL), or `chmod +x` and run the `.AppImage`. |
+| **Windows (x64)** | `RogueMonkey-<version>-windows-amd64-installer.exe`<br />`RogueMonkey-<version>-windows-amd64-portable.exe` | Run the per-user installer `.exe` (installs to `%LOCALAPPDATA%\Programs\RogueMonkey` without admin privileges, upgrades existing installations in-place while preserving custom paths and settings, and seamlessly replaces legacy RequestMonkey installs), or run the portable `.exe` directly. |
+| **Linux (x64)** | `RogueMonkey-<version>-linux-amd64.deb`<br />`RogueMonkey-<version>-linux-amd64.rpm`<br />`RogueMonkey-<version>-linux-amd64.AppImage` | Install or upgrade in-place via `.deb` (Ubuntu/Debian) or `.rpm` (Fedora/RHEL) — automatically replacing legacy `request-monkey` packages while preserving user config — or `chmod +x` and run the `.AppImage`. |
 | **macOS (Universal)** | `RogueMonkey-<version>-macos-universal.dmg` *(when included)* | Open the `.dmg` and drag **Rogue Monkey** to **Applications** (or build locally with `wails3 task darwin:package:dmg`). |
 
 Each release also ships a `SHA256SUMS.txt` file to verify download integrity.
@@ -60,12 +60,13 @@ Each release also ships a `SHA256SUMS.txt` file to verify download integrity.
 - **HTTP Execution:** `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, and `OPTIONS` with timeouts and in-flight cancellation.
 - **Multi-Tab Request Editor:** Open multiple saved and scratchpad requests simultaneously in a scrollable tab bar (`Collection / Request` or `Unsaved Request`), focus already-open tabs instead of duplicating them, track unsaved/saving/error/loading states and CodeMirror undo history per tab, and close tabs via `×` or middle-click with unsaved-change confirmation.
 - **Params, Headers & Bodies:** Per-row enable/disable toggles; `None`, `Raw` (JSON, Text, XML with CodeMirror 6), `x-www-form-urlencoded`, and `multipart/form-data` (text fields + local file paths via native OS picker).
-- **Authentication:** `None`, `Basic Auth`, and `Bearer Token` with clear manual `Authorization` header precedence.
+- **Authentication & Collection Inheritance:** `None`, `Basic Auth`, and `Bearer Token` at both the request and collection level (configured in the shared **Manage** modal), plus **`Inherit from collection`** (default for new requests inside a collection) with clear manual `Authorization` header precedence and `{{variable}}` interpolation.
 - **Response Viewer:** Status code/text, elapsed time, payload size, pretty/raw JSON body viewer, and response headers table.
-- **Workspaces, Collections & Auto-Save:** Local folder switching, resizable sidebar with persisted width, full CRUD for collections and saved requests, per-tab inline save states (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that persists all dirty saved tabs independently and flushes pending edits on tab close, workspace switch, export, or app exit.
-- **Environments, Interpolation & Inline Highlighting:** Full CRUD for environments and enabled/disabled variables, active environment selector, single-pass `{{var_name}}` interpolation across every request field, inline variable highlighting (resolved, built-in dynamic, and unresolved) with hover/focus value previews across single-line fields and the CodeMirror raw body editor, plus unresolved-variable warnings.
-- **Import & Export:** Versioned Rogue Monkey JSON (`schemaVersion: 1`) export and collision-safe import for collections, environments, and bundles, plus auto-detected **Postman Collection v2.1** and **Postman Environment** import.
-- **Themes & Readability:** Soft neutral charcoal **Dark** theme and crisp **Light** theme with a persisted top-bar toggle that adapts all panels, tables, modals, scrollbars, CodeMirror editors, and inline variable pills/tooltips.
+- **Workspaces, Collections, Folders & Auto-Save:** Local folder switching, resizable sidebar with persisted width, nested folders inside collections, drag-and-drop and "Move to folder" actions to reorganize requests within a collection, per-tab inline save states (`Unsaved`, `Saving...`, `Saved`, `Save failed`), and an optional 5-second debounced auto-save toggle that persists all dirty saved tabs independently and flushes pending edits on tab close, workspace switch, export, or app exit.
+- **Environments, Interpolation, Highlighting & Autocomplete:** Full CRUD for environments and enabled/disabled variables, active environment selector, single-pass `{{var_name}}` interpolation across every request and collection-auth field, inline variable highlighting (resolved, built-in dynamic, and unresolved) with hover/focus value previews, and live `{{` autocomplete (enabled, built-in dynamic, and dimmed disabled variables with previews and smart `}}` handling) across single-line inputs and the CodeMirror raw body editor.
+- **Import & Export:** Versioned Rogue Monkey JSON (`schemaVersion: 1`) export and collision-safe import for collections (with nested folders and collection auth), environments, and bundles, plus auto-detected **Postman Collection v2.1** (preserving nested folder trees, collection/folder auth inheritance, and collection variables as an environment, with a skipped-features summary) and **Postman Environment** import.
+- **Themes & Readability:** Soft neutral charcoal **Dark** theme and crisp **Light** theme with a persisted top-bar toggle that adapts all panels, tables, modals, scrollbars, CodeMirror editors, autocomplete popovers, and inline variable pills/tooltips.
+- **In-Place Installer Upgrades:** Windows NSIS installer detects existing installs (default or custom paths), checks for running processes before overwriting, preserves config/WebView2/workspaces, and offers a Finish-page launch checkbox; Linux `.deb`/`.rpm` packages use upgrade-aware maintainer scripts and desktop/icon cache refreshes.
 
 See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md](docs/BACKLOG.md) for the roadmap (including upcoming v3 OpenAPI viewer and v4 local mock servers).
 
@@ -76,7 +77,8 @@ See [docs/SPEC.md](docs/SPEC.md) for the full specification and [docs/BACKLOG.md
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+Enter` / `Cmd+Enter` | Send request (works from anywhere, including the raw body editor) |
-| `Ctrl+S` / `Cmd+S` | Save current request (or save active environment inside the Environments modal) |
+| `Ctrl+S` / `Cmd+S` | Save current request (or save active environment/collection auth inside the Manage modal) |
+| `Ctrl+Space` | Open `{{variable}}` autocomplete suggestions at the cursor |
 
 | Built-in Variable | Evaluated fresh on every send |
 | --- | --- |
@@ -112,7 +114,7 @@ rogue-monkey/
 │       ├── components/        # Tab bar, sidebar, request/response panels, CodeMirror, variable inputs, modals
 │       └── utils/             # Pure state/formatting helpers + Node unit tests (*.test.mjs)
 ├── build/                     # Wails v3 packaging configs, app icons, Windows/Linux/macOS Taskfiles
-├── scripts/                   # Release version-bump script and tests
+├── scripts/                   # Release version-bump & installer script tests
 ├── docs/                      # Product specification (SPEC.md), backlog/roadmap (BACKLOG.md), logo
 └── .github/workflows/         # CI and release GitHub Actions workflows
 ```
@@ -170,8 +172,8 @@ npm --prefix frontend test
 cd frontend && npx tsc --noEmit
 npm --prefix frontend run build
 
-# Release script tests & dry-run version bump
-node --test scripts/bump-version.test.mjs
+# Release & installer script tests + dry-run version bump
+node --test scripts/bump-version.test.mjs scripts/installer-scripts.test.mjs
 node scripts/bump-version.mjs --dry-run patch
 ```
 
@@ -184,8 +186,8 @@ node scripts/bump-version.mjs --dry-run patch
 Runs automatically on pushes and pull requests to `main`:
 
 - **Go:** `gofmt`, `go vet`, `golangci-lint`, `go test -race ./...`, and TypeScript binding freshness check.
-- **Frontend & Scripts:** `npm ci`, `npx tsc --noEmit`, `npm test`, `node --test scripts/bump-version.test.mjs`, and `npm run build`.
-- **Desktop Build:** `wails3 build` across `ubuntu-latest` and `windows-latest` (with an optional `macos-15` build via `workflow_dispatch` → `include_macos`).
+- **Frontend & Scripts:** `npm ci`, `npx tsc --noEmit`, `npm test`, `node --test scripts/bump-version.test.mjs scripts/installer-scripts.test.mjs`, and `npm run build`.
+- **Desktop Build & Packaging:** `wails3 build` across `ubuntu-latest` and `windows-latest`, plus Windows NSIS installer compilation (`user` & `machine` scopes) and Linux `.deb`/`.rpm` packaging verification (with an optional `macos-15` build via `workflow_dispatch` → `include_macos`).
 
 ### Release Pipeline ([.github/workflows/release.yml](.github/workflows/release.yml))
 
