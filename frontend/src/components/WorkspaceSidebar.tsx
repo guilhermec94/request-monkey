@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import type {
   CollectionSummary,
+  FolderSummary,
   SavedRequestSummary,
 } from "../../bindings/github.com/guilhermec94/request-monkey/services";
 import { CollectionItem } from "./CollectionItem";
@@ -12,7 +13,9 @@ interface WorkspaceSidebarProps {
   missingPath: string;
   collections: CollectionSummary[];
   expandedCollectionIds: ReadonlySet<string>;
+  expandedFolderIds: ReadonlySet<string>;
   onToggleCollectionExpand: (collectionId: string) => void;
+  onToggleFolderExpand: (folderId: string) => void;
   activeCollectionId: string | null;
   activeRequestId: string | null;
   dirtyRequestKeys: ReadonlySet<string>;
@@ -27,12 +30,30 @@ interface WorkspaceSidebarProps {
   onRenameCollection: (id: string, name: string) => Promise<boolean>;
   onExportCollection: (collection: CollectionSummary) => void;
   onRequestDeleteCollection: (collection: CollectionSummary) => void;
+  onCreateFolder: (
+    collectionId: string,
+    parentFolderId: string,
+    name: string
+  ) => Promise<boolean>;
+  onRenameFolder: (
+    collectionId: string,
+    folderId: string,
+    name: string
+  ) => Promise<boolean>;
+  onRequestDeleteFolder: (
+    collection: CollectionSummary,
+    folder: FolderSummary
+  ) => void;
   onSelectRequest: (
     collectionId: string,
     requestId: string,
     requestName: string
   ) => void;
-  onCreateRequest: (collectionId: string, name: string) => Promise<boolean>;
+  onCreateRequest: (
+    collectionId: string,
+    folderId: string,
+    name: string
+  ) => Promise<boolean>;
   onRenameRequest: (
     collectionId: string,
     requestId: string,
@@ -65,7 +86,9 @@ export function WorkspaceSidebar({
   missingPath,
   collections,
   expandedCollectionIds,
+  expandedFolderIds,
   onToggleCollectionExpand,
+  onToggleFolderExpand,
   activeCollectionId,
   activeRequestId,
   dirtyRequestKeys,
@@ -80,6 +103,9 @@ export function WorkspaceSidebar({
   onRenameCollection,
   onExportCollection,
   onRequestDeleteCollection,
+  onCreateFolder,
+  onRenameFolder,
+  onRequestDeleteFolder,
   onSelectRequest,
   onCreateRequest,
   onRenameRequest,
@@ -339,9 +365,11 @@ export function WorkspaceSidebar({
                     key={collection.id}
                     collection={collection}
                     isExpanded={expandedCollectionIds.has(collection.id)}
+                    expandedFolderIds={expandedFolderIds}
                     onToggleExpand={() =>
                       onToggleCollectionExpand(collection.id)
                     }
+                    onToggleFolderExpand={onToggleFolderExpand}
                     isRenamingCollection={
                       renamingCollectionId === collection.id
                     }
@@ -355,6 +383,9 @@ export function WorkspaceSidebar({
                     onRenameCollection={onRenameCollection}
                     onExportCollection={onExportCollection}
                     onRequestDeleteCollection={onRequestDeleteCollection}
+                    onCreateFolder={onCreateFolder}
+                    onRenameFolder={onRenameFolder}
+                    onRequestDeleteFolder={onRequestDeleteFolder}
                     activeCollectionId={activeCollectionId}
                     activeRequestId={activeRequestId}
                     dirtyRequestKeys={dirtyRequestKeys}

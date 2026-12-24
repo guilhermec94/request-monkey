@@ -13,6 +13,7 @@ export type {
     Environment,
     EnvironmentInput,
     ExportResult,
+    FolderSummary,
     HTTPAuth,
     HTTPBody,
     HTTPHeader,

@@ -268,7 +268,7 @@ func TestImportFile_PostmanV21ValidConversion(t *testing.T) {
 	}
 }
 
-func TestImportFile_PostmanV21NestedFoldersFlattening(t *testing.T) {
+func TestImportFile_PostmanV21NestedFolderTree(t *testing.T) {
 	store, _ := newTestStoreWithWorkspace(t)
 
 	postmanJSON := `{
@@ -316,27 +316,43 @@ func TestImportFile_PostmanV21NestedFoldersFlattening(t *testing.T) {
 		t.Fatalf("ImportFile failed: %v", err)
 	}
 
-	if result.Collection == nil || result.Collection.RequestCount != 4 {
-		t.Fatalf("expected 4 flattened requests, got %+v", result.Collection)
+	if result.Collection == nil || result.Collection.RequestCount != 4 || result.Collection.FolderCount != 3 {
+		t.Fatalf("expected 3 folders and 4 requests, got %+v", result.Collection)
 	}
 
 	cols, err := store.ListCollections()
 	if err != nil {
 		t.Fatalf("ListCollections failed: %v", err)
 	}
-	gotNames := make([]string, len(cols[0].Requests))
-	for i, r := range cols[0].Requests {
-		gotNames[i] = r.Name
+	col := cols[0]
+
+	// Root request preserved at collection root with unprefixed name.
+	if len(col.Requests) != 1 || col.Requests[0].Name != "Health Check" {
+		t.Fatalf("expected 1 root request 'Health Check', got %+v", col.Requests)
 	}
 
-	wantNames := []string{
-		"Health Check",
-		"Users / List Users",
-		"Users / Admin / Promote User",
-		"Users / Admin / Untitled Request",
+	// Top-level folders: "Users" and "Empty Folder".
+	if len(col.Folders) != 2 {
+		t.Fatalf("expected 2 top-level folders, got %+v", col.Folders)
 	}
-	if !reflect.DeepEqual(gotNames, wantNames) {
-		t.Errorf("flattened request names mismatch:\n got: %v\nwant: %v", gotNames, wantNames)
+	usersFolder := col.Folders[0]
+	emptyFolder := col.Folders[1]
+	if usersFolder.Name != "Users" || usersFolder.ID == "" {
+		t.Fatalf("unexpected Users folder: %+v", usersFolder)
+	}
+	if emptyFolder.Name != "Empty Folder" || emptyFolder.ID == "" || len(emptyFolder.Folders) != 0 || len(emptyFolder.Requests) != 0 {
+		t.Fatalf("expected empty folder preserved, got %+v", emptyFolder)
+	}
+
+	if len(usersFolder.Requests) != 1 || usersFolder.Requests[0].Name != "List Users" {
+		t.Fatalf("expected 'List Users' inside Users folder, got %+v", usersFolder.Requests)
+	}
+	if len(usersFolder.Folders) != 1 || usersFolder.Folders[0].Name != "Admin" {
+		t.Fatalf("expected 'Admin' subfolder inside Users, got %+v", usersFolder.Folders)
+	}
+	adminReqs := usersFolder.Folders[0].Requests
+	if len(adminReqs) != 2 || adminReqs[0].Name != "Promote User" || adminReqs[1].Name != "Untitled Request" {
+		t.Fatalf("expected unprefixed requests inside Admin subfolder, got %+v", adminReqs)
 	}
 }
 
@@ -445,18 +461,25 @@ func TestImportFile_PostmanV21SkipsUnsupportedFeaturesWithWarnings(t *testing.T)
 	if err != nil {
 		t.Fatalf("ListCollections failed: %v", err)
 	}
-	reqs := cols[0].Requests
-	if reqs[0].Name != "Auth Folder / OAuth Endpoint" || reqs[0].Auth.Type != "none" || reqs[0].URL != "https://api.example.com/users/:id" {
-		t.Errorf("unexpected OAuth Endpoint conversion: %+v", reqs[0])
+	if len(cols[0].Folders) != 1 || cols[0].Folders[0].Name != "Auth Folder" || len(cols[0].Folders[0].Requests) != 1 {
+		t.Fatalf("expected Auth Folder with 1 request, got %+v", cols[0].Folders)
 	}
-	if reqs[1].Body.Mode != "none" {
-		t.Errorf("expected GraphQL body to be skipped (mode=none), got %+v", reqs[1].Body)
+	oauthReq := cols[0].Folders[0].Requests[0]
+	if oauthReq.Name != "OAuth Endpoint" || oauthReq.Auth.Type != "none" || oauthReq.URL != "https://api.example.com/users/:id" {
+		t.Errorf("unexpected OAuth Endpoint conversion: %+v", oauthReq)
 	}
-	if reqs[2].Body.Mode != "none" {
-		t.Errorf("expected binary file body to be skipped (mode=none), got %+v", reqs[2].Body)
+	rootReqs := cols[0].Requests
+	if len(rootReqs) != 3 {
+		t.Fatalf("expected 3 root requests, got %d", len(rootReqs))
 	}
-	if reqs[3].Method != "GET" {
-		t.Errorf("expected unsupported PROPFIND method to default to GET, got %q", reqs[3].Method)
+	if rootReqs[0].Body.Mode != "none" {
+		t.Errorf("expected GraphQL body to be skipped (mode=none), got %+v", rootReqs[0].Body)
+	}
+	if rootReqs[1].Body.Mode != "none" {
+		t.Errorf("expected binary file body to be skipped (mode=none), got %+v", rootReqs[1].Body)
+	}
+	if rootReqs[2].Method != "GET" {
+		t.Errorf("expected unsupported PROPFIND method to default to GET, got %q", rootReqs[2].Method)
 	}
 
 	// Verify every unsupported feature category is reported in warnings.
@@ -595,20 +618,39 @@ func TestImportFile_PostmanV21AuthInheritanceAndCollectionVariables(t *testing.T
 	if err != nil {
 		t.Fatalf("ListCollections failed: %v", err)
 	}
-	reqs := cols[0].Requests
+	col := cols[0]
+	if len(col.Requests) != 3 || len(col.Folders) != 2 {
+		t.Fatalf("expected 3 root requests and 2 folders, got %d root requests, %d folders", len(col.Requests), len(col.Folders))
+	}
 
-	wantAuth := []RequestAuth{
+	wantRootAuth := []RequestAuth{
 		{Type: "basic", Username: "root-user", Password: "root-pass"},
 		{Type: "basic", Username: "root-user", Password: "root-pass"},
-		{Type: "none"},
-		{Type: "bearer", Token: "folder-token"},
-		{Type: "basic", Username: "req-user", Password: "req-pass"},
 		{Type: "none"},
 	}
-	for i, want := range wantAuth {
-		if reqs[i].Auth != want {
-			t.Errorf("request[%d] (%s) auth mismatch:\n got: %+v\nwant: %+v", i, reqs[i].Name, reqs[i].Auth, want)
+	for i, want := range wantRootAuth {
+		if col.Requests[i].Auth != want {
+			t.Errorf("root request[%d] (%s) auth mismatch:\n got: %+v\nwant: %+v", i, col.Requests[i].Name, col.Requests[i].Auth, want)
 		}
+	}
+
+	bearerFolder := col.Folders[0]
+	if bearerFolder.Name != "Bearer Folder" || len(bearerFolder.Requests) != 2 {
+		t.Fatalf("expected Bearer Folder with 2 requests, got %+v", bearerFolder)
+	}
+	if bearerFolder.Requests[0].Auth != (RequestAuth{Type: "bearer", Token: "folder-token"}) {
+		t.Errorf("folder request[0] auth mismatch: got %+v", bearerFolder.Requests[0].Auth)
+	}
+	if bearerFolder.Requests[1].Auth != (RequestAuth{Type: "basic", Username: "req-user", Password: "req-pass"}) {
+		t.Errorf("folder request[1] auth mismatch: got %+v", bearerFolder.Requests[1].Auth)
+	}
+
+	unsupportedFolder := col.Folders[1]
+	if unsupportedFolder.Name != "Unsupported Auth Folder" || len(unsupportedFolder.Requests) != 1 {
+		t.Fatalf("expected Unsupported Auth Folder with 1 request, got %+v", unsupportedFolder)
+	}
+	if unsupportedFolder.Requests[0].Auth != (RequestAuth{Type: "none"}) {
+		t.Errorf("expected unsupported folder request auth to be none, got %+v", unsupportedFolder.Requests[0].Auth)
 	}
 
 	envs, err := store.ListEnvironments()

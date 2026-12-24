@@ -46,9 +46,9 @@ func toCollectionSummaries(items []storage.Collection) []CollectionSummary {
 	return result
 }
 
-func toCollectionSummary(col storage.Collection) CollectionSummary {
-	requests := make([]SavedRequestSummary, len(col.Requests))
-	for i, req := range col.Requests {
+func toSavedRequestSummaries(items []storage.SavedRequest) []SavedRequestSummary {
+	requests := make([]SavedRequestSummary, len(items))
+	for i, req := range items {
 		requests[i] = SavedRequestSummary{
 			ID:        req.ID,
 			Name:      req.Name,
@@ -58,12 +58,37 @@ func toCollectionSummary(col storage.Collection) CollectionSummary {
 			UpdatedAt: req.UpdatedAt,
 		}
 	}
+	return requests
+}
 
+func toFolderSummaries(items []storage.Folder) []FolderSummary {
+	folders := make([]FolderSummary, len(items))
+	for i, folder := range items {
+		folders[i] = toFolderSummary(folder)
+	}
+	return folders
+}
+
+func toFolderSummary(folder storage.Folder) FolderSummary {
+	return FolderSummary{
+		ID:           folder.ID,
+		Name:         folder.Name,
+		RequestCount: folder.TotalRequestCount(),
+		Folders:      toFolderSummaries(folder.Folders),
+		Requests:     toSavedRequestSummaries(folder.Requests),
+		CreatedAt:    folder.CreatedAt,
+		UpdatedAt:    folder.UpdatedAt,
+	}
+}
+
+func toCollectionSummary(col storage.Collection) CollectionSummary {
 	return CollectionSummary{
 		ID:           col.ID,
 		Name:         col.Name,
-		RequestCount: len(col.Requests),
-		Requests:     requests,
+		RequestCount: col.TotalRequestCount(),
+		FolderCount:  col.TotalFolderCount(),
+		Folders:      toFolderSummaries(col.Folders),
+		Requests:     toSavedRequestSummaries(col.Requests),
 		CreatedAt:    col.CreatedAt,
 		UpdatedAt:    col.UpdatedAt,
 	}
@@ -177,6 +202,7 @@ func toImportResult(res storage.ImportResult) ImportResult {
 			OriginalName: res.Collection.OriginalName,
 			Renamed:      res.Collection.Renamed,
 			RequestCount: res.Collection.RequestCount,
+			FolderCount:  res.Collection.FolderCount,
 		}
 	}
 

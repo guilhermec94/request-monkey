@@ -3,6 +3,7 @@ import type { ImportResult } from "../../bindings/github.com/guilhermec94/reques
 import {
   collectImportRenameNotices,
   collectImportWarnings,
+  formatCollectionCounts,
   formatImportSummary,
 } from "../utils/import";
 
@@ -138,10 +139,10 @@ export function ImportResultModal({
                       </span>
                     </span>
                     <span className="shrink-0 text-[11px] text-ink-muted">
-                      {state.result.collection.requestCount}{" "}
-                      {state.result.collection.requestCount === 1
-                        ? "request"
-                        : "requests"}
+                      {formatCollectionCounts(
+                        state.result.collection.requestCount,
+                        state.result.collection.folderCount
+                      )}
                     </span>
                   </div>
                 )}

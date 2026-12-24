@@ -5,6 +5,7 @@ export interface RequestTabBarItem {
   id: string;
   method: string;
   title: string;
+  fullPath?: string;
   isSaved: boolean;
   isDirty: boolean;
   isSaving: boolean;
@@ -53,9 +54,10 @@ export function RequestTabBar({
               : tab.isDirty
                 ? "Unsaved changes"
                 : null;
+          const tooltipLabel = tab.fullPath || tab.title;
           const fullTooltip = statusTooltip
-            ? `${tab.method} ${tab.title} (${statusTooltip})`
-            : `${tab.method} ${tab.title}`;
+            ? `${tab.method} ${tooltipLabel} (${statusTooltip})`
+            : `${tab.method} ${tooltipLabel}`;
 
           return (
             <div

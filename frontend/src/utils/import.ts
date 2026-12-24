@@ -3,6 +3,7 @@ export interface ImportSummaryCollection {
   originalName?: string;
   renamed?: boolean;
   requestCount: number;
+  folderCount?: number;
 }
 
 export interface ImportSummaryEnvironment {
@@ -20,6 +21,18 @@ export interface ImportSummaryInput {
   warnings?: string[] | null;
 }
 
+export function formatCollectionCounts(
+  requestCount: number,
+  folderCount = 0
+): string {
+  const reqLabel = `${requestCount} ${requestCount === 1 ? "request" : "requests"}`;
+  if (folderCount > 0) {
+    const folderLabel = `${folderCount} ${folderCount === 1 ? "folder" : "folders"}`;
+    return `${folderLabel}, ${reqLabel}`;
+  }
+  return reqLabel;
+}
+
 /**
  * Formats a concise human-readable headline for a completed import.
  */
@@ -32,11 +45,13 @@ export function formatImportSummary(result: ImportSummaryInput): string {
   switch (result.type) {
     case "collection": {
       const name = col?.name || "Collection";
-      const reqCount = col?.requestCount ?? 0;
-      const reqLabel = `${reqCount} ${reqCount === 1 ? "request" : "requests"}`;
+      const countsLabel = formatCollectionCounts(
+        col?.requestCount ?? 0,
+        col?.folderCount ?? 0
+      );
       return isPostmanCollection
-        ? `Imported Postman collection "${name}" (${reqLabel}).`
-        : `Imported collection "${name}" (${reqLabel}).`;
+        ? `Imported Postman collection "${name}" (${countsLabel}).`
+        : `Imported collection "${name}" (${countsLabel}).`;
     }
     case "environment": {
       const env = envs[0];
@@ -49,13 +64,15 @@ export function formatImportSummary(result: ImportSummaryInput): string {
     }
     case "bundle": {
       const name = col?.name || "Collection";
-      const reqCount = col?.requestCount ?? 0;
+      const countsLabel = formatCollectionCounts(
+        col?.requestCount ?? 0,
+        col?.folderCount ?? 0
+      );
       const envCount = envs.length;
-      const reqLabel = `${reqCount} ${reqCount === 1 ? "request" : "requests"}`;
       const envLabel = `${envCount} ${envCount === 1 ? "environment" : "environments"}`;
       return isPostmanCollection
-        ? `Imported Postman collection "${name}" (${reqLabel}, ${envLabel}).`
-        : `Imported bundle "${name}" (${reqLabel}, ${envLabel}).`;
+        ? `Imported Postman collection "${name}" (${countsLabel}, ${envLabel}).`
+        : `Imported bundle "${name}" (${countsLabel}, ${envLabel}).`;
     }
     default:
       return "Import completed.";

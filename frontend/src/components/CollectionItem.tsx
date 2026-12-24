@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import type {
   CollectionSummary,
+  FolderSummary,
   SavedRequestSummary,
 } from "../../bindings/github.com/guilhermec94/request-monkey/services";
 import { getMethodTextClass } from "./RequestPanel";
@@ -9,13 +10,29 @@ import { makeSavedRequestKey } from "../utils/requestTabs";
 interface CollectionItemProps {
   collection: CollectionSummary;
   isExpanded: boolean;
+  expandedFolderIds: ReadonlySet<string>;
   onToggleExpand: () => void;
+  onToggleFolderExpand: (folderId: string) => void;
   isRenamingCollection: boolean;
   onStartRenameCollection: () => void;
   onCancelRenameCollection: () => void;
   onRenameCollection: (id: string, name: string) => Promise<boolean>;
   onExportCollection: (collection: CollectionSummary) => void;
   onRequestDeleteCollection: (collection: CollectionSummary) => void;
+  onCreateFolder: (
+    collectionId: string,
+    parentFolderId: string,
+    name: string
+  ) => Promise<boolean>;
+  onRenameFolder: (
+    collectionId: string,
+    folderId: string,
+    name: string
+  ) => Promise<boolean>;
+  onRequestDeleteFolder: (
+    collection: CollectionSummary,
+    folder: FolderSummary
+  ) => void;
   activeCollectionId: string | null;
   activeRequestId: string | null;
   dirtyRequestKeys: ReadonlySet<string>;
@@ -24,7 +41,11 @@ interface CollectionItemProps {
     requestId: string,
     requestName: string
   ) => void;
-  onCreateRequest: (collectionId: string, name: string) => Promise<boolean>;
+  onCreateRequest: (
+    collectionId: string,
+    folderId: string,
+    name: string
+  ) => Promise<boolean>;
   onRenameRequest: (
     collectionId: string,
     requestId: string,
@@ -40,16 +61,620 @@ interface CollectionItemProps {
   ) => void;
 }
 
+interface InlineNameFormProps {
+  initialValue?: string;
+  placeholder: string;
+  ariaLabel: string;
+  submitLabel: string;
+  submittingLabel: string;
+  selectAllOnFocus?: boolean;
+  onSubmit: (trimmedName: string) => Promise<boolean>;
+  onCancel: () => void;
+}
+
+function InlineNameForm({
+  initialValue = "",
+  placeholder,
+  ariaLabel,
+  submitLabel,
+  submittingLabel,
+  selectAllOnFocus = false,
+  onSubmit,
+  onCancel,
+}: InlineNameFormProps) {
+  const [value, setValue] = useState(initialValue);
+  const [isSaving, setIsSaving] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    if (selectAllOnFocus) {
+      inputRef.current?.select();
+    }
+  }, [selectAllOnFocus]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = value.trim();
+    if (trimmed === "" || isSaving) {
+      return;
+    }
+    if (selectAllOnFocus && trimmed === initialValue.trim()) {
+      onCancel();
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const ok = await onSubmit(trimmed);
+      if (ok) {
+        onCancel();
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => void handleSubmit(e)}
+      className="my-1 rounded border border-blue-500/50 bg-surface-subtle p-2"
+    >
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !isSaving) {
+            e.preventDefault();
+            onCancel();
+          }
+        }}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        disabled={isSaving}
+        className="w-full rounded border border-line-strong bg-input px-2 py-1 text-xs text-ink placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
+      />
+      <div className="mt-2 flex items-center justify-end gap-1.5">
+        <button
+          type="button"
+          disabled={isSaving}
+          onClick={onCancel}
+          className="rounded border border-line-strong bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={isSaving || value.trim() === ""}
+          className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isSaving ? submittingLabel : submitLabel}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+interface RequestRowItemProps {
+  collection: CollectionSummary;
+  request: SavedRequestSummary;
+  isActive: boolean;
+  isDirty: boolean;
+  onSelectRequest: (
+    collectionId: string,
+    requestId: string,
+    requestName: string
+  ) => void;
+  onRenameRequest: (
+    collectionId: string,
+    requestId: string,
+    name: string
+  ) => Promise<boolean>;
+  onDuplicateRequest: (
+    collectionId: string,
+    requestId: string
+  ) => Promise<void>;
+  onRequestDeleteRequest: (
+    collection: CollectionSummary,
+    request: SavedRequestSummary
+  ) => void;
+}
+
+function RequestRowItem({
+  collection,
+  request,
+  isActive,
+  isDirty,
+  onSelectRequest,
+  onRenameRequest,
+  onDuplicateRequest,
+  onRequestDeleteRequest,
+}: RequestRowItemProps) {
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
+
+  if (isRenaming) {
+    return (
+      <li>
+        <InlineNameForm
+          initialValue={request.name}
+          placeholder="Request name"
+          ariaLabel={`Rename request ${request.name}`}
+          submitLabel="Save"
+          submittingLabel="Saving..."
+          selectAllOnFocus
+          onSubmit={(trimmed) =>
+            onRenameRequest(collection.id, request.id, trimmed)
+          }
+          onCancel={() => setIsRenaming(false)}
+        />
+      </li>
+    );
+  }
+
+  async function handleDuplicate() {
+    if (isDuplicating) {
+      return;
+    }
+    setIsDuplicating(true);
+    try {
+      await onDuplicateRequest(collection.id, request.id);
+    } finally {
+      setIsDuplicating(false);
+    }
+  }
+
+  return (
+    <li
+      className={`group relative flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors ${
+        isActive
+          ? "bg-blue-600/15 text-ink ring-1 ring-inset ring-blue-500/40 dark:bg-blue-600/20"
+          : "text-ink-secondary hover:bg-hover/70 hover:text-ink"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() =>
+          onSelectRequest(collection.id, request.id, request.name)
+        }
+        title={
+          request.url
+            ? `${request.method} ${request.name}\n${request.url}`
+            : `${request.method} ${request.name}`
+        }
+        className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left"
+      >
+        <span
+          className={`w-11 shrink-0 font-mono text-[10px] font-semibold ${getMethodTextClass(
+            request.method
+          )}`}
+        >
+          {request.method}
+        </span>
+        <span className="truncate text-xs">{request.name}</span>
+        {isDirty && (
+          <span
+            aria-label="Unsaved changes"
+            title="Unsaved changes"
+            className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400"
+          />
+        )}
+      </button>
+
+      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <button
+          type="button"
+          disabled={isDuplicating}
+          onClick={() => void handleDuplicate()}
+          aria-label={`Duplicate ${request.name}`}
+          title="Duplicate request"
+          className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
+        >
+          <svg
+            className="h-3 w-3"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            aria-hidden="true"
+          >
+            <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1" />
+            <path d="M10.5 5.5V3.8a1 1 0 0 0-1-1H3.8a1 1 0 0 0-1 1v5.7a1 1 0 0 0 1 1h1.7" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsRenaming(true)}
+          aria-label={`Rename ${request.name}`}
+          title="Rename request"
+          className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+        >
+          <svg
+            className="h-3 w-3"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            aria-hidden="true"
+          >
+            <path
+              d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.6 12.4 2.5 13.5l1.1-3.1 7.7-7.7Z"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        <button
+          type="button"
+          onClick={() => onRequestDeleteRequest(collection, request)}
+          aria-label={`Delete ${request.name}`}
+          title="Delete request"
+          className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
+        >
+          <svg
+            className="h-3 w-3"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            aria-hidden="true"
+          >
+            <path
+              d="M3.5 4.5h9M6 4.5V3.2a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.3m-5 0 .6 8a.8.8 0 0 0 .8.8h3.2a.8.8 0 0 0 .8-.8l.6-8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+    </li>
+  );
+}
+
+interface FolderTreeItemProps {
+  collection: CollectionSummary;
+  folder: FolderSummary;
+  expandedFolderIds: ReadonlySet<string>;
+  onToggleFolderExpand: (folderId: string) => void;
+  onCreateFolder: (
+    collectionId: string,
+    parentFolderId: string,
+    name: string
+  ) => Promise<boolean>;
+  onRenameFolder: (
+    collectionId: string,
+    folderId: string,
+    name: string
+  ) => Promise<boolean>;
+  onRequestDeleteFolder: (
+    collection: CollectionSummary,
+    folder: FolderSummary
+  ) => void;
+  activeCollectionId: string | null;
+  activeRequestId: string | null;
+  dirtyRequestKeys: ReadonlySet<string>;
+  onSelectRequest: (
+    collectionId: string,
+    requestId: string,
+    requestName: string
+  ) => void;
+  onCreateRequest: (
+    collectionId: string,
+    folderId: string,
+    name: string
+  ) => Promise<boolean>;
+  onRenameRequest: (
+    collectionId: string,
+    requestId: string,
+    name: string
+  ) => Promise<boolean>;
+  onDuplicateRequest: (
+    collectionId: string,
+    requestId: string
+  ) => Promise<void>;
+  onRequestDeleteRequest: (
+    collection: CollectionSummary,
+    request: SavedRequestSummary
+  ) => void;
+}
+
+function FolderTreeItem({
+  collection,
+  folder,
+  expandedFolderIds,
+  onToggleFolderExpand,
+  onCreateFolder,
+  onRenameFolder,
+  onRequestDeleteFolder,
+  activeCollectionId,
+  activeRequestId,
+  dirtyRequestKeys,
+  onSelectRequest,
+  onCreateRequest,
+  onRenameRequest,
+  onDuplicateRequest,
+  onRequestDeleteRequest,
+}: FolderTreeItemProps) {
+  const isExpanded = expandedFolderIds.has(folder.id);
+  const childFolders = folder.folders ?? [];
+  const childRequests = folder.requests ?? [];
+
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [creatingChildMode, setCreatingChildMode] = useState<
+    "request" | "folder" | null
+  >(null);
+
+  function startCreateChild(mode: "request" | "folder") {
+    if (!isExpanded) {
+      onToggleFolderExpand(folder.id);
+    }
+    setIsRenaming(false);
+    setCreatingChildMode(mode);
+  }
+
+  return (
+    <li>
+      {isRenaming ? (
+        <InlineNameForm
+          initialValue={folder.name}
+          placeholder="Folder name"
+          ariaLabel={`Rename folder ${folder.name}`}
+          submitLabel="Save"
+          submittingLabel="Saving..."
+          selectAllOnFocus
+          onSubmit={(trimmed) =>
+            onRenameFolder(collection.id, folder.id, trimmed)
+          }
+          onCancel={() => setIsRenaming(false)}
+        />
+      ) : (
+        <div className="group flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors hover:bg-hover/70">
+          <button
+            type="button"
+            onClick={() => onToggleFolderExpand(folder.id)}
+            aria-expanded={isExpanded}
+            title={folder.name}
+            className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left"
+          >
+            <span
+              aria-hidden="true"
+              className="w-3 shrink-0 text-center text-[11px] text-ink-muted"
+            >
+              {isExpanded ? "▾" : "▸"}
+            </span>
+            <svg
+              className="h-3.5 w-3.5 shrink-0 text-amber-600/80 dark:text-amber-400/80"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.35"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.25 4.25A1.25 1.25 0 0 1 3.5 3h2.8a1.25 1.25 0 0 1 .95.44l.8 1.06H12.5a1.25 1.25 0 0 1 1.25 1.25v6a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="truncate text-xs font-medium text-ink">
+              {folder.name}
+            </span>
+            {folder.requestCount > 0 && (
+              <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                {folder.requestCount}
+              </span>
+            )}
+          </button>
+
+          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+            <button
+              type="button"
+              onClick={() => startCreateChild("request")}
+              aria-label={`New request in ${folder.name}`}
+              title="New request in folder"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+            >
+              <svg
+                className="h-3 w-3"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                aria-hidden="true"
+              >
+                <path d="M8 3.25v9.5M3.25 8h9.5" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => startCreateChild("folder")}
+              aria-label={`New subfolder in ${folder.name}`}
+              title="New subfolder"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+            >
+              <svg
+                className="h-3 w-3"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.35"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.25 4.25A1.25 1.25 0 0 1 3.5 3h2.6l1.1 1.35h5.3a1.25 1.25 0 0 1 1.25 1.25v6.15A1.25 1.25 0 0 1 12.5 13h-9a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"
+                  strokeLinejoin="round"
+                />
+                <path d="M8 6.75v3.5M6.25 8.5h3.5" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCreatingChildMode(null);
+                setIsRenaming(true);
+              }}
+              aria-label={`Rename folder ${folder.name}`}
+              title="Rename folder"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+            >
+              <svg
+                className="h-3 w-3"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                aria-hidden="true"
+              >
+                <path
+                  d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.6 12.4 2.5 13.5l1.1-3.1 7.7-7.7Z"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => onRequestDeleteFolder(collection, folder)}
+              aria-label={`Delete folder ${folder.name}`}
+              title="Delete folder"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
+            >
+              <svg
+                className="h-3 w-3"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3.5 4.5h9M6 4.5V3.2a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.3m-5 0 .6 8a.8.8 0 0 0 .8.8h3.2a.8.8 0 0 0 .8-.8l.6-8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isExpanded && (
+        <div className="ml-3 mt-0.5 space-y-0.5 border-l border-line pl-2">
+          {creatingChildMode === "folder" && (
+            <InlineNameForm
+              placeholder="Subfolder name"
+              ariaLabel={`New subfolder name in ${folder.name}`}
+              submitLabel="Add"
+              submittingLabel="Adding..."
+              onSubmit={(trimmed) =>
+                onCreateFolder(collection.id, folder.id, trimmed)
+              }
+              onCancel={() => setCreatingChildMode(null)}
+            />
+          )}
+
+          {creatingChildMode === "request" && (
+            <InlineNameForm
+              placeholder="Request name"
+              ariaLabel={`New request name in ${folder.name}`}
+              submitLabel="Add"
+              submittingLabel="Adding..."
+              onSubmit={(trimmed) =>
+                onCreateRequest(collection.id, folder.id, trimmed)
+              }
+              onCancel={() => setCreatingChildMode(null)}
+            />
+          )}
+
+          {childFolders.length === 0 &&
+          childRequests.length === 0 &&
+          creatingChildMode === null ? (
+            <div className="flex items-center justify-between gap-1 px-2 py-1 text-[11px] text-ink-muted">
+              <span>Empty folder</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => startCreateChild("request")}
+                  className="rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
+                >
+                  + Req
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startCreateChild("folder")}
+                  className="rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
+                >
+                  + Folder
+                </button>
+              </div>
+            </div>
+          ) : (
+            <ul
+              className="space-y-0.5"
+              aria-label={`Items in folder ${folder.name}`}
+            >
+              {childFolders.map((subFolder) => (
+                <FolderTreeItem
+                  key={subFolder.id}
+                  collection={collection}
+                  folder={subFolder}
+                  expandedFolderIds={expandedFolderIds}
+                  onToggleFolderExpand={onToggleFolderExpand}
+                  onCreateFolder={onCreateFolder}
+                  onRenameFolder={onRenameFolder}
+                  onRequestDeleteFolder={onRequestDeleteFolder}
+                  activeCollectionId={activeCollectionId}
+                  activeRequestId={activeRequestId}
+                  dirtyRequestKeys={dirtyRequestKeys}
+                  onSelectRequest={onSelectRequest}
+                  onCreateRequest={onCreateRequest}
+                  onRenameRequest={onRenameRequest}
+                  onDuplicateRequest={onDuplicateRequest}
+                  onRequestDeleteRequest={onRequestDeleteRequest}
+                />
+              ))}
+              {childRequests.map((request) => (
+                <RequestRowItem
+                  key={request.id}
+                  collection={collection}
+                  request={request}
+                  isActive={
+                    activeCollectionId === collection.id &&
+                    activeRequestId === request.id
+                  }
+                  isDirty={dirtyRequestKeys.has(
+                    makeSavedRequestKey(collection.id, request.id)
+                  )}
+                  onSelectRequest={onSelectRequest}
+                  onRenameRequest={onRenameRequest}
+                  onDuplicateRequest={onDuplicateRequest}
+                  onRequestDeleteRequest={onRequestDeleteRequest}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
 export function CollectionItem({
   collection,
   isExpanded,
+  expandedFolderIds,
   onToggleExpand,
+  onToggleFolderExpand,
   isRenamingCollection,
   onStartRenameCollection,
   onCancelRenameCollection,
   onRenameCollection,
   onExportCollection,
   onRequestDeleteCollection,
+  onCreateFolder,
+  onRenameFolder,
+  onRequestDeleteFolder,
   activeCollectionId,
   activeRequestId,
   dirtyRequestKeys,
@@ -59,207 +684,33 @@ export function CollectionItem({
   onDuplicateRequest,
   onRequestDeleteRequest,
 }: CollectionItemProps) {
+  const folders = collection.folders ?? [];
   const requests = collection.requests ?? [];
 
-  const [collectionRenameValue, setCollectionRenameValue] = useState(
-    collection.name
-  );
-  const [isSavingCollectionRename, setIsSavingCollectionRename] =
-    useState(false);
-
-  const [isCreatingRequest, setIsCreatingRequest] = useState(false);
-  const [newRequestName, setNewRequestName] = useState("");
-  const [isSavingNewRequest, setIsSavingNewRequest] = useState(false);
-
-  const [renamingRequestId, setRenamingRequestId] = useState<string | null>(
-    null
-  );
-  const [renameRequestValue, setRenameRequestValue] = useState("");
-  const [isSavingRequestRename, setIsSavingRequestRename] = useState(false);
-  const [duplicatingRequestId, setDuplicatingRequestId] = useState<
-    string | null
+  const [creatingRootMode, setCreatingRootMode] = useState<
+    "request" | "folder" | null
   >(null);
 
-  const collectionRenameInputRef = useRef<HTMLInputElement | null>(null);
-  const newRequestInputRef = useRef<HTMLInputElement | null>(null);
-  const renameRequestInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (isRenamingCollection) {
-      setCollectionRenameValue(collection.name);
-      collectionRenameInputRef.current?.focus();
-      collectionRenameInputRef.current?.select();
-    }
-  }, [isRenamingCollection, collection.name]);
-
-  useEffect(() => {
-    if (isCreatingRequest) {
-      newRequestInputRef.current?.focus();
-    }
-  }, [isCreatingRequest]);
-
-  useEffect(() => {
-    if (renamingRequestId !== null) {
-      renameRequestInputRef.current?.focus();
-      renameRequestInputRef.current?.select();
-    }
-  }, [renamingRequestId]);
-
-  async function handleCollectionRenameSubmit(
-    event: FormEvent<HTMLFormElement>
-  ) {
-    event.preventDefault();
-    const trimmed = collectionRenameValue.trim();
-    if (trimmed === "" || isSavingCollectionRename) {
-      return;
-    }
-    if (trimmed === collection.name) {
-      onCancelRenameCollection();
-      return;
-    }
-
-    setIsSavingCollectionRename(true);
-    try {
-      const ok = await onRenameCollection(collection.id, trimmed);
-      if (ok) {
-        onCancelRenameCollection();
-      }
-    } finally {
-      setIsSavingCollectionRename(false);
-    }
-  }
-
-  function startCreateRequest() {
+  function startCreateRoot(mode: "request" | "folder") {
     if (!isExpanded) {
       onToggleExpand();
     }
-    setRenamingRequestId(null);
-    setNewRequestName("");
-    setIsCreatingRequest(true);
-  }
-
-  function cancelCreateRequest() {
-    if (isSavingNewRequest) {
-      return;
-    }
-    setIsCreatingRequest(false);
-    setNewRequestName("");
-  }
-
-  async function handleCreateRequestSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = newRequestName.trim();
-    if (trimmed === "" || isSavingNewRequest) {
-      return;
-    }
-
-    setIsSavingNewRequest(true);
-    try {
-      const ok = await onCreateRequest(collection.id, trimmed);
-      if (ok) {
-        setIsCreatingRequest(false);
-        setNewRequestName("");
-      }
-    } finally {
-      setIsSavingNewRequest(false);
-    }
-  }
-
-  function startRenameRequest(request: SavedRequestSummary) {
-    setIsCreatingRequest(false);
-    setRenamingRequestId(request.id);
-    setRenameRequestValue(request.name);
-  }
-
-  function cancelRenameRequest() {
-    if (isSavingRequestRename) {
-      return;
-    }
-    setRenamingRequestId(null);
-    setRenameRequestValue("");
-  }
-
-  async function handleRenameRequestSubmit(
-    event: FormEvent<HTMLFormElement>,
-    request: SavedRequestSummary
-  ) {
-    event.preventDefault();
-    const trimmed = renameRequestValue.trim();
-    if (trimmed === "" || isSavingRequestRename) {
-      return;
-    }
-    if (trimmed === request.name) {
-      setRenamingRequestId(null);
-      setRenameRequestValue("");
-      return;
-    }
-
-    setIsSavingRequestRename(true);
-    try {
-      const ok = await onRenameRequest(collection.id, request.id, trimmed);
-      if (ok) {
-        setRenamingRequestId(null);
-        setRenameRequestValue("");
-      }
-    } finally {
-      setIsSavingRequestRename(false);
-    }
-  }
-
-  async function handleDuplicate(request: SavedRequestSummary) {
-    if (duplicatingRequestId !== null) {
-      return;
-    }
-    setDuplicatingRequestId(request.id);
-    try {
-      await onDuplicateRequest(collection.id, request.id);
-    } finally {
-      setDuplicatingRequestId(null);
-    }
+    setCreatingRootMode(mode);
   }
 
   return (
     <li>
       {isRenamingCollection ? (
-        <div className="rounded border border-blue-500/50 bg-surface-subtle p-2">
-          <form onSubmit={(e) => void handleCollectionRenameSubmit(e)}>
-            <input
-              ref={collectionRenameInputRef}
-              type="text"
-              value={collectionRenameValue}
-              onChange={(e) => setCollectionRenameValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") {
-                  e.preventDefault();
-                  onCancelRenameCollection();
-                }
-              }}
-              aria-label={`Rename collection ${collection.name}`}
-              disabled={isSavingCollectionRename}
-              className="w-full rounded border border-line-strong bg-input px-2 py-1 text-xs text-ink focus:border-blue-500 focus:outline-none"
-            />
-            <div className="mt-2 flex items-center justify-end gap-1.5">
-              <button
-                type="button"
-                disabled={isSavingCollectionRename}
-                onClick={onCancelRenameCollection}
-                className="rounded border border-line-strong bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={
-                  isSavingCollectionRename ||
-                  collectionRenameValue.trim() === ""
-                }
-                className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isSavingCollectionRename ? "Saving..." : "Save"}
-              </button>
-            </div>
-          </form>
-        </div>
+        <InlineNameForm
+          initialValue={collection.name}
+          placeholder="Collection name"
+          ariaLabel={`Rename collection ${collection.name}`}
+          submitLabel="Save"
+          submittingLabel="Saving..."
+          selectAllOnFocus
+          onSubmit={(trimmed) => onRenameCollection(collection.id, trimmed)}
+          onCancel={onCancelRenameCollection}
+        />
       ) : (
         <div className="group flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors hover:bg-hover/70">
           <button
@@ -278,9 +729,9 @@ export function CollectionItem({
             <span className="truncate text-xs font-medium text-ink">
               {collection.name}
             </span>
-            {requests.length > 0 && (
+            {collection.requestCount > 0 && (
               <span className="shrink-0 font-mono text-[10px] text-ink-muted">
-                {requests.length}
+                {collection.requestCount}
               </span>
             )}
           </button>
@@ -288,7 +739,7 @@ export function CollectionItem({
           <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
             <button
               type="button"
-              onClick={startCreateRequest}
+              onClick={() => startCreateRoot("request")}
               aria-label={`New request in ${collection.name}`}
               title="New request"
               className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
@@ -302,6 +753,28 @@ export function CollectionItem({
                 aria-hidden="true"
               >
                 <path d="M8 3.25v9.5M3.25 8h9.5" strokeLinecap="round" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => startCreateRoot("folder")}
+              aria-label={`New folder in ${collection.name}`}
+              title="New folder"
+              className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+            >
+              <svg
+                className="h-3.5 w-3.5"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.35"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.25 4.25A1.25 1.25 0 0 1 3.5 3h2.6l1.1 1.35h5.3a1.25 1.25 0 0 1 1.25 1.25v6.15A1.25 1.25 0 0 1 12.5 13h-9a1.25 1.25 0 0 1-1.25-1.25v-7.5Z"
+                  strokeLinejoin="round"
+                />
+                <path d="M8 6.75v3.5M6.25 8.5h3.5" strokeLinecap="round" />
               </svg>
             </button>
             <button
@@ -376,244 +849,95 @@ export function CollectionItem({
 
       {isExpanded && (
         <div className="ml-3 mt-0.5 space-y-0.5 border-l border-line pl-2">
-          {isCreatingRequest && (
-            <form
-              onSubmit={(e) => void handleCreateRequestSubmit(e)}
-              className="my-1 rounded border border-blue-500/50 bg-surface-subtle p-2"
-            >
-              <input
-                ref={newRequestInputRef}
-                type="text"
-                value={newRequestName}
-                onChange={(e) => setNewRequestName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    cancelCreateRequest();
-                  }
-                }}
-                placeholder="Request name"
-                aria-label={`New request name in ${collection.name}`}
-                disabled={isSavingNewRequest}
-                className="w-full rounded border border-line-strong bg-input px-2 py-1 text-xs text-ink placeholder:text-ink-muted focus:border-blue-500 focus:outline-none"
-              />
-              <div className="mt-2 flex items-center justify-end gap-1.5">
-                <button
-                  type="button"
-                  disabled={isSavingNewRequest}
-                  onClick={cancelCreateRequest}
-                  className="rounded border border-line-strong bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSavingNewRequest || newRequestName.trim() === ""}
-                  className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isSavingNewRequest ? "Adding..." : "Add"}
-                </button>
-              </div>
-            </form>
+          {creatingRootMode === "folder" && (
+            <InlineNameForm
+              placeholder="Folder name"
+              ariaLabel={`New folder name in ${collection.name}`}
+              submitLabel="Add"
+              submittingLabel="Adding..."
+              onSubmit={(trimmed) => onCreateFolder(collection.id, "", trimmed)}
+              onCancel={() => setCreatingRootMode(null)}
+            />
           )}
 
-          {requests.length === 0 && !isCreatingRequest ? (
-            <div className="flex items-center justify-between px-2 py-1.5 text-[11px] text-ink-muted">
-              <span>No requests</span>
-              <button
-                type="button"
-                onClick={startCreateRequest}
-                className="rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
-              >
-                + Add
-              </button>
+          {creatingRootMode === "request" && (
+            <InlineNameForm
+              placeholder="Request name"
+              ariaLabel={`New request name in ${collection.name}`}
+              submitLabel="Add"
+              submittingLabel="Adding..."
+              onSubmit={(trimmed) =>
+                onCreateRequest(collection.id, "", trimmed)
+              }
+              onCancel={() => setCreatingRootMode(null)}
+            />
+          )}
+
+          {folders.length === 0 &&
+          requests.length === 0 &&
+          creatingRootMode === null ? (
+            <div className="flex items-center justify-between gap-1 px-2 py-1.5 text-[11px] text-ink-muted">
+              <span>No items</span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => startCreateRoot("request")}
+                  className="rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
+                >
+                  + Req
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startCreateRoot("folder")}
+                  className="rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
+                >
+                  + Folder
+                </button>
+              </div>
             </div>
           ) : (
             <ul
               className="space-y-0.5"
-              aria-label={`Requests in ${collection.name}`}
+              aria-label={`Items in ${collection.name}`}
             >
-              {requests.map((request) => {
-                const isRenaming = renamingRequestId === request.id;
-                const isActive =
-                  activeCollectionId === collection.id &&
-                  activeRequestId === request.id;
-                const isRequestDirty = dirtyRequestKeys.has(
-                  makeSavedRequestKey(collection.id, request.id)
-                );
-
-                if (isRenaming) {
-                  return (
-                    <li
-                      key={request.id}
-                      className="rounded border border-blue-500/50 bg-surface-subtle p-2"
-                    >
-                      <form
-                        onSubmit={(e) =>
-                          void handleRenameRequestSubmit(e, request)
-                        }
-                      >
-                        <input
-                          ref={renameRequestInputRef}
-                          type="text"
-                          value={renameRequestValue}
-                          onChange={(e) =>
-                            setRenameRequestValue(e.target.value)
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === "Escape") {
-                              e.preventDefault();
-                              cancelRenameRequest();
-                            }
-                          }}
-                          aria-label={`Rename request ${request.name}`}
-                          disabled={isSavingRequestRename}
-                          className="w-full rounded border border-line-strong bg-input px-2 py-1 text-xs text-ink focus:border-blue-500 focus:outline-none"
-                        />
-                        <div className="mt-2 flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            disabled={isSavingRequestRename}
-                            onClick={cancelRenameRequest}
-                            className="rounded border border-line-strong bg-elevated px-2 py-0.5 text-[11px] font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="submit"
-                            disabled={
-                              isSavingRequestRename ||
-                              renameRequestValue.trim() === ""
-                            }
-                            className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            {isSavingRequestRename ? "Saving..." : "Save"}
-                          </button>
-                        </div>
-                      </form>
-                    </li>
-                  );
-                }
-
-                return (
-                  <li
-                    key={request.id}
-                    className={`group relative flex items-center justify-between gap-1 rounded px-1.5 py-1 transition-colors ${
-                      isActive
-                        ? "bg-blue-600/15 text-ink ring-1 ring-inset ring-blue-500/40 dark:bg-blue-600/20"
-                        : "text-ink-secondary hover:bg-hover/70 hover:text-ink"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSelectRequest(
-                          collection.id,
-                          request.id,
-                          request.name
-                        )
-                      }
-                      title={
-                        request.url
-                          ? `${request.method} ${request.name}\n${request.url}`
-                          : `${request.method} ${request.name}`
-                      }
-                      className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left"
-                    >
-                      <span
-                        className={`w-11 shrink-0 font-mono text-[10px] font-semibold ${getMethodTextClass(
-                          request.method
-                        )}`}
-                      >
-                        {request.method}
-                      </span>
-                      <span className="truncate text-xs">{request.name}</span>
-                      {isRequestDirty && (
-                        <span
-                          aria-label="Unsaved changes"
-                          title="Unsaved changes"
-                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400"
-                        />
-                      )}
-                    </button>
-
-                    <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                      <button
-                        type="button"
-                        disabled={duplicatingRequestId === request.id}
-                        onClick={() => void handleDuplicate(request)}
-                        aria-label={`Duplicate ${request.name}`}
-                        title="Duplicate request"
-                        className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
-                      >
-                        <svg
-                          className="h-3 w-3"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          aria-hidden="true"
-                        >
-                          <rect
-                            x="5.5"
-                            y="5.5"
-                            width="7.5"
-                            height="7.5"
-                            rx="1"
-                          />
-                          <path d="M10.5 5.5V3.8a1 1 0 0 0-1-1H3.8a1 1 0 0 0-1 1v5.7a1 1 0 0 0 1 1h1.7" />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startRenameRequest(request)}
-                        aria-label={`Rename ${request.name}`}
-                        title="Rename request"
-                        className="rounded p-1 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
-                      >
-                        <svg
-                          className="h-3 w-3"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M11.3 2.7a1.4 1.4 0 0 1 2 2L5.6 12.4 2.5 13.5l1.1-3.1 7.7-7.7Z"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onRequestDeleteRequest(collection, request)
-                        }
-                        aria-label={`Delete ${request.name}`}
-                        title="Delete request"
-                        className="rounded p-1 text-ink-muted transition-colors hover:bg-rose-500/20 hover:text-rose-600 dark:hover:text-rose-300"
-                      >
-                        <svg
-                          className="h-3 w-3"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M3.5 4.5h9M6 4.5V3.2a.7.7 0 0 1 .7-.7h2.6a.7.7 0 0 1 .7.7v1.3m-5 0 .6 8a.8.8 0 0 0 .8.8h3.2a.8.8 0 0 0 .8-.8l.6-8"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
+              {folders.map((folder) => (
+                <FolderTreeItem
+                  key={folder.id}
+                  collection={collection}
+                  folder={folder}
+                  expandedFolderIds={expandedFolderIds}
+                  onToggleFolderExpand={onToggleFolderExpand}
+                  onCreateFolder={onCreateFolder}
+                  onRenameFolder={onRenameFolder}
+                  onRequestDeleteFolder={onRequestDeleteFolder}
+                  activeCollectionId={activeCollectionId}
+                  activeRequestId={activeRequestId}
+                  dirtyRequestKeys={dirtyRequestKeys}
+                  onSelectRequest={onSelectRequest}
+                  onCreateRequest={onCreateRequest}
+                  onRenameRequest={onRenameRequest}
+                  onDuplicateRequest={onDuplicateRequest}
+                  onRequestDeleteRequest={onRequestDeleteRequest}
+                />
+              ))}
+              {requests.map((request) => (
+                <RequestRowItem
+                  key={request.id}
+                  collection={collection}
+                  request={request}
+                  isActive={
+                    activeCollectionId === collection.id &&
+                    activeRequestId === request.id
+                  }
+                  isDirty={dirtyRequestKeys.has(
+                    makeSavedRequestKey(collection.id, request.id)
+                  )}
+                  onSelectRequest={onSelectRequest}
+                  onRenameRequest={onRenameRequest}
+                  onDuplicateRequest={onDuplicateRequest}
+                  onRequestDeleteRequest={onRequestDeleteRequest}
+                />
+              ))}
             </ul>
           )}
         </div>

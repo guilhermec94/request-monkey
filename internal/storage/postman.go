@@ -405,12 +405,12 @@ func parseAndConvertPostmanCollection(data []byte) (Collection, *Environment, []
 			fmt.Sprintf("Collection-level scripts (%s) were skipped.", strings.Join(listens, ", ")))
 	}
 
-	requests := make([]SavedRequest, 0)
-	collectPostmanItems(items, nil, collectionAuth, &requests, warnings)
+	folders, requests := convertPostmanItemTree(items, nil, collectionAuth, warnings)
 
 	col := Collection{
 		SchemaVersion: SchemaVersion,
 		Name:          colName,
+		Folders:       folders,
 		Requests:      requests,
 	}
 
@@ -474,13 +474,15 @@ func decodePostmanItems(raw json.RawMessage) ([]postmanItem, error) {
 	return items, nil
 }
 
-func collectPostmanItems(
+func convertPostmanItemTree(
 	items []postmanItem,
 	folderPath []string,
 	inheritedAuth RequestAuth,
-	out *[]SavedRequest,
 	warnings *postmanWarningCollector,
-) {
+) ([]Folder, []SavedRequest) {
+	folders := make([]Folder, 0)
+	requests := make([]SavedRequest, 0)
+
 	for idx, item := range items {
 		itemName := strings.TrimSpace(item.Name)
 		hasNestedItems := hasRawValue(item.Item)
@@ -505,7 +507,12 @@ func collectPostmanItems(
 			if err != nil {
 				warnings.skippedItems = append(warnings.skippedItems, displayFolder)
 			} else {
-				collectPostmanItems(children, nextPath, folderAuth, out, warnings)
+				childFolders, childRequests := convertPostmanItemTree(children, nextPath, folderAuth, warnings)
+				folders = append(folders, Folder{
+					Name:     folderName,
+					Folders:  childFolders,
+					Requests: childRequests,
+				})
 			}
 
 			if !hasRequest {
@@ -529,30 +536,34 @@ func collectPostmanItems(
 		if reqName == "" {
 			reqName = "Untitled Request"
 		}
+		warningLabel := reqName
 		if len(folderPath) > 0 {
-			reqName = strings.Join(append(append([]string(nil), folderPath...), reqName), " / ")
+			warningLabel = strings.Join(append(append([]string(nil), folderPath...), reqName), " / ")
 		}
 
-		savedReq, ok := convertPostmanRequestItem(reqName, item, inheritedAuth, warnings)
+		savedReq, ok := convertPostmanRequestItem(reqName, warningLabel, item, inheritedAuth, warnings)
 		if !ok {
-			warnings.skippedItems = append(warnings.skippedItems, reqName)
+			warnings.skippedItems = append(warnings.skippedItems, warningLabel)
 			continue
 		}
-		*out = append(*out, savedReq)
+		requests = append(requests, savedReq)
 	}
+
+	return folders, requests
 }
 
 func convertPostmanRequestItem(
 	name string,
+	warningLabel string,
 	item postmanItem,
 	inheritedAuth RequestAuth,
 	warnings *postmanWarningCollector,
 ) (SavedRequest, bool) {
 	if len(activePostmanScriptListens(item.Event)) > 0 {
-		warnings.requestScripts = append(warnings.requestScripts, name)
+		warnings.requestScripts = append(warnings.requestScripts, warningLabel)
 	}
 	if len(item.Response) > 0 {
-		warnings.examplesRequests = append(warnings.examplesRequests, name)
+		warnings.examplesRequests = append(warnings.examplesRequests, warningLabel)
 		warnings.examplesCount += len(item.Response)
 	}
 
@@ -583,11 +594,11 @@ func convertPostmanRequestItem(
 		return SavedRequest{}, false
 	}
 
-	method := convertPostmanMethod(req.Method, name, warnings)
-	urlStr, params := convertPostmanURL(req.URL, name, warnings)
+	method := convertPostmanMethod(req.Method, warningLabel, warnings)
+	urlStr, params := convertPostmanURL(req.URL, warningLabel, warnings)
 	headers := convertPostmanHeaders(req.Header)
-	body := convertPostmanBody(req.Body, headers, name, warnings)
-	auth := convertPostmanAuth(req.Auth, inheritedAuth, name, warnings)
+	body := convertPostmanBody(req.Body, headers, warningLabel, warnings)
+	auth := convertPostmanAuth(req.Auth, inheritedAuth, warningLabel, warnings)
 
 	return SavedRequest{
 		Name:    name,

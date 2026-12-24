@@ -18,6 +18,7 @@ type ImportedCollection struct {
 	OriginalName string `json:"originalName"`
 	Renamed      bool   `json:"renamed"`
 	RequestCount int    `json:"requestCount"`
+	FolderCount  int    `json:"folderCount"`
 }
 
 // ImportedEnvironment summarizes an environment created during an import operation.
@@ -285,12 +286,41 @@ func validateImportedCollection(col Collection) error {
 	if col.SchemaVersion != 0 && col.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("%w: collection schemaVersion %d is not supported (supported: %d)", ErrUnsupportedImportVersion, col.SchemaVersion, SchemaVersion)
 	}
-	if strings.TrimSpace(col.Name) == "" {
+	colName := strings.TrimSpace(col.Name)
+	if colName == "" {
 		return fmt.Errorf("%w: collection name is required", ErrInvalidImportFormat)
 	}
 	for i, req := range col.Requests {
 		if strings.TrimSpace(req.Name) == "" {
-			return fmt.Errorf("%w: request #%d in collection %q is missing a name", ErrInvalidImportFormat, i+1, strings.TrimSpace(col.Name))
+			return fmt.Errorf("%w: request #%d in collection %q is missing a name", ErrInvalidImportFormat, i+1, colName)
+		}
+	}
+	if err := validateImportedFolders(col.Folders, colName, nil); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateImportedFolders(folders []Folder, colName string, parentPath []string) error {
+	for i, folder := range folders {
+		folderName := strings.TrimSpace(folder.Name)
+		if folderName == "" {
+			if len(parentPath) > 0 {
+				return fmt.Errorf("%w: folder #%d in %q is missing a name", ErrInvalidImportFormat, i+1, strings.Join(parentPath, " / "))
+			}
+			return fmt.Errorf("%w: folder #%d in collection %q is missing a name", ErrInvalidImportFormat, i+1, colName)
+		}
+
+		currentPath := append(append([]string(nil), parentPath...), folderName)
+		pathLabel := strings.Join(currentPath, " / ")
+		for j, req := range folder.Requests {
+			if strings.TrimSpace(req.Name) == "" {
+				return fmt.Errorf("%w: request #%d in folder %q is missing a name", ErrInvalidImportFormat, j+1, pathLabel)
+			}
+		}
+
+		if err := validateImportedFolders(folder.Folders, colName, currentPath); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -323,25 +353,24 @@ func prepareImportedCollection(
 	originalName := strings.TrimSpace(raw.Name)
 	resolvedName, renamed := resolveUniqueImportName(originalName, existingNames)
 
-	requestIDs := make(map[string]struct{}, len(raw.Requests))
-	requests := make([]SavedRequest, len(raw.Requests))
-	for i, rawReq := range raw.Requests {
-		reqID, err := generateUniqueID(requestIDs)
-		if err != nil {
-			return Collection{}, ImportedCollection{}, err
-		}
-		normalized := normalizeSavedRequest(rawReq)
-		normalized.ID = reqID
-		normalized.Name = strings.TrimSpace(rawReq.Name)
-		normalized.CreatedAt = timestamp
-		normalized.UpdatedAt = timestamp
-		requests[i] = normalized
+	folderIDs := make(map[string]struct{})
+	requestIDs := make(map[string]struct{}, raw.TotalRequestCount())
+
+	folders, err := prepareImportedFolders(raw.Folders, folderIDs, requestIDs, timestamp)
+	if err != nil {
+		return Collection{}, ImportedCollection{}, err
+	}
+
+	requests, err := prepareImportedRequests(raw.Requests, requestIDs, timestamp)
+	if err != nil {
+		return Collection{}, ImportedCollection{}, err
 	}
 
 	col := Collection{
 		SchemaVersion: SchemaVersion,
 		ID:            colID,
 		Name:          resolvedName,
+		Folders:       folders,
 		Requests:      requests,
 		CreatedAt:     timestamp,
 		UpdatedAt:     timestamp,
@@ -352,10 +381,77 @@ func prepareImportedCollection(
 		Name:         col.Name,
 		OriginalName: originalName,
 		Renamed:      renamed,
-		RequestCount: len(col.Requests),
+		RequestCount: col.TotalRequestCount(),
+		FolderCount:  col.TotalFolderCount(),
 	}
 
 	return col, summary, nil
+}
+
+func prepareImportedFolders(
+	rawFolders []Folder,
+	folderIDs map[string]struct{},
+	requestIDs map[string]struct{},
+	timestamp string,
+) ([]Folder, error) {
+	if len(rawFolders) == 0 {
+		return make([]Folder, 0), nil
+	}
+
+	folders := make([]Folder, len(rawFolders))
+	for i, rawFolder := range rawFolders {
+		folderID, err := generateUniqueID(folderIDs)
+		if err != nil {
+			return nil, err
+		}
+
+		nestedFolders, err := prepareImportedFolders(rawFolder.Folders, folderIDs, requestIDs, timestamp)
+		if err != nil {
+			return nil, err
+		}
+
+		requests, err := prepareImportedRequests(rawFolder.Requests, requestIDs, timestamp)
+		if err != nil {
+			return nil, err
+		}
+
+		folders[i] = Folder{
+			ID:        folderID,
+			Name:      strings.TrimSpace(rawFolder.Name),
+			Folders:   nestedFolders,
+			Requests:  requests,
+			CreatedAt: timestamp,
+			UpdatedAt: timestamp,
+		}
+	}
+
+	return folders, nil
+}
+
+func prepareImportedRequests(
+	rawRequests []SavedRequest,
+	requestIDs map[string]struct{},
+	timestamp string,
+) ([]SavedRequest, error) {
+	if len(rawRequests) == 0 {
+		return make([]SavedRequest, 0), nil
+	}
+
+	requests := make([]SavedRequest, len(rawRequests))
+	for i, rawReq := range rawRequests {
+		reqID, err := generateUniqueID(requestIDs)
+		if err != nil {
+			return nil, err
+		}
+		normalized := normalizeSavedRequest(rawReq)
+		normalized.ID = reqID
+		normalized.Name = strings.TrimSpace(rawReq.Name)
+		normalized.CreatedAt = timestamp
+		normalized.UpdatedAt = timestamp
+		requests[i] = normalized
+	}
+
+	return requests, nil
 }
 
 func prepareImportedEnvironment(

@@ -130,7 +130,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Reuse collision-safe import (new IDs and `(imported)` suffix on name collision) and display imported Postman environments clearly in `ImportResultModal` (with a `Postman Environment` badge and updated supported-formats help text).
   - Tests covering valid Postman environment imports (enabled/disabled/secret/non-string values), re-import collision handling, format auto-detection alongside native/collection files, and invalid/malformed payloads.
 
-- [ ] **Slice 20: Collection folders & Postman folder tree import**
+- [x] **Slice 20: Collection folders & Postman folder tree import**
   - Extend the collection schema (backward-compatible with existing flat collections on disk and in native v1 exports) to support nested folders inside collections, following Postman's recursive folder/request hierarchy.
   - Add folder CRUD in Go (`internal/storage`, `services/`) and the sidebar UI: create folder (at collection root or inside another folder), rename folder, delete folder (with confirmation summarizing affected nested items and open tabs), expand/collapse folders, and create/save/Save As/duplicate requests into any folder (or collection root).
   - Update native RequestMonkey export/import, tab titles / context breadcrumbs, and the **Postman Collection v2.1 importer** so nested Postman folders are preserved as real nested folders instead of being flattened into `Folder / Request Name` prefixes (while keeping folder-level auth inheritance working).

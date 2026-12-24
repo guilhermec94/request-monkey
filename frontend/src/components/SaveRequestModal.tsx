@@ -1,5 +1,6 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { CollectionSummary } from "../../bindings/github.com/guilhermec94/request-monkey/services";
+import { flattenCollectionFolders } from "../utils/collectionTree";
 
 interface SaveRequestModalProps {
   open: boolean;
@@ -7,9 +8,10 @@ interface SaveRequestModalProps {
   collections: CollectionSummary[];
   initialName: string;
   initialCollectionId: string;
+  initialFolderId?: string;
   busy?: boolean;
   error?: string | null;
-  onSave: (collectionId: string, name: string) => void;
+  onSave: (collectionId: string, folderId: string, name: string) => void;
   onCancel: () => void;
 }
 
@@ -19,6 +21,7 @@ export function SaveRequestModal({
   collections,
   initialName,
   initialCollectionId,
+  initialFolderId = "",
   busy = false,
   error = null,
   onSave,
@@ -26,7 +29,18 @@ export function SaveRequestModal({
 }: SaveRequestModalProps) {
   const [name, setName] = useState(initialName);
   const [collectionId, setCollectionId] = useState(initialCollectionId);
+  const [folderId, setFolderId] = useState(initialFolderId);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
+
+  const selectedCollection = useMemo(
+    () => collections.find((c) => c.id === collectionId) ?? null,
+    [collections, collectionId]
+  );
+
+  const folderOptions = useMemo(
+    () => flattenCollectionFolders(selectedCollection),
+    [selectedCollection]
+  );
 
   useEffect(() => {
     if (!open) {
@@ -34,8 +48,18 @@ export function SaveRequestModal({
     }
 
     setName(initialName);
-    const hasInitial = collections.some((c) => c.id === initialCollectionId);
-    setCollectionId(hasInitial ? initialCollectionId : (collections[0]?.id ?? ""));
+    const matchedCol =
+      collections.find((c) => c.id === initialCollectionId) ??
+      collections[0] ??
+      null;
+    const resolvedColId = matchedCol?.id ?? "";
+    setCollectionId(resolvedColId);
+
+    const availableFolders = flattenCollectionFolders(matchedCol);
+    const hasInitialFolder =
+      initialFolderId !== "" &&
+      availableFolders.some((f) => f.id === initialFolderId);
+    setFolderId(hasInitialFolder ? initialFolderId : "");
 
     // Focus and select name field after render.
     const frame = window.requestAnimationFrame(() => {
@@ -43,7 +67,7 @@ export function SaveRequestModal({
       nameInputRef.current?.select();
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [open, initialName, initialCollectionId, collections]);
+  }, [open, initialName, initialCollectionId, initialFolderId, collections]);
 
   useEffect(() => {
     if (!open) {
@@ -76,7 +100,7 @@ export function SaveRequestModal({
     if (!canSubmit) {
       return;
     }
-    onSave(collectionId, name.trim());
+    onSave(collectionId, folderId, name.trim());
   }
 
   return (
@@ -138,7 +162,10 @@ export function SaveRequestModal({
               <select
                 id="save-request-collection"
                 value={collectionId}
-                onChange={(e) => setCollectionId(e.target.value)}
+                onChange={(e) => {
+                  setCollectionId(e.target.value);
+                  setFolderId("");
+                }}
                 disabled={busy}
                 className="w-full cursor-pointer rounded border border-line-strong bg-input px-3 py-1.5 text-xs text-ink focus:border-blue-500 focus:outline-none"
               >
@@ -154,6 +181,37 @@ export function SaveRequestModal({
               </select>
             )}
           </div>
+
+          {collections.length > 0 && (
+            <div className="space-y-1">
+              <label
+                htmlFor="save-request-folder"
+                className="block text-xs font-medium text-ink-secondary"
+              >
+                Folder
+              </label>
+              <select
+                id="save-request-folder"
+                value={folderId}
+                onChange={(e) => setFolderId(e.target.value)}
+                disabled={busy || folderOptions.length === 0}
+                className="w-full cursor-pointer rounded border border-line-strong bg-input px-3 py-1.5 text-xs text-ink focus:border-blue-500 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <option value="" className="bg-surface text-ink-secondary">
+                  Collection root
+                </option>
+                {folderOptions.map((folder) => (
+                  <option
+                    key={folder.id}
+                    value={folder.id}
+                    className="bg-surface text-ink"
+                  >
+                    {folder.pathLabel}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {error && (
             <div

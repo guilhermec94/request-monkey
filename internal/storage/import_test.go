@@ -593,3 +593,137 @@ func TestImportFile_NoWorkspace(t *testing.T) {
 		t.Fatalf("expected ErrNoWorkspace, got %v", err)
 	}
 }
+
+func TestImportFile_CollectionWithNestedFoldersRoundTrip(t *testing.T) {
+	srcStore, _ := newTestStoreWithWorkspace(t)
+
+	col, err := srcStore.CreateCollection("Users Service")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	rootReq, err := srcStore.CreateRequest(col.ID, RequestInput{
+		Name:   "Health",
+		Method: "GET",
+		URL:    "{{base_url}}/health",
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest root failed: %v", err)
+	}
+	usersFolder, err := srcStore.CreateFolder(col.ID, "", "Users")
+	if err != nil {
+		t.Fatalf("CreateFolder Users failed: %v", err)
+	}
+	adminFolder, err := srcStore.CreateFolder(col.ID, usersFolder.ID, "Admin")
+	if err != nil {
+		t.Fatalf("CreateFolder Admin failed: %v", err)
+	}
+	emptyFolder, err := srcStore.CreateFolder(col.ID, "", "Empty")
+	if err != nil {
+		t.Fatalf("CreateFolder Empty failed: %v", err)
+	}
+	listReq, err := srcStore.CreateRequestInFolder(col.ID, usersFolder.ID, RequestInput{
+		Name:   "List Users",
+		Method: "GET",
+		URL:    "{{base_url}}/users",
+	})
+	if err != nil {
+		t.Fatalf("CreateRequestInFolder Users failed: %v", err)
+	}
+	promoteReq, err := srcStore.CreateRequestInFolder(col.ID, adminFolder.ID, RequestInput{
+		Name:   "Promote User",
+		Method: "POST",
+		URL:    "{{base_url}}/users/promote",
+		Auth:   RequestAuth{Type: "bearer", Token: "{{admin_token}}"},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequestInFolder Admin failed: %v", err)
+	}
+
+	exportPath := filepath.Join(t.TempDir(), "users-service.collection.json")
+	if _, err := srcStore.ExportCollection(col.ID, exportPath); err != nil {
+		t.Fatalf("ExportCollection failed: %v", err)
+	}
+
+	dstStore, _ := newTestStoreWithWorkspace(t)
+	result, err := dstStore.ImportFile(exportPath)
+	if err != nil {
+		t.Fatalf("ImportFile failed: %v", err)
+	}
+	if result.Collection == nil || result.Collection.FolderCount != 3 || result.Collection.RequestCount != 3 {
+		t.Fatalf("expected 3 folders and 3 requests in import summary, got %+v", result.Collection)
+	}
+
+	cols, err := dstStore.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections failed: %v", err)
+	}
+	if len(cols) != 1 {
+		t.Fatalf("expected 1 imported collection, got %d", len(cols))
+	}
+	imported := cols[0]
+	if imported.TotalFolderCount() != 3 || imported.TotalRequestCount() != 3 {
+		t.Fatalf("expected 3 folders and 3 requests on disk, got %d folders, %d requests", imported.TotalFolderCount(), imported.TotalRequestCount())
+	}
+	if len(imported.Requests) != 1 || imported.Requests[0].Name != "Health" || imported.Requests[0].ID == rootReq.ID {
+		t.Errorf("unexpected imported root request: %+v", imported.Requests)
+	}
+	if len(imported.Folders) != 2 || imported.Folders[0].Name != "Users" || imported.Folders[1].Name != "Empty" {
+		t.Fatalf("unexpected imported top-level folders: %+v", imported.Folders)
+	}
+	if imported.Folders[0].ID == usersFolder.ID || imported.Folders[1].ID == emptyFolder.ID {
+		t.Errorf("imported folders must receive fresh UUIDs")
+	}
+	if len(imported.Folders[0].Requests) != 1 || imported.Folders[0].Requests[0].Name != "List Users" || imported.Folders[0].Requests[0].ID == listReq.ID {
+		t.Errorf("unexpected imported Users folder requests: %+v", imported.Folders[0].Requests)
+	}
+	if len(imported.Folders[0].Folders) != 1 || imported.Folders[0].Folders[0].Name != "Admin" || imported.Folders[0].Folders[0].ID == adminFolder.ID {
+		t.Fatalf("unexpected imported Admin subfolder: %+v", imported.Folders[0].Folders)
+	}
+	gotPromote := imported.Folders[0].Folders[0].Requests[0]
+	if gotPromote.Name != "Promote User" || gotPromote.ID == promoteReq.ID || gotPromote.Auth.Token != "{{admin_token}}" {
+		t.Errorf("unexpected imported nested Admin request: %+v", gotPromote)
+	}
+}
+
+func TestImportFile_FolderValidationErrors(t *testing.T) {
+	store, _ := newTestStoreWithWorkspace(t)
+	dir := t.TempDir()
+
+	writeFile := func(name, content string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatalf("WriteFile %s failed: %v", name, err)
+		}
+		return p
+	}
+
+	missingFolderName := writeFile("missing-folder-name.json", `{
+		"schemaVersion": 1,
+		"type": "collection",
+		"collection": {
+			"name": "API",
+			"folders": [{ "name": "   ", "folders": [], "requests": [] }],
+			"requests": []
+		}
+	}`)
+	if _, err := store.ImportFile(missingFolderName); !errors.Is(err, ErrInvalidImportFormat) {
+		t.Errorf("expected ErrInvalidImportFormat for blank folder name, got %v", err)
+	}
+
+	missingNestedReqName := writeFile("missing-nested-req-name.json", `{
+		"schemaVersion": 1,
+		"type": "collection",
+		"collection": {
+			"name": "API",
+			"folders": [{
+				"name": "Users",
+				"folders": [],
+				"requests": [{ "name": "", "method": "GET", "url": "https://a.test" }]
+			}],
+			"requests": []
+		}
+	}`)
+	if _, err := store.ImportFile(missingNestedReqName); !errors.Is(err, ErrInvalidImportFormat) {
+		t.Errorf("expected ErrInvalidImportFormat for blank nested request name, got %v", err)
+	}
+}

@@ -45,17 +45,52 @@ export function isTabDirty<TDraft, TResponse>(
 
 export function formatTabTitle(
   savedRef: SavedRequestRef | null,
-  collectionName: string | null
+  collectionName: string | null,
+  folderNames?: ReadonlyArray<string> | null
 ): string {
   if (!savedRef) {
     return "Unsaved Request";
   }
   const trimmedCollection = collectionName?.trim() ?? "";
   const trimmedRequest = savedRef.name.trim() || "Untitled Request";
+  const cleanFolders = (folderNames ?? [])
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+
+  const segments: string[] = [];
   if (trimmedCollection !== "") {
-    return `${trimmedCollection} / ${trimmedRequest}`;
+    segments.push(trimmedCollection);
   }
-  return trimmedRequest;
+  if (cleanFolders.length === 1) {
+    segments.push(cleanFolders[0]);
+  } else if (cleanFolders.length > 1) {
+    segments.push("…", cleanFolders[cleanFolders.length - 1]);
+  }
+  segments.push(trimmedRequest);
+
+  return segments.join(" / ");
+}
+
+export function formatFullRequestPath(
+  savedRef: SavedRequestRef | null,
+  collectionName: string | null,
+  folderNames?: ReadonlyArray<string> | null
+): string {
+  if (!savedRef) {
+    return "Unsaved Request";
+  }
+  const trimmedCollection = collectionName?.trim() ?? "";
+  const trimmedRequest = savedRef.name.trim() || "Untitled Request";
+  const cleanFolders = (folderNames ?? [])
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+
+  const segments: string[] = [];
+  if (trimmedCollection !== "") {
+    segments.push(trimmedCollection);
+  }
+  segments.push(...cleanFolders, trimmedRequest);
+  return segments.join(" / ");
 }
 
 export function createRequestTab<TDraft, TResponse>({

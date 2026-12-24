@@ -8,6 +8,8 @@ export interface CollectionSummary {
     "id": string;
     "name": string;
     "requestCount": number;
+    "folderCount": number;
+    "folders": FolderSummary[] | null;
     "requests": SavedRequestSummary[] | null;
     "createdAt": string;
     "updatedAt": string;
@@ -42,6 +44,19 @@ export interface ExportResult {
     "environmentName": string;
     "requestCount": number;
     "environmentCount": number;
+}
+
+/**
+ * FolderSummary is the lightweight recursive sidebar representation of a folder inside a collection.
+ */
+export interface FolderSummary {
+    "id": string;
+    "name": string;
+    "requestCount": number;
+    "folders": FolderSummary[] | null;
+    "requests": SavedRequestSummary[] | null;
+    "createdAt": string;
+    "updatedAt": string;
 }
 
 /**
@@ -119,6 +134,7 @@ export interface ImportedCollection {
     "originalName": string;
     "renamed": boolean;
     "requestCount": number;
+    "folderCount": number;
 }
 
 /**

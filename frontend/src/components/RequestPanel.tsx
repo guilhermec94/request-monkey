@@ -260,6 +260,7 @@ interface RequestPanelProps {
   activeSubTab: RequestSubTab;
   onChangeActiveSubTab: (tab: RequestSubTab) => void;
   activeCollectionName: string | null;
+  activeFolderNames?: ReadonlyArray<string>;
   activeRequestName: string | null;
   isSavedRequest: boolean;
   isDirty: boolean;
@@ -290,6 +291,7 @@ export function RequestPanel({
   activeSubTab,
   onChangeActiveSubTab,
   activeCollectionName,
+  activeFolderNames = [],
   activeRequestName,
   isSavedRequest,
   isDirty,
@@ -361,26 +363,35 @@ export function RequestPanel({
       <div className="flex h-10 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface-subtle/60 px-3">
         <div className="flex min-w-0 items-center gap-2">
           {isSavedRequest && activeRequestName ? (
-            <div
-              className="flex min-w-0 items-center gap-1.5 text-xs"
-              title={
-                activeCollectionName
-                  ? `${activeCollectionName} / ${activeRequestName}`
-                  : activeRequestName
-              }
-            >
-              {activeCollectionName && (
-                <>
-                  <span className="truncate text-ink-muted">
-                    {activeCollectionName}
+            (() => {
+              const ancestorSegments = [
+                ...(activeCollectionName ? [activeCollectionName] : []),
+                ...activeFolderNames,
+              ];
+              const fullBreadcrumb = [
+                ...ancestorSegments,
+                activeRequestName,
+              ].join(" / ");
+              return (
+                <div
+                  className="flex min-w-0 items-center gap-1.5 text-xs"
+                  title={fullBreadcrumb}
+                >
+                  {ancestorSegments.map((segment, index) => (
+                    <span
+                      key={`${index}-${segment}`}
+                      className="flex min-w-0 items-center gap-1.5"
+                    >
+                      <span className="truncate text-ink-muted">{segment}</span>
+                      <span className="shrink-0 text-ink-faint">/</span>
+                    </span>
+                  ))}
+                  <span className="truncate font-medium text-ink">
+                    {activeRequestName}
                   </span>
-                  <span className="shrink-0 text-ink-faint">/</span>
-                </>
-              )}
-              <span className="truncate font-medium text-ink">
-                {activeRequestName}
-              </span>
-            </div>
+                </div>
+              );
+            })()
           ) : (
             <span className="truncate text-xs italic text-ink-muted">
               Unsaved Request

@@ -14,6 +14,7 @@ import {
   type Environment,
   type EnvironmentInput,
   type ExportResult,
+  type FolderSummary,
   type HTTPResponse,
   type SaveRequestInput,
   type SavedRequest,
@@ -52,6 +53,12 @@ import {
   MultiTabAutoSaveController,
   type MultiTabAutoSaveCandidate,
 } from "./utils/autoSave";
+import {
+  collectCollectionFolderIds,
+  collectFolderDescendantStats,
+  findFolderAncestorIds,
+  findRequestLocation,
+} from "./utils/collectionTree";
 import { extractErrorMessage, isDialogCancelledError } from "./utils/errors";
 import {
   buildVariableResolutionContext,
@@ -62,6 +69,7 @@ import {
   closeTabsMatching,
   createRequestTab,
   findTabBySavedRef,
+  formatFullRequestPath,
   formatTabTitle,
   getDirtyCollectionIds,
   getDirtyRequestKeys,
@@ -182,10 +190,19 @@ function App() {
   const [expandedCollectionIds, setExpandedCollectionIds] = useState<
     Set<string>
   >(() => new Set());
+  const [expandedFolderIds, setExpandedFolderIds] = useState<Set<string>>(
+    () => new Set()
+  );
 
   const [pendingDeleteCollection, setPendingDeleteCollection] =
     useState<CollectionSummary | null>(null);
   const [isDeletingCollection, setIsDeletingCollection] = useState(false);
+
+  const [pendingDeleteFolder, setPendingDeleteFolder] = useState<{
+    collection: CollectionSummary;
+    folder: FolderSummary;
+  } | null>(null);
+  const [isDeletingFolder, setIsDeletingFolder] = useState(false);
 
   const [pendingDeleteRequest, setPendingDeleteRequest] = useState<{
     collection: CollectionSummary;
@@ -261,15 +278,40 @@ function App() {
   );
 
   function getTabDisplayTitle(tab: AppRequestTab): string {
-    const collectionName = tab.savedRef
-      ? collectionNameById.get(tab.savedRef.collectionId) ?? null
-      : null;
-    return formatTabTitle(tab.savedRef, collectionName);
+    if (!tab.savedRef) {
+      return formatTabTitle(null, null);
+    }
+    const location = findRequestLocation(
+      collections,
+      tab.savedRef.collectionId,
+      tab.savedRef.requestId
+    );
+    const collectionName =
+      location?.collectionName ??
+      collectionNameById.get(tab.savedRef.collectionId) ??
+      null;
+    return formatTabTitle(tab.savedRef, collectionName, location?.folderNames);
   }
 
+  const activeRequestLocation = useMemo(
+    () =>
+      activeSavedRef
+        ? findRequestLocation(
+            collections,
+            activeSavedRef.collectionId,
+            activeSavedRef.requestId
+          )
+        : null,
+    [collections, activeSavedRef]
+  );
+
   const activeCollectionName = activeSavedRef
-    ? collectionNameById.get(activeSavedRef.collectionId) ?? null
+    ? activeRequestLocation?.collectionName ??
+      collectionNameById.get(activeSavedRef.collectionId) ??
+      null
     : null;
+
+  const activeFolderNames = activeRequestLocation?.folderNames ?? [];
 
   const dirtyRequestKeys = useMemo(() => getDirtyRequestKeys(tabs), [tabs]);
   const dirtyCollectionIds = useMemo(() => getDirtyCollectionIds(tabs), [tabs]);
@@ -277,13 +319,27 @@ function App() {
   const tabBarItems = useMemo<RequestTabBarItem[]>(
     () =>
       tabs.map((tab) => {
+        const location = tab.savedRef
+          ? findRequestLocation(
+              collections,
+              tab.savedRef.collectionId,
+              tab.savedRef.requestId
+            )
+          : null;
         const colName = tab.savedRef
-          ? collectionNameById.get(tab.savedRef.collectionId) ?? null
+          ? location?.collectionName ??
+            collectionNameById.get(tab.savedRef.collectionId) ??
+            null
           : null;
         return {
           id: tab.id,
           method: tab.draft.method,
-          title: formatTabTitle(tab.savedRef, colName),
+          title: formatTabTitle(tab.savedRef, colName, location?.folderNames),
+          fullPath: formatFullRequestPath(
+            tab.savedRef,
+            colName,
+            location?.folderNames
+          ),
           isSaved: tab.savedRef !== null,
           isDirty: isTabDirty(tab),
           isSaving: tab.isSaving,
@@ -292,7 +348,7 @@ function App() {
           isLoading: tab.isLoading,
         };
       }),
-    [tabs, collectionNameById]
+    [tabs, collections, collectionNameById]
   );
 
   const buildCandidateForTab = (
@@ -428,6 +484,7 @@ function App() {
     workspacePromptOpen ||
     saveModalState !== null ||
     pendingDeleteCollection !== null ||
+    pendingDeleteFolder !== null ||
     pendingDeleteRequest !== null ||
     pendingDiscardAction !== null ||
     environmentModalOpen ||
@@ -849,12 +906,60 @@ function App() {
     });
   }
 
-  async function refreshCollections() {
-    const items = await WorkspaceService.ListCollections();
+  function expandFolderIds(folderIds: ReadonlyArray<string>) {
+    if (folderIds.length === 0) {
+      return;
+    }
+    setExpandedFolderIds((prev) => {
+      let changed = false;
+      const next = new Set(prev);
+      for (const id of folderIds) {
+        if (id && !next.has(id)) {
+          next.add(id);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }
+
+  function handleToggleFolderExpand(folderId: string) {
+    setExpandedFolderIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(folderId)) {
+        next.delete(folderId);
+      } else {
+        next.add(folderId);
+      }
+      return next;
+    });
+  }
+
+  function expandCollectionAndFolder(
+    collectionId: string,
+    folderId: string,
+    sourceCollections: ReadonlyArray<CollectionSummary> = collections
+  ) {
+    expandCollection(collectionId);
+    if (!folderId) {
+      return;
+    }
+    const targetCol = sourceCollections.find((c) => c.id === collectionId);
+    if (!targetCol) {
+      expandFolderIds([folderId]);
+      return;
+    }
+    const ancestors = findFolderAncestorIds(targetCol, folderId);
+    expandFolderIds(ancestors.length > 0 ? ancestors : [folderId]);
+  }
+
+  async function refreshCollections(): Promise<CollectionSummary[]> {
+    const items = (await WorkspaceService.ListCollections()) ?? [];
     setWorkspaceState((prev) => ({
       ...prev,
-      collections: items ?? [],
+      collections: items,
     }));
+    return items;
   }
 
   async function refreshEnvironments() {
@@ -952,6 +1057,7 @@ function App() {
           activeEnvironmentId: nextState.activeEnvironmentId ?? "",
         });
         setExpandedCollectionIds(new Set());
+        setExpandedFolderIds(new Set());
         resetAllTabsToSingleEmpty();
         setPromptDismissed(false);
       }
@@ -1020,6 +1126,9 @@ function App() {
     }
 
     const deletedId = pendingDeleteCollection.id;
+    const deletedFolderIds = collectCollectionFolderIds(
+      pendingDeleteCollection
+    );
     const affectedTabs = tabsRef.current.filter(
       (t) => t.savedRef?.collectionId === deletedId
     );
@@ -1040,6 +1149,18 @@ function App() {
         next.delete(deletedId);
         return next;
       });
+      if (deletedFolderIds.length > 0) {
+        setExpandedFolderIds((prev) => {
+          const next = new Set(prev);
+          let changed = false;
+          for (const id of deletedFolderIds) {
+            if (next.delete(id)) {
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      }
 
       const closed = closeTabsMatching(
         tabsRef.current,
@@ -1062,6 +1183,100 @@ function App() {
       setPendingDeleteCollection(null);
     } finally {
       setIsDeletingCollection(false);
+    }
+  }
+
+  async function handleCreateFolder(
+    collectionId: string,
+    parentFolderId: string,
+    name: string
+  ): Promise<boolean> {
+    setWorkspaceError(null);
+    try {
+      const created = await WorkspaceService.CreateFolder(
+        collectionId,
+        parentFolderId,
+        name
+      );
+      const nextCollections = await refreshCollections();
+      expandCollectionAndFolder(collectionId, created.id, nextCollections);
+      return true;
+    } catch (err: unknown) {
+      setWorkspaceError(extractErrorMessage(err, "Failed to create folder."));
+      return false;
+    }
+  }
+
+  async function handleRenameFolder(
+    collectionId: string,
+    folderId: string,
+    name: string
+  ): Promise<boolean> {
+    setWorkspaceError(null);
+    try {
+      await WorkspaceService.RenameFolder(collectionId, folderId, name);
+      await refreshCollections();
+      return true;
+    } catch (err: unknown) {
+      setWorkspaceError(extractErrorMessage(err, "Failed to rename folder."));
+      return false;
+    }
+  }
+
+  async function handleConfirmDeleteFolder() {
+    if (!pendingDeleteFolder || isDeletingFolder) {
+      return;
+    }
+
+    const { collection, folder } = pendingDeleteFolder;
+    const stats = collectFolderDescendantStats(folder);
+    const affectedTabs = tabsRef.current.filter(
+      (t) =>
+        t.savedRef?.collectionId === collection.id &&
+        stats.requestIds.has(t.savedRef.requestId)
+    );
+    for (const tab of affectedTabs) {
+      autoSaveControllerRef.current?.cancelTab(tab.id);
+    }
+
+    setIsDeletingFolder(true);
+    setWorkspaceError(null);
+    try {
+      await WorkspaceService.DeleteFolder(collection.id, folder.id);
+      await refreshCollections();
+
+      setExpandedFolderIds((prev) => {
+        const next = new Set(prev);
+        let changed = false;
+        for (const id of stats.folderIds) {
+          if (next.delete(id)) {
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+
+      const closed = closeTabsMatching(
+        tabsRef.current,
+        activeTabIdRef.current,
+        (t) =>
+          t.savedRef?.collectionId === collection.id &&
+          stats.requestIds.has(t.savedRef.requestId),
+        createEmptyTab
+      );
+      if (closed.removedTabs.length > 0) {
+        cancelInFlightHttpRequestIfAny(closed.removedTabs);
+        applyTabsState(closed.tabs, closed.activeTabId);
+      }
+      setPendingDeleteFolder(null);
+    } catch (err: unknown) {
+      for (const tab of affectedTabs) {
+        autoSaveControllerRef.current?.notifyChange(tab.id);
+      }
+      setWorkspaceError(extractErrorMessage(err, "Failed to delete folder."));
+      setPendingDeleteFolder(null);
+    } finally {
+      setIsDeletingFolder(false);
     }
   }
 
@@ -1097,33 +1312,38 @@ function App() {
 
   async function handleCreateRequest(
     collectionId: string,
+    folderId: string,
     name: string
   ): Promise<boolean> {
     setWorkspaceError(null);
 
     try {
-      const created = await WorkspaceService.CreateRequest(collectionId, {
-        name,
-        method: "GET",
-        url: "",
-        params: [],
-        headers: [],
-        body: {
-          mode: "none",
-          rawType: "json",
-          raw: "",
-          formFields: [],
-          multipartFields: [],
-        },
-        auth: {
-          type: "none",
-          username: "",
-          password: "",
-          token: "",
-        },
-      });
-      await refreshCollections();
-      expandCollection(collectionId);
+      const created = await WorkspaceService.CreateRequestInFolder(
+        collectionId,
+        folderId,
+        {
+          name,
+          method: "GET",
+          url: "",
+          params: [],
+          headers: [],
+          body: {
+            mode: "none",
+            rawType: "json",
+            raw: "",
+            formFields: [],
+            multipartFields: [],
+          },
+          auth: {
+            type: "none",
+            username: "",
+            password: "",
+            token: "",
+          },
+        }
+      );
+      const nextCollections = await refreshCollections();
+      expandCollectionAndFolder(collectionId, folderId, nextCollections);
       const nextTab = createSavedTab(collectionId, created);
       const opened = openSavedRequestTab(tabsRef.current, nextTab);
       applyTabsState(opened.tabs, opened.activeTabId);
@@ -1178,8 +1398,17 @@ function App() {
         requestId,
         ""
       );
-      await refreshCollections();
-      expandCollection(collectionId);
+      const nextCollections = await refreshCollections();
+      const dupLocation = findRequestLocation(
+        nextCollections,
+        collectionId,
+        duplicated.id
+      );
+      expandCollectionAndFolder(
+        collectionId,
+        dupLocation?.folderId ?? "",
+        nextCollections
+      );
       const nextTab = createSavedTab(collectionId, duplicated);
       const opened = openSavedRequestTab(tabsRef.current, nextTab);
       applyTabsState(opened.tabs, opened.activeTabId);
@@ -1264,7 +1493,11 @@ function App() {
     setSaveModalState({ mode: "save-as", tabId: current.id });
   }
 
-  async function handleConfirmSaveModal(collectionId: string, name: string) {
+  async function handleConfirmSaveModal(
+    collectionId: string,
+    folderId: string,
+    name: string
+  ) {
     if (isSubmittingSaveModal || !saveModalState) {
       return;
     }
@@ -1289,12 +1522,13 @@ function App() {
     setSaveModalError(null);
 
     try {
-      const created = await WorkspaceService.CreateRequest(
+      const created = await WorkspaceService.CreateRequestInFolder(
         collectionId,
+        folderId,
         payload
       );
-      await refreshCollections();
-      expandCollection(collectionId);
+      const nextCollections = await refreshCollections();
+      expandCollectionAndFolder(collectionId, folderId, nextCollections);
 
       if (isSaveAs && sourceTab.savedRef !== null) {
         const copyTab = createSavedTab(collectionId, created, "saved");
@@ -1532,11 +1766,21 @@ function App() {
 
   const deleteCollectionDescription = pendingDeleteCollection
     ? (() => {
+        const folderCount = pendingDeleteCollection.folderCount ?? 0;
         const count = pendingDeleteCollection.requestCount;
-        const reqPart =
-          count > 0
-            ? ` and its ${count} saved ${count === 1 ? "request" : "requests"}`
-            : "";
+        const itemParts: string[] = [];
+        if (folderCount > 0) {
+          itemParts.push(
+            `${folderCount} ${folderCount === 1 ? "folder" : "folders"}`
+          );
+        }
+        if (count > 0) {
+          itemParts.push(
+            `${count} saved ${count === 1 ? "request" : "requests"}`
+          );
+        }
+        const contentsPart =
+          itemParts.length > 0 ? ` and its ${itemParts.join(" and ")}` : "";
         const affectedTabs = tabs.filter(
           (t) => t.savedRef?.collectionId === pendingDeleteCollection.id
         );
@@ -1551,7 +1795,48 @@ function App() {
                   affectedTabs.length === 1 ? "tab belongs" : "tabs belong"
                 } to this collection and will be closed.`
             : "";
-        return `Are you sure you want to delete "${pendingDeleteCollection.name}"${reqPart}? This permanently removes its JSON file from your workspace folder.${openPart}`;
+        return `Are you sure you want to delete "${pendingDeleteCollection.name}"${contentsPart}? This permanently removes its JSON file from your workspace folder.${openPart}`;
+      })()
+    : "";
+
+  const deleteFolderDescription = pendingDeleteFolder
+    ? (() => {
+        const stats = collectFolderDescendantStats(pendingDeleteFolder.folder);
+        const itemParts: string[] = [];
+        if (stats.subfolderCount > 0) {
+          itemParts.push(
+            `${stats.subfolderCount} ${
+              stats.subfolderCount === 1 ? "subfolder" : "subfolders"
+            }`
+          );
+        }
+        if (stats.requestCount > 0) {
+          itemParts.push(
+            `${stats.requestCount} saved ${
+              stats.requestCount === 1 ? "request" : "requests"
+            }`
+          );
+        }
+        const contentsPart =
+          itemParts.length > 0 ? ` and its ${itemParts.join(" and ")}` : "";
+
+        const affectedTabs = tabs.filter(
+          (t) =>
+            t.savedRef?.collectionId === pendingDeleteFolder.collection.id &&
+            stats.requestIds.has(t.savedRef.requestId)
+        );
+        const affectedDirtyCount = affectedTabs.filter(isTabDirty).length;
+        const openPart =
+          affectedTabs.length > 0
+            ? affectedDirtyCount > 0
+              ? ` ${affectedTabs.length} open ${
+                  affectedTabs.length === 1 ? "tab belongs" : "tabs belong"
+                } to this folder (${affectedDirtyCount} with unsaved changes) and will be closed.`
+              : ` ${affectedTabs.length} open ${
+                  affectedTabs.length === 1 ? "tab belongs" : "tabs belong"
+                } to this folder and will be closed.`
+            : "";
+        return `Are you sure you want to delete folder "${pendingDeleteFolder.folder.name}" from "${pendingDeleteFolder.collection.name}"${contentsPart}?${openPart}`;
       })()
     : "";
 
@@ -1582,6 +1867,14 @@ function App() {
   const saveModalSourceTab = saveModalState
     ? tabs.find((t) => t.id === saveModalState.tabId) ?? null
     : null;
+
+  const saveModalInitialFolderId = saveModalSourceTab?.savedRef
+    ? findRequestLocation(
+        collections,
+        saveModalSourceTab.savedRef.collectionId,
+        saveModalSourceTab.savedRef.requestId
+      )?.folderId ?? ""
+    : "";
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-canvas text-ink">
@@ -1763,7 +2056,9 @@ function App() {
           missingPath={workspaceState.missingPath}
           collections={collections}
           expandedCollectionIds={expandedCollectionIds}
+          expandedFolderIds={expandedFolderIds}
           onToggleCollectionExpand={handleToggleCollectionExpand}
+          onToggleFolderExpand={handleToggleFolderExpand}
           activeCollectionId={activeSavedRef?.collectionId ?? null}
           activeRequestId={activeSavedRef?.requestId ?? null}
           dirtyRequestKeys={dirtyRequestKeys}
@@ -1783,6 +2078,11 @@ function App() {
             })
           }
           onRequestDeleteCollection={setPendingDeleteCollection}
+          onCreateFolder={handleCreateFolder}
+          onRenameFolder={handleRenameFolder}
+          onRequestDeleteFolder={(collection, folder) =>
+            setPendingDeleteFolder({ collection, folder })
+          }
           onSelectRequest={(collectionId, requestId) =>
             void handleSelectRequest(collectionId, requestId)
           }
@@ -1837,6 +2137,7 @@ function App() {
             activeSubTab={activeTab.activeSubTab}
             onChangeActiveSubTab={updateActiveSubTab}
             activeCollectionName={activeCollectionName}
+            activeFolderNames={activeFolderNames}
             activeRequestName={activeSavedRef?.name ?? null}
             isSavedRequest={activeSavedRef !== null}
             isDirty={isDirty}
@@ -1899,10 +2200,11 @@ function App() {
         initialCollectionId={
           saveModalSourceTab?.savedRef?.collectionId ?? collections[0]?.id ?? ""
         }
+        initialFolderId={saveModalInitialFolderId}
         busy={isSubmittingSaveModal}
         error={saveModalError}
-        onSave={(collectionId, name) =>
-          void handleConfirmSaveModal(collectionId, name)
+        onSave={(collectionId, folderId, name) =>
+          void handleConfirmSaveModal(collectionId, folderId, name)
         }
         onCancel={() => {
           setSaveModalState(null);
@@ -1919,6 +2221,17 @@ function App() {
         busy={isDeletingCollection}
         onConfirm={() => void handleConfirmDeleteCollection()}
         onCancel={() => setPendingDeleteCollection(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingDeleteFolder !== null}
+        title="Delete folder"
+        description={deleteFolderDescription}
+        confirmLabel={isDeletingFolder ? "Deleting..." : "Delete"}
+        destructive
+        busy={isDeletingFolder}
+        onConfirm={() => void handleConfirmDeleteFolder()}
+        onCancel={() => setPendingDeleteFolder(null)}
       />
 
       <ConfirmDialog

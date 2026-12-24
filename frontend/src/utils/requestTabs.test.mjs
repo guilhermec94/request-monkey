@@ -5,6 +5,7 @@ import {
   closeTabsMatching,
   createRequestTab,
   findTabBySavedRef,
+  formatFullRequestPath,
   formatTabTitle,
   getDirtyCollectionIds,
   getDirtyRequestKeys,
@@ -53,6 +54,28 @@ describe("requestTabs utilities", () => {
       ),
       "Users API / Untitled Request"
     );
+  });
+
+  it("formats compact tab titles and full paths when requests live inside nested folders", () => {
+    const savedRef = {
+      collectionId: "col-1",
+      requestId: "req-1",
+      name: "Promote User",
+    };
+
+    assert.equal(
+      formatTabTitle(savedRef, "Platform API", ["Users"]),
+      "Platform API / Users / Promote User"
+    );
+    assert.equal(
+      formatTabTitle(savedRef, "Platform API", ["Users", "Admin"]),
+      "Platform API / … / Admin / Promote User"
+    );
+    assert.equal(
+      formatFullRequestPath(savedRef, "Platform API", ["Users", "Admin"]),
+      "Platform API / Users / Admin / Promote User"
+    );
+    assert.equal(formatFullRequestPath(null, "Platform API", ["Users"]), "Unsaved Request");
   });
 
   it("opens saved requests from different collections in new tabs and focuses already-open tabs", () => {

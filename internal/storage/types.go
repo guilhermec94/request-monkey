@@ -45,6 +45,9 @@ var (
 	ErrRequestNotFound          = errors.New("request not found")
 	ErrInvalidRequestName       = errors.New("request name is required")
 	ErrInvalidRequestID         = errors.New("invalid request id")
+	ErrFolderNotFound           = errors.New("folder not found")
+	ErrInvalidFolderName        = errors.New("folder name is required")
+	ErrInvalidFolderID          = errors.New("invalid folder id")
 	ErrEnvironmentNotFound      = errors.New("environment not found")
 	ErrInvalidEnvironmentName   = errors.New("environment name is required")
 	ErrInvalidEnvironmentID     = errors.New("invalid environment id")
@@ -118,14 +121,61 @@ type RequestInput struct {
 	Auth    RequestAuth `json:"auth"`
 }
 
+// Folder represents a nested folder stored inside a collection JSON document.
+type Folder struct {
+	ID        string         `json:"id"`
+	Name      string         `json:"name"`
+	Folders   []Folder       `json:"folders"`
+	Requests  []SavedRequest `json:"requests"`
+	CreatedAt string         `json:"createdAt"`
+	UpdatedAt string         `json:"updatedAt"`
+}
+
+// TotalRequestCount returns the total number of saved requests in this folder and all nested subfolders.
+func (f Folder) TotalRequestCount() int {
+	total := len(f.Requests)
+	for _, child := range f.Folders {
+		total += child.TotalRequestCount()
+	}
+	return total
+}
+
+// TotalFolderCount returns the total number of nested subfolders inside this folder.
+func (f Folder) TotalFolderCount() int {
+	total := len(f.Folders)
+	for _, child := range f.Folders {
+		total += child.TotalFolderCount()
+	}
+	return total
+}
+
 // Collection represents a collection JSON document stored in <workspace>/collections/<id>.json.
 type Collection struct {
 	SchemaVersion int            `json:"schemaVersion"`
 	ID            string         `json:"id"`
 	Name          string         `json:"name"`
+	Folders       []Folder       `json:"folders"`
 	Requests      []SavedRequest `json:"requests"`
 	CreatedAt     string         `json:"createdAt"`
 	UpdatedAt     string         `json:"updatedAt"`
+}
+
+// TotalRequestCount returns the total number of saved requests across the collection root and all nested folders.
+func (c Collection) TotalRequestCount() int {
+	total := len(c.Requests)
+	for _, folder := range c.Folders {
+		total += folder.TotalRequestCount()
+	}
+	return total
+}
+
+// TotalFolderCount returns the total number of folders in the collection (including nested subfolders).
+func (c Collection) TotalFolderCount() int {
+	total := len(c.Folders)
+	for _, folder := range c.Folders {
+		total += folder.TotalFolderCount()
+	}
+	return total
 }
 
 // Environment represents an environment JSON document stored in <workspace>/environments/<id>.json.

@@ -172,6 +172,44 @@ func (s *WorkspaceService) DeleteCollection(id string) error {
 	return store.DeleteCollection(id)
 }
 
+// CreateFolder creates a new folder inside a collection (at root when parentFolderID is empty, or nested inside parentFolderID).
+func (s *WorkspaceService) CreateFolder(collectionID string, parentFolderID string, name string) (FolderSummary, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return FolderSummary{}, err
+	}
+
+	folder, err := store.CreateFolder(collectionID, parentFolderID, name)
+	if err != nil {
+		return FolderSummary{}, err
+	}
+	return toFolderSummary(folder), nil
+}
+
+// RenameFolder renames an existing folder inside a collection.
+func (s *WorkspaceService) RenameFolder(collectionID string, folderID string, name string) (FolderSummary, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return FolderSummary{}, err
+	}
+
+	folder, err := store.RenameFolder(collectionID, folderID, name)
+	if err != nil {
+		return FolderSummary{}, err
+	}
+	return toFolderSummary(folder), nil
+}
+
+// DeleteFolder removes a folder and its nested subfolders and requests from a collection.
+func (s *WorkspaceService) DeleteFolder(collectionID string, folderID string) error {
+	store, err := s.ensureStore()
+	if err != nil {
+		return err
+	}
+
+	return store.DeleteFolder(collectionID, folderID)
+}
+
 // GetRequest loads a saved request from a collection in the active workspace.
 func (s *WorkspaceService) GetRequest(collectionID string, requestID string) (SavedRequest, error) {
 	store, err := s.ensureStore()
@@ -186,7 +224,7 @@ func (s *WorkspaceService) GetRequest(collectionID string, requestID string) (Sa
 	return toSavedRequest(req), nil
 }
 
-// CreateRequest creates a new saved request inside a collection.
+// CreateRequest creates a new saved request at the root of a collection.
 func (s *WorkspaceService) CreateRequest(collectionID string, input SaveRequestInput) (SavedRequest, error) {
 	store, err := s.ensureStore()
 	if err != nil {
@@ -194,6 +232,20 @@ func (s *WorkspaceService) CreateRequest(collectionID string, input SaveRequestI
 	}
 
 	req, err := store.CreateRequest(collectionID, toStorageRequestInput(input))
+	if err != nil {
+		return SavedRequest{}, err
+	}
+	return toSavedRequest(req), nil
+}
+
+// CreateRequestInFolder creates a new saved request at collection root (when folderID is empty) or inside a nested folder.
+func (s *WorkspaceService) CreateRequestInFolder(collectionID string, folderID string, input SaveRequestInput) (SavedRequest, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return SavedRequest{}, err
+	}
+
+	req, err := store.CreateRequestInFolder(collectionID, folderID, toStorageRequestInput(input))
 	if err != nil {
 		return SavedRequest{}, err
 	}
@@ -358,7 +410,7 @@ func (s *WorkspaceService) ExportCollection(collectionID string, destPath string
 		Type:           doc.Type,
 		Path:           filepath.Clean(strings.TrimSpace(destPath)),
 		CollectionName: doc.Collection.Name,
-		RequestCount:   len(doc.Collection.Requests),
+		RequestCount:   doc.Collection.TotalRequestCount(),
 	}, nil
 }
 
@@ -398,7 +450,7 @@ func (s *WorkspaceService) ExportBundle(collectionID string, environmentIDs []st
 		Type:             doc.Type,
 		Path:             filepath.Clean(strings.TrimSpace(destPath)),
 		CollectionName:   doc.Collection.Name,
-		RequestCount:     len(doc.Collection.Requests),
+		RequestCount:     doc.Collection.TotalRequestCount(),
 		EnvironmentCount: len(doc.Environments),
 	}, nil
 }

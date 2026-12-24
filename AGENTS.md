@@ -4,7 +4,7 @@ Lightweight, local-first desktop alternative to Postman, built with Wails v3 (Go
 ## Commands
 - Dev (hot reload): `wails3 dev`
 - Production build: `wails3 build` (outputs binary to `bin/`)
-- Regenerate TS bindings: `wails3 generate bindings -ts`
+- Regenerate TS bindings: `wails3 generate bindings -clean=true -ts -i`
 - Go tests: `go test ./...`
 - Go vet: `go vet ./...`
 - Frontend typecheck: `cd frontend && npx tsc --noEmit`
@@ -20,7 +20,7 @@ Lightweight, local-first desktop alternative to Postman, built with Wails v3 (Go
 - The CLI and build system use `wails3` and `Taskfile.yml` (there is no `wails.json`).
 - Bindings are generated in `frontend/bindings/` (there is no `frontend/src/wailsjs/`). **Never edit files inside `frontend/bindings/`.**
 - In the frontend, import the runtime from `@wailsio/runtime` (never `wailsjs/runtime`).
-- Whenever you change exported structs or method signatures in `services/`, run `wails3 generate bindings -ts` before `tsc --noEmit` (since `wails3 dev` is not running in the background during checks).
+- Whenever you change exported structs or method signatures in `services/`, run `wails3 generate bindings -clean=true -ts -i` before `tsc --noEmit` (since `wails3 dev` is not running in the background during checks).
 - If unsure about any Wails v3 API, consult the official documentation at `wails.io` instead of guessing.
 
 ## Architecture

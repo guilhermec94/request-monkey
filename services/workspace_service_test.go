@@ -570,7 +570,7 @@ func TestWorkspaceService_ImportPostmanCollectionV21(t *testing.T) {
 	if res.SourceFormat != storage.ImportFormatPostmanV21 || res.Type != storage.ExportTypeBundle {
 		t.Fatalf("unexpected Postman ImportResult metadata: %+v", res)
 	}
-	if res.Collection == nil || res.Collection.Name != "Users API" || res.Collection.RequestCount != 1 {
+	if res.Collection == nil || res.Collection.Name != "Users API" || res.Collection.RequestCount != 1 || res.Collection.FolderCount != 1 {
 		t.Fatalf("unexpected Postman collection summary: %+v", res.Collection)
 	}
 	if len(res.Environments) != 1 || res.Environments[0].Name != "Users API" || res.Environments[0].VariableCount != 1 {
@@ -584,11 +584,11 @@ func TestWorkspaceService_ImportPostmanCollectionV21(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListCollections failed: %v", err)
 	}
-	if len(cols) != 1 || len(cols[0].Requests) != 1 || cols[0].Requests[0].Name != "Admin / Get Profile" {
+	if len(cols) != 1 || cols[0].RequestCount != 1 || cols[0].FolderCount != 1 || len(cols[0].Folders) != 1 || cols[0].Folders[0].Name != "Admin" || len(cols[0].Folders[0].Requests) != 1 || cols[0].Folders[0].Requests[0].Name != "Get Profile" {
 		t.Fatalf("unexpected imported collection in sidebar list: %+v", cols)
 	}
 
-	req, err := svc.GetRequest(cols[0].ID, cols[0].Requests[0].ID)
+	req, err := svc.GetRequest(cols[0].ID, cols[0].Folders[0].Requests[0].ID)
 	if err != nil {
 		t.Fatalf("GetRequest failed: %v", err)
 	}
@@ -736,5 +736,91 @@ func TestWorkspaceService_ThemePersistence(t *testing.T) {
 	}
 	if fallback != storage.DefaultTheme {
 		t.Errorf("expected fallback theme %q, got %q", storage.DefaultTheme, fallback)
+	}
+}
+
+func TestWorkspaceService_FoldersAndRecursiveSummaries(t *testing.T) {
+	svc, _ := newTestWorkspaceService(t)
+	wsDir := t.TempDir()
+	if _, err := svc.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	col, err := svc.CreateCollection("Orders API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+
+	if _, err := svc.CreateRequest(col.ID, SaveRequestInput{
+		Name:   "Health",
+		Method: "GET",
+		URL:    "https://orders.test/health",
+	}); err != nil {
+		t.Fatalf("CreateRequest root failed: %v", err)
+	}
+
+	rootFolder, err := svc.CreateFolder(col.ID, "", "V1")
+	if err != nil {
+		t.Fatalf("CreateFolder root failed: %v", err)
+	}
+	subFolder, err := svc.CreateFolder(col.ID, rootFolder.ID, "Invoices")
+	if err != nil {
+		t.Fatalf("CreateFolder sub failed: %v", err)
+	}
+
+	nestedReq, err := svc.CreateRequestInFolder(col.ID, subFolder.ID, SaveRequestInput{
+		Name:   "List Invoices",
+		Method: "GET",
+		URL:    "https://orders.test/v1/invoices",
+	})
+	if err != nil {
+		t.Fatalf("CreateRequestInFolder failed: %v", err)
+	}
+
+	renamedFolder, err := svc.RenameFolder(col.ID, subFolder.ID, "Billing")
+	if err != nil {
+		t.Fatalf("RenameFolder failed: %v", err)
+	}
+	if renamedFolder.Name != "Billing" || renamedFolder.RequestCount != 1 {
+		t.Errorf("unexpected renamed FolderSummary: %+v", renamedFolder)
+	}
+
+	cols, err := svc.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections failed: %v", err)
+	}
+	if len(cols) != 1 {
+		t.Fatalf("expected 1 collection, got %d", len(cols))
+	}
+	if cols[0].FolderCount != 2 || cols[0].RequestCount != 2 {
+		t.Fatalf("expected recursive counts 2 folders / 2 requests, got %d folders / %d requests", cols[0].FolderCount, cols[0].RequestCount)
+	}
+	if len(cols[0].Folders) != 1 || cols[0].Folders[0].RequestCount != 1 || cols[0].Folders[0].Folders[0].Name != "Billing" {
+		t.Fatalf("unexpected recursive FolderSummary tree: %+v", cols[0].Folders)
+	}
+
+	// Verify ExportCollection reports recursive RequestCount.
+	exportPath := filepath.Join(t.TempDir(), "orders.collection.json")
+	exportRes, err := svc.ExportCollection(col.ID, exportPath)
+	if err != nil {
+		t.Fatalf("ExportCollection failed: %v", err)
+	}
+	if exportRes.RequestCount != 2 {
+		t.Errorf("expected ExportCollection RequestCount 2, got %d", exportRes.RequestCount)
+	}
+
+	// Verify DeleteFolder cascades nested requests.
+	if err := svc.DeleteFolder(col.ID, rootFolder.ID); err != nil {
+		t.Fatalf("DeleteFolder failed: %v", err)
+	}
+	if _, err := svc.GetRequest(col.ID, nestedReq.ID); err == nil {
+		t.Errorf("expected nested request to be deleted with parent folder")
+	}
+	colsAfter, err := svc.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections after DeleteFolder failed: %v", err)
+	}
+	if colsAfter[0].FolderCount != 0 || colsAfter[0].RequestCount != 1 {
+		t.Errorf("expected 0 folders and 1 root request remaining, got %d folders / %d requests", colsAfter[0].FolderCount, colsAfter[0].RequestCount)
 	}
 }

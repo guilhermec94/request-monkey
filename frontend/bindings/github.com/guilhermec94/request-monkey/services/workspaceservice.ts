@@ -29,10 +29,24 @@ export function CreateEnvironment(name: string): $CancellablePromise<$models.Env
 }
 
 /**
- * CreateRequest creates a new saved request inside a collection.
+ * CreateFolder creates a new folder inside a collection (at root when parentFolderID is empty, or nested inside parentFolderID).
+ */
+export function CreateFolder(collectionID: string, parentFolderID: string, name: string): $CancellablePromise<$models.FolderSummary> {
+    return $Call.ByID(409356153, collectionID, parentFolderID, name);
+}
+
+/**
+ * CreateRequest creates a new saved request at the root of a collection.
  */
 export function CreateRequest(collectionID: string, input: $models.SaveRequestInput): $CancellablePromise<$models.SavedRequest> {
     return $Call.ByID(3418714846, collectionID, input);
+}
+
+/**
+ * CreateRequestInFolder creates a new saved request at collection root (when folderID is empty) or inside a nested folder.
+ */
+export function CreateRequestInFolder(collectionID: string, folderID: string, input: $models.SaveRequestInput): $CancellablePromise<$models.SavedRequest> {
+    return $Call.ByID(2750000673, collectionID, folderID, input);
 }
 
 /**
@@ -47,6 +61,13 @@ export function DeleteCollection(id: string): $CancellablePromise<void> {
  */
 export function DeleteEnvironment(id: string): $CancellablePromise<void> {
     return $Call.ByID(3476334043, id);
+}
+
+/**
+ * DeleteFolder removes a folder and its nested subfolders and requests from a collection.
+ */
+export function DeleteFolder(collectionID: string, folderID: string): $CancellablePromise<void> {
+    return $Call.ByID(2762829470, collectionID, folderID);
 }
 
 /**
@@ -127,8 +148,9 @@ export function GetWorkspaceState(): $CancellablePromise<$models.WorkspaceState>
 }
 
 /**
- * ImportFile validates and imports a RequestMonkey JSON export file (collection, environment, or bundle)
- * or a Postman Collection v2.1 JSON file into the active workspace without overwriting existing items.
+ * ImportFile validates and imports a RequestMonkey JSON export file (collection, environment, or bundle),
+ * a Postman Collection v2.1 JSON file, or a Postman Environment JSON file into the active workspace
+ * without overwriting existing items.
  */
 export function ImportFile(srcPath: string): $CancellablePromise<$models.ImportResult> {
     return $Call.ByID(1088659462, srcPath);
@@ -160,6 +182,13 @@ export function RenameCollection(id: string, name: string): $CancellablePromise<
  */
 export function RenameEnvironment(id: string, name: string): $CancellablePromise<$models.Environment> {
     return $Call.ByID(2556550240, id, name);
+}
+
+/**
+ * RenameFolder renames an existing folder inside a collection.
+ */
+export function RenameFolder(collectionID: string, folderID: string, name: string): $CancellablePromise<$models.FolderSummary> {
+    return $Call.ByID(971110483, collectionID, folderID, name);
 }
 
 /**

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   collectImportRenameNotices,
   collectImportWarnings,
+  formatCollectionCounts,
   formatImportSummary,
 } from "./import.ts";
 
@@ -85,6 +86,33 @@ describe("formatImportSummary", () => {
         environments: [{ name: "Local", variableCount: 1 }],
       }),
       'Imported Postman environment "Local" (1 variable).'
+    );
+
+    assert.equal(
+      formatCollectionCounts(4, 2),
+      "2 folders, 4 requests"
+    );
+    assert.equal(
+      formatCollectionCounts(1, 1),
+      "1 folder, 1 request"
+    );
+    assert.equal(
+      formatImportSummary({
+        type: "collection",
+        sourceFormat: "postman-v2.1",
+        collection: { name: "Nested Service", requestCount: 4, folderCount: 3 },
+        environments: [],
+      }),
+      'Imported Postman collection "Nested Service" (3 folders, 4 requests).'
+    );
+    assert.equal(
+      formatImportSummary({
+        type: "bundle",
+        sourceFormat: "postman-v2.1",
+        collection: { name: "API Suite", requestCount: 6, folderCount: 2 },
+        environments: [{ name: "API Suite", variableCount: 3 }],
+      }),
+      'Imported Postman collection "API Suite" (2 folders, 6 requests, 1 environment).'
     );
   });
 });

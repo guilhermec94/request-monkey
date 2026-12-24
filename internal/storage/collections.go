@@ -49,6 +49,7 @@ func (s *Store) CreateCollection(name string) (Collection, error) {
 		SchemaVersion: SchemaVersion,
 		ID:            id,
 		Name:          trimmedName,
+		Folders:       make([]Folder, 0),
 		Requests:      make([]SavedRequest, 0),
 		CreatedAt:     timestamp,
 		UpdatedAt:     timestamp,
@@ -92,6 +93,9 @@ func (s *Store) RenameCollection(id, name string) (Collection, error) {
 
 	if col.SchemaVersion == 0 {
 		col.SchemaVersion = SchemaVersion
+	}
+	if col.Folders == nil {
+		col.Folders = make([]Folder, 0)
 	}
 	if col.Requests == nil {
 		col.Requests = make([]SavedRequest, 0)
@@ -190,6 +194,10 @@ func readCollectionFile(path string) (Collection, error) {
 	if err := validateID(col.ID, ErrInvalidCollectionID); err != nil {
 		return Collection{}, fmt.Errorf("collection file %q has invalid id: %w", filepath.Base(path), err)
 	}
+	if err := validateLoadedFolders(col.Folders); err != nil {
+		return Collection{}, fmt.Errorf("collection file %q has invalid folder id: %w", filepath.Base(path), err)
+	}
+	col.Folders = normalizeFolders(col.Folders)
 	if col.Requests == nil {
 		col.Requests = make([]SavedRequest, 0)
 	} else {

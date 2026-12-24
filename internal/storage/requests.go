@@ -30,21 +30,32 @@ func (s *Store) GetRequest(collectionID, requestID string) (SavedRequest, error)
 		return SavedRequest{}, err
 	}
 
-	idx := findRequestIndex(col.Requests, requestID)
+	reqSlice, idx := findRequestInCollection(&col, requestID)
 	if idx < 0 {
 		return SavedRequest{}, fmt.Errorf("%w: %s", ErrRequestNotFound, requestID)
 	}
 
-	return col.Requests[idx], nil
+	return (*reqSlice)[idx], nil
 }
 
-// CreateRequest appends a new saved request to a collection and writes the collection atomically.
+// CreateRequest appends a new saved request to a collection root and writes the collection atomically.
 func (s *Store) CreateRequest(collectionID string, input RequestInput) (SavedRequest, error) {
+	return s.CreateRequestInFolder(collectionID, "", input)
+}
+
+// CreateRequestInFolder appends a new saved request to a collection root (when folderID is empty)
+// or to the specified nested folder, and writes the collection atomically.
+func (s *Store) CreateRequestInFolder(collectionID, folderID string, input RequestInput) (SavedRequest, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if err := validateID(collectionID, ErrInvalidCollectionID); err != nil {
 		return SavedRequest{}, err
+	}
+	if folderID != "" {
+		if err := validateID(folderID, ErrInvalidFolderID); err != nil {
+			return SavedRequest{}, err
+		}
 	}
 
 	normalized, err := normalizeRequestInput(input)
@@ -62,7 +73,22 @@ func (s *Store) CreateRequest(collectionID string, input RequestInput) (SavedReq
 		return SavedRequest{}, err
 	}
 
-	id, err := newUUID()
+	var targetRequests *[]SavedRequest
+	var targetFolder *Folder
+	if folderID == "" {
+		targetRequests = &col.Requests
+	} else {
+		targetFolder = findFolderByID(col.Folders, folderID)
+		if targetFolder == nil {
+			return SavedRequest{}, fmt.Errorf("%w: %s", ErrFolderNotFound, folderID)
+		}
+		targetRequests = &targetFolder.Requests
+	}
+
+	existingIDs := make(map[string]struct{})
+	collectRequestIDs(col, existingIDs)
+
+	id, err := generateUniqueID(existingIDs)
 	if err != nil {
 		return SavedRequest{}, err
 	}
@@ -81,7 +107,10 @@ func (s *Store) CreateRequest(collectionID string, input RequestInput) (SavedReq
 		UpdatedAt: timestamp,
 	}
 
-	col.Requests = append(col.Requests, created)
+	*targetRequests = append(*targetRequests, created)
+	if targetFolder != nil {
+		targetFolder.UpdatedAt = timestamp
+	}
 	col.UpdatedAt = timestamp
 
 	if err := writeJSONAtomic(filePath, col); err != nil {
@@ -118,13 +147,13 @@ func (s *Store) UpdateRequest(collectionID, requestID string, input RequestInput
 		return SavedRequest{}, err
 	}
 
-	idx := findRequestIndex(col.Requests, requestID)
+	reqSlice, idx := findRequestInCollection(&col, requestID)
 	if idx < 0 {
 		return SavedRequest{}, fmt.Errorf("%w: %s", ErrRequestNotFound, requestID)
 	}
 
 	timestamp := s.now().UTC().Format(time.RFC3339)
-	existing := col.Requests[idx]
+	existing := (*reqSlice)[idx]
 	updated := SavedRequest{
 		ID:        existing.ID,
 		Name:      normalized.Name,
@@ -141,7 +170,7 @@ func (s *Store) UpdateRequest(collectionID, requestID string, input RequestInput
 		updated.CreatedAt = timestamp
 	}
 
-	col.Requests[idx] = updated
+	(*reqSlice)[idx] = updated
 	col.UpdatedAt = timestamp
 
 	if err := writeJSONAtomic(filePath, col); err != nil {
@@ -178,21 +207,21 @@ func (s *Store) RenameRequest(collectionID, requestID, name string) (SavedReques
 		return SavedRequest{}, err
 	}
 
-	idx := findRequestIndex(col.Requests, requestID)
+	reqSlice, idx := findRequestInCollection(&col, requestID)
 	if idx < 0 {
 		return SavedRequest{}, fmt.Errorf("%w: %s", ErrRequestNotFound, requestID)
 	}
 
 	timestamp := s.now().UTC().Format(time.RFC3339)
-	col.Requests[idx].Name = trimmedName
-	col.Requests[idx].UpdatedAt = timestamp
+	(*reqSlice)[idx].Name = trimmedName
+	(*reqSlice)[idx].UpdatedAt = timestamp
 	col.UpdatedAt = timestamp
 
 	if err := writeJSONAtomic(filePath, col); err != nil {
 		return SavedRequest{}, fmt.Errorf("failed to rename request: %w", err)
 	}
 
-	return col.Requests[idx], nil
+	return (*reqSlice)[idx], nil
 }
 
 // DuplicateRequest clones an existing saved request inside the same collection with a new UUID.
@@ -218,17 +247,20 @@ func (s *Store) DuplicateRequest(collectionID, requestID, newName string) (Saved
 		return SavedRequest{}, err
 	}
 
-	idx := findRequestIndex(col.Requests, requestID)
+	reqSlice, idx := findRequestInCollection(&col, requestID)
 	if idx < 0 {
 		return SavedRequest{}, fmt.Errorf("%w: %s", ErrRequestNotFound, requestID)
 	}
 
-	id, err := newUUID()
+	existingIDs := make(map[string]struct{})
+	collectRequestIDs(col, existingIDs)
+
+	id, err := generateUniqueID(existingIDs)
 	if err != nil {
 		return SavedRequest{}, err
 	}
 
-	src := normalizeSavedRequest(col.Requests[idx])
+	src := normalizeSavedRequest((*reqSlice)[idx])
 	copyName := strings.TrimSpace(newName)
 	if copyName == "" {
 		copyName = src.Name + " (copy)"
@@ -248,12 +280,13 @@ func (s *Store) DuplicateRequest(collectionID, requestID, newName string) (Saved
 		UpdatedAt: timestamp,
 	}
 
-	// Insert the duplicate immediately after the source request.
-	updatedRequests := make([]SavedRequest, 0, len(col.Requests)+1)
-	updatedRequests = append(updatedRequests, col.Requests[:idx+1]...)
+	// Insert the duplicate immediately after the source request in the same container.
+	sourceList := *reqSlice
+	updatedRequests := make([]SavedRequest, 0, len(sourceList)+1)
+	updatedRequests = append(updatedRequests, sourceList[:idx+1]...)
 	updatedRequests = append(updatedRequests, cloned)
-	updatedRequests = append(updatedRequests, col.Requests[idx+1:]...)
-	col.Requests = updatedRequests
+	updatedRequests = append(updatedRequests, sourceList[idx+1:]...)
+	*reqSlice = updatedRequests
 	col.UpdatedAt = timestamp
 
 	if err := writeJSONAtomic(filePath, col); err != nil {
@@ -285,12 +318,13 @@ func (s *Store) DeleteRequest(collectionID, requestID string) error {
 		return err
 	}
 
-	idx := findRequestIndex(col.Requests, requestID)
+	reqSlice, idx := findRequestInCollection(&col, requestID)
 	if idx < 0 {
 		return fmt.Errorf("%w: %s", ErrRequestNotFound, requestID)
 	}
 
-	col.Requests = append(col.Requests[:idx], col.Requests[idx+1:]...)
+	sourceList := *reqSlice
+	*reqSlice = append(sourceList[:idx], sourceList[idx+1:]...)
 	col.UpdatedAt = s.now().UTC().Format(time.RFC3339)
 
 	if err := writeJSONAtomic(filePath, col); err != nil {
@@ -311,6 +345,9 @@ func loadCollectionLocked(wsPath, collectionID string) (Collection, string, erro
 	}
 	if col.SchemaVersion == 0 {
 		col.SchemaVersion = SchemaVersion
+	}
+	if col.Folders == nil {
+		col.Folders = make([]Folder, 0)
 	}
 	if col.Requests == nil {
 		col.Requests = make([]SavedRequest, 0)

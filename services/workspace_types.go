@@ -35,11 +35,24 @@ type SaveRequestInput struct {
 	Auth    HTTPAuth   `json:"auth"`
 }
 
+// FolderSummary is the lightweight recursive sidebar representation of a folder inside a collection.
+type FolderSummary struct {
+	ID           string                `json:"id"`
+	Name         string                `json:"name"`
+	RequestCount int                   `json:"requestCount"`
+	Folders      []FolderSummary       `json:"folders"`
+	Requests     []SavedRequestSummary `json:"requests"`
+	CreatedAt    string                `json:"createdAt"`
+	UpdatedAt    string                `json:"updatedAt"`
+}
+
 // CollectionSummary is the frontend-facing summary of a collection in the active workspace.
 type CollectionSummary struct {
 	ID           string                `json:"id"`
 	Name         string                `json:"name"`
 	RequestCount int                   `json:"requestCount"`
+	FolderCount  int                   `json:"folderCount"`
+	Folders      []FolderSummary       `json:"folders"`
 	Requests     []SavedRequestSummary `json:"requests"`
 	CreatedAt    string                `json:"createdAt"`
 	UpdatedAt    string                `json:"updatedAt"`
@@ -87,6 +100,7 @@ type ImportedCollection struct {
 	OriginalName string `json:"originalName"`
 	Renamed      bool   `json:"renamed"`
 	RequestCount int    `json:"requestCount"`
+	FolderCount  int    `json:"folderCount"`
 }
 
 // ImportedEnvironment summarizes an environment created during an import operation.
