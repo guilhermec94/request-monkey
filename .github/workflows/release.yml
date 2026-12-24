@@ -225,7 +225,7 @@ jobs:
           }
           makensis /VERSION
 
-          wails3 task windows:package
+          wails3 task windows:package INSTALL_SCOPE=user
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           New-Item -ItemType Directory -Force -Path dist-release | Out-Null

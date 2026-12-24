@@ -45,11 +45,13 @@ Download prebuilt installers for **Request Monkey** from the **[GitHub Releases]
 
 | OS | Artifacts | How to install |
 | --- | --- | --- |
-| **Windows (x64)** | `RequestMonkey-<version>-windows-amd64-installer.exe`<br />`RequestMonkey-<version>-windows-amd64-portable.exe` | Run the installer `.exe`, or run the portable `.exe` directly without installing. |
+| **Windows (x64)** | `RequestMonkey-<version>-windows-amd64-installer.exe`<br />`RequestMonkey-<version>-windows-amd64-portable.exe` | Run the per-user installer `.exe` (installs to `%LOCALAPPDATA%\Programs\RequestMonkey` without admin privileges), or run the portable `.exe` directly without installing. |
 | **Linux (x64)** | `RequestMonkey-<version>-linux-amd64.deb`<br />`RequestMonkey-<version>-linux-amd64.rpm`<br />`RequestMonkey-<version>-linux-amd64.AppImage` | Install the `.deb` (Ubuntu/Debian) or `.rpm` (Fedora/RHEL), or `chmod +x` and run the `.AppImage`. |
 | **macOS (Universal)** | `RequestMonkey-<version>-macos-universal.dmg` *(when included)* | Open the `.dmg` and drag **Request Monkey** to **Applications** (or build locally with `wails3 task darwin:package:dmg`). |
 
 Each release also ships a `SHA256SUMS.txt` file to verify download integrity.
+
+> **Windows SmartScreen note:** Windows release binaries are currently unsigned, so Windows Defender SmartScreen may display *"Windows protected your PC"*. To proceed after verifying the checksum in `SHA256SUMS.txt`, click **More info → Run anyway**.
 
 ---
 
@@ -164,3 +166,9 @@ Runs automatically on pushes and pull requests to `main`:
 
 1. **Manual workflow dispatch (recommended):** Run **Actions → Release → Run workflow**, choose `patch`, `minor`, `major`, or `custom` (e.g. `1.0.0`), and optionally enable `include_macos`. The pipeline verifies tests, bumps all version manifests via [scripts/bump-version.mjs](scripts/bump-version.mjs), commits `chore(release): vX.Y.Z`, pushes the annotated tag, builds installers, and publishes the GitHub Release with `SHA256SUMS.txt` and auto-generated notes.
 2. **Tag push:** Pushing any `v*.*.*` tag triggers verification, Windows & Linux installer packaging, and GitHub Release publication automatically.
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE).

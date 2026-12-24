@@ -10,12 +10,17 @@
     - `frontend/src/components/VariableInput.tsx`: Lightweight single-line input wrapping native `<input>` with a pixel-aligned, horizontally scroll-synced backdrop when `{{var}}` tokens exist (plain native `<input>` when no tokens exist or when masked for hidden Basic Auth passwords). Uses emerald (resolved), sky (dynamic), and amber (unresolved) highlights with hover and focus-caret preview tooltips without breaking selection, cursor alignment, or form submission.
     - `frontend/src/components/variableHighlightExtension.ts` + `frontend/src/components/CodeEditor.tsx`: CodeMirror 6 `ViewPlugin` (`Decoration.mark` over `visibleRanges`), `hoverTooltip`, and collapsed-caret `showTooltip` wired via a `Compartment` only on the raw request body editor (response body viewer untouched).
     - Wired `VariableResolutionContext` from `frontend/src/App.tsx` through `RequestPanel.tsx` into the URL bar, query params, headers, auth fields (Basic username/unmasked password, Bearer token), urlencoded form fields, multipart text fields (skipping file rows to match Go interpolation), and raw request body editor.
+  - **Windows installer & license updates:**
+    - Added MIT [LICENSE](LICENSE).
+    - Updated `build/windows/Taskfile.yml` and `.github/workflows/release.yml` to use per-user NSIS install scope (`INSTALL_SCOPE=user`, installing to `%LOCALAPPDATA%\Programs\RequestMonkey` without an admin UAC prompt).
+    - Updated `README.md` with per-user Windows install instructions, SmartScreen / `SHA256SUMS.txt` note, and MIT License link.
   - Full verification (`go vet ./...`, `go test -count=1 ./...`, `cd frontend && npx tsc --noEmit`, `npm --prefix frontend test` 45/45, `npm --prefix frontend run build`) passes cleanly.
 - **Decisions made:**
   - Kept Basic Auth password unhighlighted while masked (`type="password"`) to avoid leaking characters or breaking bullet alignment; inline highlighting activates when the user clicks `Show`.
   - Highlighted multipart `type === "text"` keys and values only (leaving `type === "file"` rows unhighlighted to match `internal/httpclient/interpolate.go`).
+  - Adopted MIT License and switched Windows NSIS installer to per-user scope (`INSTALL_SCOPE=user`); deferred Authenticode code signing for now.
 - **Exact next step:**
-  1. All v1 and v2 backlog slices in `docs/BACKLOG.md` are complete; confirm next roadmap item (e.g., v3 OpenAPI specification viewer or additional v2 polish).
+  1. Start Slice 17 (Request tabs) from `docs/BACKLOG.md`.
 - **Relevant files:**
   - `frontend/src/utils/interpolation.ts`
   - `frontend/src/utils/interpolation.test.mjs`
