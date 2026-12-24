@@ -156,7 +156,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Use CodeMirror 6 autocomplete for the raw body editor and a shared lightweight suggestion popover integrated into `VariableInput` for single-line inputs.
   - Tests covering `{{` trigger/token detection at cursor, filtering, suggestion ordering/status metadata (enabled, disabled, dynamic), and cursor-aware replacement with and without existing trailing `}}`.
 
-- [ ] **Slice 24: In-place updates in Windows & Linux installers**
+- [x] **Slice 24: In-place updates in Windows & Linux installers**
   - **Windows NSIS installer (`build/windows/nsis/project.nsi`):**
     - Detect an existing installation via the Uninstall registry key (`DisplayVersion`, `InstallLocation`, or fallback parsed from `UninstallString`) and pre-fill `$INSTDIR` on the directory page with the existing install path so custom install locations are updated in-place instead of duplicated.
     - Show clear upgrade feedback during interactive installs (upgrading from installed version `X` to `Y`, reinstalling/repairing same version, or warning/confirming on downgrade), while staying non-interactive on silent installs (`/S`).
