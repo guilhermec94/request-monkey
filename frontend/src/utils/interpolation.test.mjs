@@ -230,6 +230,8 @@ describe("buildVariableResolutionContext & resolveVariableInfo", () => {
       reason: "disabled",
       environmentName: "Staging",
     });
+    assert.equal(ctx.disabledVariableValues?.get("secret"), "hidden");
+    assert.equal(ctx.disabledVariableValues?.has("base_url"), false);
 
     assert.deepEqual(resolveVariableInfo("missing_var", ctx), {
       name: "missing_var",

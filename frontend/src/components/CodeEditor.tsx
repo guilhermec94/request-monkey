@@ -7,6 +7,7 @@ import { xml } from "@codemirror/lang-xml";
 import { oneDark } from "@codemirror/theme-one-dark";
 import type { VariableResolutionContext } from "../utils/interpolation";
 import type { ThemeMode } from "../utils/theme";
+import { createVariableAutocompleteExtension } from "./variableAutocompleteExtension";
 import { createVariableHighlightExtension } from "./variableHighlightExtension";
 
 export type CodeEditorLanguage = "json" | "xml" | "text";
@@ -147,6 +148,7 @@ export function CodeEditor({
   const placeholderCompartmentRef = useRef(new Compartment());
   const ariaLabelCompartmentRef = useRef(new Compartment());
   const variableHighlightCompartmentRef = useRef(new Compartment());
+  const variableAutocompleteCompartmentRef = useRef(new Compartment());
 
   onChangeRef.current = onChange;
 
@@ -177,6 +179,11 @@ export function CodeEditor({
         variableHighlightCompartmentRef.current.of(
           variableContext !== undefined
             ? createVariableHighlightExtension(variableContext)
+            : []
+        ),
+        variableAutocompleteCompartmentRef.current.of(
+          !readOnly && variableContext !== undefined
+            ? createVariableAutocompleteExtension(variableContext)
             : []
         ),
         EditorView.updateListener.of((update) => {
@@ -304,6 +311,20 @@ export function CodeEditor({
       ),
     });
   }, [variableContext]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+    view.dispatch({
+      effects: variableAutocompleteCompartmentRef.current.reconfigure(
+        !readOnly && variableContext !== undefined
+          ? createVariableAutocompleteExtension(variableContext)
+          : []
+      ),
+    });
+  }, [readOnly, variableContext]);
 
   return <div ref={containerRef} className="h-full w-full overflow-hidden" />;
 }

@@ -1,3 +1,4 @@
+import { completionStatus } from "@codemirror/autocomplete";
 import {
   RangeSetBuilder,
   StateEffect,
@@ -328,6 +329,9 @@ export function createVariableHighlightExtension(
 
   const hoverExtension = hoverTooltip(
     (view, pos) => {
+      if (completionStatus(view.state) !== null) {
+        return null;
+      }
       const tooltip = findVariableTooltipInState(
         view.state,
         pos,
@@ -379,7 +383,7 @@ export function createVariableHighlightExtension(
         }
       }
 
-      if (!focused || dismissed) {
+      if (!focused || dismissed || completionStatus(tr.state) !== null) {
         return value.tooltip === null && !stateChanged
           ? value
           : { focused, dismissed, tooltip: null };

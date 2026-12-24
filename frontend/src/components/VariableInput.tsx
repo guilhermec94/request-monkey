@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -15,6 +16,18 @@ import {
   type VariableResolutionInfo,
   type VariableResolutionStatus,
 } from "../utils/interpolation";
+import {
+  applyVariableSuggestion,
+  buildVariableSuggestions,
+  detectVariableTrigger,
+  filterVariableSuggestions,
+  type VariableAutocompleteTrigger,
+  type VariableSuggestion,
+} from "../utils/variableAutocomplete";
+import {
+  VariableAutocompletePopover,
+  type VariableAutocompleteAnchor,
+} from "./VariableAutocompletePopover";
 import {
   VariableTooltip,
   type VariableTooltipAnchor,
@@ -89,6 +102,31 @@ function getVariantPlaceholderClasses(variant: VariableInputVariant): string {
   }
 }
 
+let measureCanvasContext: CanvasRenderingContext2D | null | undefined;
+
+function measureInputPrefixWidth(
+  input: HTMLInputElement,
+  prefix: string
+): number {
+  if (prefix === "" || typeof document === "undefined") {
+    return 0;
+  }
+  if (measureCanvasContext === undefined) {
+    const canvas = document.createElement("canvas");
+    measureCanvasContext = canvas.getContext("2d");
+  }
+  if (!measureCanvasContext) {
+    return 0;
+  }
+  const styles = window.getComputedStyle(input);
+  const font =
+    styles.font && styles.font.trim() !== ""
+      ? styles.font
+      : `${styles.fontWeight} ${styles.fontSize} ${styles.fontFamily}`;
+  measureCanvasContext.font = font;
+  return measureCanvasContext.measureText(prefix).width;
+}
+
 export function VariableInput({
   id,
   value,
@@ -106,6 +144,8 @@ export function VariableInput({
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const backdropInnerRef = useRef<HTMLSpanElement | null>(null);
+  const popoverNodeRef = useRef<HTMLDivElement | null>(null);
+  const listboxId = useId();
 
   const [hoveredPreview, setHoveredPreview] = useState<ActivePreview | null>(
     null
@@ -113,6 +153,192 @@ export function VariableInput({
   const [focusedPreview, setFocusedPreview] = useState<ActivePreview | null>(
     null
   );
+  const [autocompleteTrigger, setAutocompleteTrigger] =
+    useState<VariableAutocompleteTrigger | null>(null);
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(0);
+  const [autocompleteAnchor, setAutocompleteAnchor] =
+    useState<VariableAutocompleteAnchor | null>(null);
+
+  const autocompleteEnabled = variableContext !== undefined;
+
+  const allSuggestions = useMemo(() => {
+    if (!autocompleteEnabled) {
+      return [];
+    }
+    return buildVariableSuggestions(variableContext);
+  }, [autocompleteEnabled, variableContext]);
+
+  const filteredSuggestions = useMemo(() => {
+    if (!autocompleteEnabled || !autocompleteTrigger) {
+      return [];
+    }
+    return filterVariableSuggestions(allSuggestions, autocompleteTrigger.query);
+  }, [autocompleteEnabled, autocompleteTrigger, allSuggestions]);
+
+  const isAutocompleteOpen =
+    autocompleteEnabled &&
+    autocompleteTrigger !== null &&
+    autocompleteAnchor !== null &&
+    filteredSuggestions.length > 0;
+
+  useEffect(() => {
+    if (filteredSuggestions.length === 0) {
+      setActiveSuggestionIndex(0);
+      return;
+    }
+    setActiveSuggestionIndex((prev) =>
+      prev >= filteredSuggestions.length ? 0 : prev
+    );
+  }, [filteredSuggestions.length]);
+
+  const computeAutocompleteAnchor = useCallback(
+    (
+      input: HTMLInputElement,
+      text: string,
+      triggerStart: number
+    ): VariableAutocompleteAnchor | null => {
+      const wrapper = wrapperRef.current;
+      if (!wrapper) {
+        return null;
+      }
+      const wrapperRect = wrapper.getBoundingClientRect();
+      const styles = window.getComputedStyle(input);
+      const paddingLeft = Number.parseFloat(styles.paddingLeft) || 0;
+      const prefix = masked
+        ? "•".repeat(triggerStart)
+        : text.slice(0, triggerStart);
+      const measuredOffset =
+        paddingLeft + measureInputPrefixWidth(input, prefix) - input.scrollLeft;
+      const clampedLeft = Math.max(
+        wrapperRect.left,
+        Math.min(wrapperRect.left + measuredOffset, wrapperRect.right - 24)
+      );
+      return {
+        left: clampedLeft,
+        top: wrapperRect.top,
+        bottom: wrapperRect.bottom,
+      };
+    },
+    [masked]
+  );
+
+  const closeAutocomplete = useCallback(() => {
+    setAutocompleteTrigger(null);
+    setAutocompleteAnchor(null);
+    setActiveSuggestionIndex(0);
+  }, []);
+
+  const updateAutocompleteAtCaret = useCallback(
+    (
+      input: HTMLInputElement,
+      text: string,
+      cursor: number | null,
+      allowOpen: boolean
+    ) => {
+      if (!autocompleteEnabled) {
+        return;
+      }
+      if (cursor === null) {
+        closeAutocomplete();
+        return;
+      }
+      const selectionEnd = input.selectionEnd;
+      if (selectionEnd !== null && selectionEnd !== cursor) {
+        closeAutocomplete();
+        return;
+      }
+
+      const nextTrigger = detectVariableTrigger(text, cursor);
+      if (!nextTrigger) {
+        closeAutocomplete();
+        return;
+      }
+
+      if (!allowOpen && autocompleteTrigger === null) {
+        return;
+      }
+
+      const nextAnchor = computeAutocompleteAnchor(
+        input,
+        text,
+        nextTrigger.start
+      );
+      if (!nextAnchor) {
+        closeAutocomplete();
+        return;
+      }
+
+      const triggerChanged =
+        !autocompleteTrigger ||
+        autocompleteTrigger.start !== nextTrigger.start ||
+        autocompleteTrigger.query !== nextTrigger.query;
+      if (triggerChanged) {
+        setActiveSuggestionIndex(0);
+      }
+      setAutocompleteTrigger(nextTrigger);
+      setAutocompleteAnchor(nextAnchor);
+      setHoveredPreview(null);
+      setFocusedPreview(null);
+    },
+    [
+      autocompleteEnabled,
+      autocompleteTrigger,
+      closeAutocomplete,
+      computeAutocompleteAnchor,
+    ]
+  );
+
+  const acceptSuggestion = useCallback(
+    (suggestion: VariableSuggestion) => {
+      if (!autocompleteTrigger) {
+        return;
+      }
+      const { value: nextValue, cursor: nextCursor } = applyVariableSuggestion(
+        value,
+        autocompleteTrigger,
+        suggestion.name
+      );
+      closeAutocomplete();
+      onChange(nextValue);
+
+      requestAnimationFrame(() => {
+        const input = inputRef.current;
+        if (!input) {
+          return;
+        }
+        input.focus();
+        input.setSelectionRange(nextCursor, nextCursor);
+        const inner = backdropInnerRef.current;
+        if (inner) {
+          inner.style.transform = `translate3d(${-input.scrollLeft}px, 0, 0)`;
+        }
+      });
+    },
+    [autocompleteTrigger, closeAutocomplete, onChange, value]
+  );
+
+  useEffect(() => {
+    if (!autocompleteTrigger) {
+      return;
+    }
+    function handleViewportChange(event: Event) {
+      if (
+        event.type === "scroll" &&
+        popoverNodeRef.current &&
+        event.target instanceof Node &&
+        popoverNodeRef.current.contains(event.target)
+      ) {
+        return;
+      }
+      closeAutocomplete();
+    }
+    window.addEventListener("scroll", handleViewportChange, true);
+    window.addEventListener("resize", handleViewportChange);
+    return () => {
+      window.removeEventListener("scroll", handleViewportChange, true);
+      window.removeEventListener("resize", handleViewportChange);
+    };
+  }, [autocompleteTrigger, closeAutocomplete]);
 
   const tokens = useMemo(() => {
     if (masked) {
@@ -302,6 +528,73 @@ export function VariableInput({
   }
 
   function handleKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    if (isAutocompleteOpen) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault();
+        setActiveSuggestionIndex((prev) =>
+          (prev + 1) % filteredSuggestions.length
+        );
+        return;
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault();
+        setActiveSuggestionIndex((prev) =>
+          (prev - 1 + filteredSuggestions.length) % filteredSuggestions.length
+        );
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        const chosen = filteredSuggestions[activeSuggestionIndex];
+        if (chosen) {
+          event.preventDefault();
+          event.stopPropagation();
+          acceptSuggestion(chosen);
+          return;
+        }
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeAutocomplete();
+        setHoveredPreview(null);
+        setFocusedPreview(null);
+        return;
+      }
+    } else if (autocompleteTrigger !== null && event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeAutocomplete();
+      setHoveredPreview(null);
+      setFocusedPreview(null);
+      return;
+    }
+
+    if (
+      autocompleteEnabled &&
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      (event.code === "Space" || event.key === " ")
+    ) {
+      const input = inputRef.current;
+      if (input && input.selectionStart !== null) {
+        const trigger = detectVariableTrigger(
+          input.value,
+          input.selectionStart
+        );
+        if (trigger) {
+          event.preventDefault();
+          updateAutocompleteAtCaret(
+            input,
+            input.value,
+            input.selectionStart,
+            true
+          );
+          return;
+        }
+      }
+    }
+
     if (event.key === "Escape") {
       setHoveredPreview(null);
       setFocusedPreview(null);
@@ -317,9 +610,14 @@ export function VariableInput({
       : "text-ink-faint"
     : "text-ink";
 
+  const activeDescendantId = isAutocompleteOpen
+    ? `${listboxId}-option-${activeSuggestionIndex}`
+    : undefined;
+
   if (masked) {
     return (
       <div
+        ref={wrapperRef}
         className={`relative min-w-0 ${wrapperClasses} ${containerClassName}`}
       >
         <input
@@ -327,18 +625,72 @@ export function VariableInput({
           ref={inputRef}
           type="password"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            const nextValue = e.target.value;
+            const nextCursor = e.target.selectionStart ?? nextValue.length;
+            onChange(nextValue);
+            updateAutocompleteAtCaret(e.target, nextValue, nextCursor, true);
+          }}
+          onBlur={closeAutocomplete}
+          onClick={(e) => {
+            if (autocompleteTrigger !== null) {
+              updateAutocompleteAtCaret(
+                e.currentTarget,
+                e.currentTarget.value,
+                e.currentTarget.selectionStart,
+                false
+              );
+            }
+          }}
+          onKeyUp={(e) => {
+            if (
+              autocompleteTrigger !== null &&
+              e.key !== "ArrowDown" &&
+              e.key !== "ArrowUp" &&
+              e.key !== "Enter" &&
+              e.key !== "Tab" &&
+              e.key !== "Escape"
+            ) {
+              updateAutocompleteAtCaret(
+                e.currentTarget,
+                e.currentTarget.value,
+                e.currentTarget.selectionStart,
+                false
+              );
+            }
+          }}
+          onKeyDown={handleKeyDown}
           placeholder={placeholder}
           aria-label={ariaLabel}
+          aria-expanded={isAutocompleteOpen ? true : undefined}
+          aria-controls={isAutocompleteOpen ? listboxId : undefined}
+          aria-activedescendant={activeDescendantId}
+          aria-autocomplete={autocompleteEnabled ? "list" : undefined}
           autoComplete={autoComplete}
           spellCheck={false}
           className={`block w-full border-0 bg-transparent ${metricClasses} ${baseTextClasses} ${placeholderClasses} focus:outline-none`}
         />
+
+        {isAutocompleteOpen && autocompleteAnchor && (
+          <VariableAutocompletePopover
+            id={listboxId}
+            suggestions={filteredSuggestions}
+            activeIndex={activeSuggestionIndex}
+            anchor={autocompleteAnchor}
+            onSelect={acceptSuggestion}
+            onHoverIndex={setActiveSuggestionIndex}
+            popoverRef={(node) => {
+              popoverNodeRef.current = node;
+            }}
+          />
+        )}
       </div>
     );
   }
 
-  const activePreview = hoveredPreview ?? focusedPreview;
+  const activePreview = isAutocompleteOpen
+    ? null
+    : hoveredPreview ?? focusedPreview;
 
   return (
     <div
@@ -380,7 +732,11 @@ export function VariableInput({
         type="text"
         value={value}
         onChange={(e) => {
-          onChange(e.target.value);
+          const inputEl = e.target;
+          const nextValue = inputEl.value;
+          const nextCursor = inputEl.selectionStart ?? nextValue.length;
+          onChange(nextValue);
+          updateAutocompleteAtCaret(inputEl, nextValue, nextCursor, true);
           requestAnimationFrame(() => {
             syncScroll();
             updateFocusedPreview();
@@ -393,17 +749,49 @@ export function VariableInput({
         }}
         onBlur={() => {
           setFocusedPreview(null);
+          closeAutocomplete();
         }}
-        onClick={() => {
+        onClick={(e) => {
           syncScroll();
+          if (autocompleteTrigger !== null) {
+            updateAutocompleteAtCaret(
+              e.currentTarget,
+              e.currentTarget.value,
+              e.currentTarget.selectionStart,
+              false
+            );
+          }
           updateFocusedPreview();
         }}
-        onSelect={() => {
+        onSelect={(e) => {
           syncScroll();
+          if (autocompleteTrigger !== null) {
+            updateAutocompleteAtCaret(
+              e.currentTarget,
+              e.currentTarget.value,
+              e.currentTarget.selectionStart,
+              false
+            );
+          }
           updateFocusedPreview();
         }}
-        onKeyUp={() => {
+        onKeyUp={(e) => {
           syncScroll();
+          if (
+            autocompleteTrigger !== null &&
+            e.key !== "ArrowDown" &&
+            e.key !== "ArrowUp" &&
+            e.key !== "Enter" &&
+            e.key !== "Tab" &&
+            e.key !== "Escape"
+          ) {
+            updateAutocompleteAtCaret(
+              e.currentTarget,
+              e.currentTarget.value,
+              e.currentTarget.selectionStart,
+              false
+            );
+          }
           updateFocusedPreview();
         }}
         onKeyDown={handleKeyDown}
@@ -411,6 +799,10 @@ export function VariableInput({
         onMouseLeave={() => setHoveredPreview(null)}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        aria-expanded={isAutocompleteOpen ? true : undefined}
+        aria-controls={isAutocompleteOpen ? listboxId : undefined}
+        aria-activedescendant={activeDescendantId}
+        aria-autocomplete={autocompleteEnabled ? "list" : undefined}
         autoComplete={autoComplete}
         spellCheck={false}
         className={`relative z-10 block w-full border-0 bg-transparent [font-variant-ligatures:none] ${metricClasses} ${placeholderClasses} focus:outline-none ${
@@ -419,6 +811,20 @@ export function VariableInput({
             : baseTextClasses
         }`}
       />
+
+      {isAutocompleteOpen && autocompleteAnchor && (
+        <VariableAutocompletePopover
+          id={listboxId}
+          suggestions={filteredSuggestions}
+          activeIndex={activeSuggestionIndex}
+          anchor={autocompleteAnchor}
+          onSelect={acceptSuggestion}
+          onHoverIndex={setActiveSuggestionIndex}
+          popoverRef={(node) => {
+            popoverNodeRef.current = node;
+          }}
+        />
+      )}
 
       {activePreview && (
         <VariableTooltip

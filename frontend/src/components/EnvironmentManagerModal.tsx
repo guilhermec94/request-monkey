@@ -391,6 +391,9 @@ export function EnvironmentManagerModal({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) {
+        return;
+      }
       if (pendingDelete !== null || pendingDiscard !== null) {
         return;
       }

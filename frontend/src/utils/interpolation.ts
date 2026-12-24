@@ -125,6 +125,7 @@ export interface VariableResolutionContext {
   activeEnvironmentName: string | null;
   enabledVariables: ReadonlyMap<string, string>;
   disabledVariables: ReadonlySet<string>;
+  disabledVariableValues?: ReadonlyMap<string, string>;
 }
 
 export type VariableToken =
@@ -185,6 +186,7 @@ export function buildVariableResolutionContext(
 
   const enabledVariables = new Map<string, string>();
   const disabledVariables = new Set<string>();
+  const disabledVariableValues = new Map<string, string>();
 
   if (variables) {
     for (const item of variables) {
@@ -196,18 +198,21 @@ export function buildVariableResolutionContext(
         enabledVariables.set(key, item.value);
       } else {
         disabledVariables.add(key);
+        disabledVariableValues.set(key, item.value);
       }
     }
   }
 
   for (const key of enabledVariables.keys()) {
     disabledVariables.delete(key);
+    disabledVariableValues.delete(key);
   }
 
   return {
     activeEnvironmentName: normalizedEnvName,
     enabledVariables,
     disabledVariables,
+    disabledVariableValues,
   };
 }
 

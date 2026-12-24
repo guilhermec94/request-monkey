@@ -149,7 +149,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Round-trip `Collection.Auth` in native RequestMonkey collection/bundle export & import, and update the **Postman Collection v2.1 importer** to store Postman collection-level auth in `Collection.Auth` and set requests inheriting collection auth to `inherit` (leaving folder-level auth inheritance behavior intact).
   - Tests covering Go storage/service persistence, backward-compatible loading, native export/import round-trip, Postman v2.1 collection auth import, HTTP send/interpolation/precedence for inherited auth, and frontend effective-auth & unresolved-variable helpers.
 
-- [ ] **Slice 23: Auto-complete of env vars**
+- [x] **Slice 23: Auto-complete of env vars**
   - Show inline autocomplete suggestions for environment and dynamic variables everywhere `{{variable}}` placeholders are supported: URL bar, query params, request headers, auth fields (including collection auth), and body text fields (Raw CodeMirror editor, `x-www-form-urlencoded`, and `multipart/form-data` text fields).
   - Trigger on typing `{{` with live filtering as the user types, supporting `ArrowUp`/`ArrowDown` navigation, `Enter`/`Tab` acceptance, click selection, `Escape` dismissal, and smart insertion that avoids duplicating `}}` if already immediately after the cursor.
   - Suggest enabled variables from the active environment, disabled variables from the active environment (visually dimmed with a `Disabled` badge), and the 4 built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`, always available even when no environment is active), displaying key + truncated value preview (or description) styled for both Light and Dark themes.
