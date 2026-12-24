@@ -155,6 +155,16 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Suggest enabled variables from the active environment, disabled variables from the active environment (visually dimmed with a `Disabled` badge), and the 4 built-in dynamic variables (`{{$uuid}}`, `{{$timestamp}}`, `{{$isoTimestamp}}`, `{{$randomInt}}`, always available even when no environment is active), displaying key + truncated value preview (or description) styled for both Light and Dark themes.
   - Use CodeMirror 6 autocomplete for the raw body editor and a shared lightweight suggestion popover integrated into `VariableInput` for single-line inputs.
   - Tests covering `{{` trigger/token detection at cursor, filtering, suggestion ordering/status metadata (enabled, disabled, dynamic), and cursor-aware replacement with and without existing trailing `}}`.
+
+- [ ] **Slice 24: In-place updates in Windows & Linux installers**
+  - **Windows NSIS installer (`build/windows/nsis/project.nsi`):**
+    - Detect an existing installation via the Uninstall registry key (`DisplayVersion`, `InstallLocation`, or fallback parsed from `UninstallString`) and pre-fill `$INSTDIR` on the directory page with the existing install path so custom install locations are updated in-place instead of duplicated.
+    - Show clear upgrade feedback during interactive installs (upgrading from installed version `X` to `Y`, reinstalling/repairing same version, or warning/confirming on downgrade), while staying non-interactive on silent installs (`/S`).
+    - Detect if `request-monkey.exe` is running before overwriting files and prompt the user to close it (with retry/abort handling, or clean termination in silent mode) so upgrades never fail mid-install on a locked executable.
+    - Perform upgrades in-place—updating `request-monkey.exe`, `uninstall.exe`, shortcuts, shell icon cache, `DisplayVersion`, and persisting `InstallLocation` in the Uninstall registry key—without deleting user config (`%APPDATA%`), WebView2 data, or local workspace folders, and add an optional "Launch RequestMonkey" checkbox on the Finish page (`MUI_FINISHPAGE_RUN`).
+  - **Linux `.deb` / `.rpm` packages (`build/linux/nfpm/`):**
+    - Ensure `.deb` and `.rpm` packages upgrade cleanly in-place over older installed versions while preserving user config and workspace folders, refreshing both the desktop database and hicolor icon cache (`gtk-update-icon-cache`) in `postinstall.sh`, and adding an upgrade-aware `postremove.sh` (skipping removal-only cleanup on `.deb` `upgrade` / `.rpm` `$1 >= 1`).
+  - **Verification:** Compile the NSIS installer with `makensis` (both `user` and `machine` scopes), verify fresh install, upgrade over an older version (default and custom pre-filled path), upgrade while running, silent upgrade (`/S`), and uninstall; validate `nfpm.yaml` and Linux maintainer scripts (`sh -n`, package upgrade checks).
 ---
 
 ## Future (Unscoped)
