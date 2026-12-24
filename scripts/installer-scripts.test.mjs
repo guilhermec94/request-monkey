@@ -86,8 +86,9 @@ function runScript(shPath, scriptPath, args, fakeCommands) {
     const posixScript = toPosixPath(scriptPath);
     const escapedArgs = args.map((arg) => `'${arg.replace(/'/g, "'\\''")}'`).join(" ");
 
-    // Prepend fakeBinDir inside sh so MSYS/Git Bash resolves stub binaries ahead of system PATH.
-    const cmdLine = `PATH="${posixFakeBin}:$PATH" sh '${posixScript}'${
+    // Isolate PATH to fakeBinDir so host binaries (e.g. /usr/bin/gtk-update-icon-cache
+    // on Linux CI runners) never leak into script fallback tests.
+    const cmdLine = `SH_BIN="$(command -v sh)"; PATH="${posixFakeBin}" "$SH_BIN" '${posixScript}'${
       escapedArgs ? ` ${escapedArgs}` : ""
     }`;
 

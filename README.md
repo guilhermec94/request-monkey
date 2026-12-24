@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Rogue Monkey" width="280" />
+  <img src="docs/rogue-monkey-logo.png" alt="Rogue Monkey" width="280" />
 </p>
 
 <p align="center">
