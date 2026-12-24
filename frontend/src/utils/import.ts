@@ -26,14 +26,15 @@ export interface ImportSummaryInput {
 export function formatImportSummary(result: ImportSummaryInput): string {
   const col = result.collection ?? null;
   const envs = result.environments ?? [];
-  const isPostman = result.sourceFormat === "postman-v2.1";
+  const isPostmanCollection = result.sourceFormat === "postman-v2.1";
+  const isPostmanEnvironment = result.sourceFormat === "postman-environment";
 
   switch (result.type) {
     case "collection": {
       const name = col?.name || "Collection";
       const reqCount = col?.requestCount ?? 0;
       const reqLabel = `${reqCount} ${reqCount === 1 ? "request" : "requests"}`;
-      return isPostman
+      return isPostmanCollection
         ? `Imported Postman collection "${name}" (${reqLabel}).`
         : `Imported collection "${name}" (${reqLabel}).`;
     }
@@ -42,7 +43,9 @@ export function formatImportSummary(result: ImportSummaryInput): string {
       const name = env?.name || "Environment";
       const varCount = env?.variableCount ?? 0;
       const varLabel = `${varCount} ${varCount === 1 ? "variable" : "variables"}`;
-      return `Imported environment "${name}" (${varLabel}).`;
+      return isPostmanEnvironment
+        ? `Imported Postman environment "${name}" (${varLabel}).`
+        : `Imported environment "${name}" (${varLabel}).`;
     }
     case "bundle": {
       const name = col?.name || "Collection";
@@ -50,7 +53,7 @@ export function formatImportSummary(result: ImportSummaryInput): string {
       const envCount = envs.length;
       const reqLabel = `${reqCount} ${reqCount === 1 ? "request" : "requests"}`;
       const envLabel = `${envCount} ${envCount === 1 ? "environment" : "environments"}`;
-      return isPostman
+      return isPostmanCollection
         ? `Imported Postman collection "${name}" (${reqLabel}, ${envLabel}).`
         : `Imported bundle "${name}" (${reqLabel}, ${envLabel}).`;
     }

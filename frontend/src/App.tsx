@@ -1479,7 +1479,7 @@ function App() {
       const picked = await Dialogs.OpenFile({
         Title: "Import Collection or Environment JSON",
         Message:
-          "Choose a RequestMonkey JSON export (collection, environment, or bundle) or a Postman Collection v2.1 JSON file to import.",
+          "Choose a RequestMonkey JSON export (collection, environment, or bundle), a Postman Collection v2.1, or a Postman Environment JSON file to import.",
         CanChooseFiles: true,
         CanChooseDirectories: false,
         AllowsMultipleSelection: false,
@@ -1596,7 +1596,7 @@ function App() {
               title={
                 !workspaceReady
                   ? "Select a workspace folder to import"
-                  : "Import a RequestMonkey JSON export or a Postman Collection v2.1 JSON file"
+                  : "Import a RequestMonkey JSON export, Postman Collection v2.1, or Postman Environment JSON file"
               }
               className="cursor-pointer rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >

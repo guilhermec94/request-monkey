@@ -22,6 +22,19 @@ type postmanVariable struct {
 	Disabled bool            `json:"disabled"`
 }
 
+type postmanEnvironment struct {
+	Name                 string          `json:"name"`
+	Values               json.RawMessage `json:"values"`
+	PostmanVariableScope json.RawMessage `json:"_postman_variable_scope"`
+}
+
+type postmanEnvironmentValue struct {
+	Key     string          `json:"key"`
+	Value   json.RawMessage `json:"value"`
+	Type    string          `json:"type"`
+	Enabled *bool           `json:"enabled"`
+}
+
 type postmanInfo struct {
 	Name   string `json:"name"`
 	Schema string `json:"schema"`
@@ -221,6 +234,114 @@ func isPostmanCollectionV1(topLevel map[string]json.RawMessage) bool {
 	return hasOrder && hasRequests
 }
 
+func isPostmanEnvironment(topLevel map[string]json.RawMessage) bool {
+	if _, hasVersion := topLevel["schemaVersion"]; hasVersion {
+		return false
+	}
+	if _, hasScope := topLevel["_postman_variable_scope"]; hasScope {
+		return true
+	}
+	if _, hasType := topLevel["type"]; hasType {
+		return false
+	}
+	_, hasValues := topLevel["values"]
+	return hasValues
+}
+
+func parseAndConvertPostmanEnvironment(data []byte) (Environment, []string, error) {
+	var raw postmanEnvironment
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return Environment{}, nil, fmt.Errorf("%w: %v", ErrInvalidImportFormat, err)
+	}
+
+	if hasRawValue(raw.PostmanVariableScope) {
+		var scope string
+		if err := json.Unmarshal(raw.PostmanVariableScope, &scope); err != nil {
+			return Environment{}, nil, fmt.Errorf("%w: Postman \"_postman_variable_scope\" must be a string", ErrInvalidImportFormat)
+		}
+		scope = strings.TrimSpace(scope)
+		if !strings.EqualFold(scope, "environment") {
+			return Environment{}, nil, fmt.Errorf("%w: Postman variable scope %q is not supported (only \"environment\" is supported)", ErrUnsupportedImportType, scope)
+		}
+	}
+
+	envName := strings.TrimSpace(raw.Name)
+	if envName == "" {
+		return Environment{}, nil, fmt.Errorf("%w: Postman environment name is required", ErrInvalidImportFormat)
+	}
+
+	vars := make([]KeyValue, 0)
+	secretVars := make([]string, 0)
+
+	trimmedValues := bytes.TrimSpace(raw.Values)
+	if len(trimmedValues) > 0 && !bytes.Equal(trimmedValues, []byte("null")) {
+		if trimmedValues[0] != '[' {
+			return Environment{}, nil, fmt.Errorf("%w: Postman environment \"values\" must be an array", ErrInvalidImportFormat)
+		}
+
+		var rawEntries []json.RawMessage
+		if err := json.Unmarshal(trimmedValues, &rawEntries); err != nil {
+			return Environment{}, nil, fmt.Errorf("%w: Postman environment \"values\" must be an array: %v", ErrInvalidImportFormat, err)
+		}
+
+		vars = make([]KeyValue, 0, len(rawEntries))
+		for i, entryRaw := range rawEntries {
+			entryTrimmed := bytes.TrimSpace(entryRaw)
+			if len(entryTrimmed) == 0 || entryTrimmed[0] != '{' {
+				return Environment{}, nil, fmt.Errorf("%w: Postman environment variable #%d must be a JSON object", ErrInvalidImportFormat, i+1)
+			}
+
+			var v postmanEnvironmentValue
+			if err := json.Unmarshal(entryTrimmed, &v); err != nil {
+				return Environment{}, nil, fmt.Errorf("%w: invalid Postman environment variable #%d: %v", ErrInvalidImportFormat, i+1, err)
+			}
+
+			key := strings.TrimSpace(v.Key)
+			val := decodePostmanVariableValue(v.Value)
+			if key == "" && val == "" {
+				continue
+			}
+
+			enabled := true
+			if v.Enabled != nil {
+				enabled = *v.Enabled
+			}
+
+			vars = append(vars, KeyValue{
+				Key:     key,
+				Value:   val,
+				Enabled: enabled,
+			})
+
+			if strings.EqualFold(strings.TrimSpace(v.Type), "secret") {
+				label := key
+				if label == "" {
+					label = fmt.Sprintf("#%d", i+1)
+				}
+				secretVars = append(secretVars, label)
+			}
+		}
+	}
+
+	warnings := make([]string, 0, 1)
+	if len(secretVars) > 0 {
+		warnings = append(warnings, formatGroupedWarning(
+			"Postman secret values were imported as plain text in",
+			"variable",
+			"variables",
+			secretVars,
+		))
+	}
+
+	env := Environment{
+		SchemaVersion: SchemaVersion,
+		Name:          envName,
+		Variables:     vars,
+	}
+
+	return env, warnings, nil
+}
+
 func isPostmanV21Schema(schemaURL string) bool {
 	lower := strings.ToLower(strings.TrimSpace(schemaURL))
 	if lower == "" {
@@ -325,8 +446,17 @@ func decodePostmanVariableValue(raw json.RawMessage) string {
 	if err := json.Unmarshal(trimmed, &s); err == nil {
 		return s
 	}
+	if trimmed[0] == '{' || trimmed[0] == '[' {
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, trimmed); err == nil {
+			return compact.String()
+		}
+		return string(trimmed)
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
 	var val any
-	if err := json.Unmarshal(trimmed, &val); err == nil && val != nil {
+	if err := dec.Decode(&val); err == nil && val != nil {
 		return fmt.Sprint(val)
 	}
 	return ""

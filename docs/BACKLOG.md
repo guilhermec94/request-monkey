@@ -124,7 +124,7 @@ Work through **one slice per session**. Keep each slice vertical, testable, and 
   - Adapt CodeMirror editors, inline `{{variable}}` pills, variable tooltips, scrollbars, HTTP method colors, status badges, and all modals/tables cleanly to both themes.
   - Tests covering Go config persistence/normalization and frontend theme helpers.
 
-- [ ] **Slice 19: Postman environment importer**
+- [x] **Slice 19: Postman environment importer**
   - Auto-detect Postman Environment JSON files (e.g., `_postman_variable_scope: "environment"` / `{ name, values: [{ key, value, type, enabled }] }`) in the existing native Import flow alongside RequestMonkey JSON and Postman Collection v2.1.
   - Convert Postman `values` entries into RequestMonkey environment variables (`key`, `value`, `enabled`), handling omitted `enabled` flags (default `true`), non-string values, and reporting clear warnings where relevant (e.g., Postman `secret`-typed variables imported as plain text).
   - Reuse collision-safe import (new IDs and `(imported)` suffix on name collision) and display imported Postman environments clearly in `ImportResultModal` (with a `Postman Environment` badge and updated supported-formats help text).

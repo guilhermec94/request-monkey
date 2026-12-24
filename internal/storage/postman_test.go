@@ -797,3 +797,344 @@ func TestImportFile_PostmanValidationErrorsAndUnsupportedVersions(t *testing.T) 
 		t.Errorf("expected 0 collections after failed imports, got %d", len(cols))
 	}
 }
+
+func TestImportFile_PostmanEnvironmentValidConversion(t *testing.T) {
+	store, _ := newTestStoreWithWorkspace(t)
+
+	postmanEnvJSON := `{
+  "id": "env-postman-1",
+  "name": "Production",
+  "values": [
+    { "key": "base_url", "value": "https://api.example.com", "type": "default", "enabled": true },
+    { "key": "debug", "value": "false", "type": "default", "enabled": false },
+    { "key": "implicit_enabled", "value": "yes", "type": "default" },
+    { "key": "null_enabled", "value": "also-yes", "enabled": null },
+    { "key": "api_secret", "value": "s3cr3t-token", "type": "secret", "enabled": true },
+    { "key": "db_password", "value": "p@ss", "type": "SECRET", "enabled": false },
+    { "key": "timeout_ms", "value": 5000, "type": "any", "enabled": true },
+    { "key": "big_id", "value": 1234567890123, "type": "any", "enabled": true },
+    { "key": "ratio", "value": 3.14, "enabled": true },
+    { "key": "feature_flag", "value": true, "enabled": true },
+    { "key": "meta", "value": { "region": "us-east-1" }, "enabled": true },
+    { "key": "tags", "value": ["a", "b"], "enabled": true },
+    { "key": "nullable", "value": null, "enabled": true },
+    { "key": "   ", "value": "", "enabled": true }
+  ],
+  "_postman_variable_scope": "environment",
+  "_postman_exported_at": "2026-12-24T07:00:00.000Z",
+  "_postman_exported_using": "Postman/11.0.0"
+}`
+
+	filePath := writeTempPostmanFile(t, "prod.postman_environment.json", postmanEnvJSON)
+	result, err := store.ImportFile(filePath)
+	if err != nil {
+		t.Fatalf("ImportFile failed: %v", err)
+	}
+
+	if result.Type != ExportTypeEnvironment {
+		t.Errorf("expected type %q, got %q", ExportTypeEnvironment, result.Type)
+	}
+	if result.SourceFormat != ImportFormatPostmanEnvironment {
+		t.Errorf("expected sourceFormat %q, got %q", ImportFormatPostmanEnvironment, result.SourceFormat)
+	}
+	if result.Collection != nil {
+		t.Errorf("expected nil Collection, got %+v", result.Collection)
+	}
+	if len(result.Environments) != 1 {
+		t.Fatalf("expected 1 imported environment, got %d", len(result.Environments))
+	}
+
+	summary := result.Environments[0]
+	if summary.Name != "Production" || summary.OriginalName != "Production" || summary.Renamed {
+		t.Errorf("unexpected environment summary: %+v", summary)
+	}
+	if summary.ID == "" || summary.ID == "env-postman-1" {
+		t.Errorf("expected fresh environment ID distinct from Postman ID, got %q", summary.ID)
+	}
+	if summary.VariableCount != 13 {
+		t.Errorf("expected 13 variables (skipping blank row), got %d", summary.VariableCount)
+	}
+
+	if len(result.Warnings) != 1 {
+		t.Fatalf("expected 1 secret-variable warning, got %v", result.Warnings)
+	}
+	if !strings.Contains(result.Warnings[0], "plain text") ||
+		!strings.Contains(result.Warnings[0], "api_secret") ||
+		!strings.Contains(result.Warnings[0], "db_password") {
+		t.Errorf("unexpected secret warning: %q", result.Warnings[0])
+	}
+
+	envs, err := store.ListEnvironments()
+	if err != nil {
+		t.Fatalf("ListEnvironments failed: %v", err)
+	}
+	if len(envs) != 1 {
+		t.Fatalf("expected 1 persisted environment, got %d", len(envs))
+	}
+
+	wantVars := []KeyValue{
+		{Key: "base_url", Value: "https://api.example.com", Enabled: true},
+		{Key: "debug", Value: "false", Enabled: false},
+		{Key: "implicit_enabled", Value: "yes", Enabled: true},
+		{Key: "null_enabled", Value: "also-yes", Enabled: true},
+		{Key: "api_secret", Value: "s3cr3t-token", Enabled: true},
+		{Key: "db_password", Value: "p@ss", Enabled: false},
+		{Key: "timeout_ms", Value: "5000", Enabled: true},
+		{Key: "big_id", Value: "1234567890123", Enabled: true},
+		{Key: "ratio", Value: "3.14", Enabled: true},
+		{Key: "feature_flag", Value: "true", Enabled: true},
+		{Key: "meta", Value: `{"region":"us-east-1"}`, Enabled: true},
+		{Key: "tags", Value: `["a","b"]`, Enabled: true},
+		{Key: "nullable", Value: "", Enabled: true},
+	}
+	if !reflect.DeepEqual(envs[0].Variables, wantVars) {
+		t.Errorf("persisted variables mismatch:\n got: %+v\nwant: %+v", envs[0].Variables, wantVars)
+	}
+}
+
+func TestImportFile_PostmanEnvironmentMinimalWithoutScope(t *testing.T) {
+	store, _ := newTestStoreWithWorkspace(t)
+
+	minimalJSON := `{
+  "name": "Local Dev",
+  "values": [
+    { "key": "host", "value": "http://localhost:8080" }
+  ]
+}`
+	filePath := writeTempPostmanFile(t, "local.json", minimalJSON)
+	result, err := store.ImportFile(filePath)
+	if err != nil {
+		t.Fatalf("ImportFile failed: %v", err)
+	}
+
+	if result.Type != ExportTypeEnvironment || result.SourceFormat != ImportFormatPostmanEnvironment {
+		t.Fatalf("unexpected result metadata: type=%q source=%q", result.Type, result.SourceFormat)
+	}
+	if len(result.Warnings) != 0 {
+		t.Errorf("expected 0 warnings, got %v", result.Warnings)
+	}
+	if len(result.Environments) != 1 || result.Environments[0].Name != "Local Dev" || result.Environments[0].VariableCount != 1 {
+		t.Fatalf("unexpected environment summary: %+v", result.Environments)
+	}
+
+	envs, err := store.ListEnvironments()
+	if err != nil {
+		t.Fatalf("ListEnvironments failed: %v", err)
+	}
+	want := []KeyValue{{Key: "host", Value: "http://localhost:8080", Enabled: true}}
+	if len(envs) != 1 || !reflect.DeepEqual(envs[0].Variables, want) {
+		t.Fatalf("unexpected persisted environment: %+v", envs)
+	}
+}
+
+func TestImportFile_PostmanEnvironmentCollisionHandlingOnReimport(t *testing.T) {
+	store, _ := newTestStoreWithWorkspace(t)
+
+	postmanEnvJSON := `{
+  "id": "pm-env-1",
+  "name": "Staging",
+  "_postman_variable_scope": "environment",
+  "values": [
+    { "key": "base_url", "value": "https://staging.example.com", "enabled": true }
+  ]
+}`
+	filePath := writeTempPostmanFile(t, "staging.postman_environment.json", postmanEnvJSON)
+
+	res1, err := store.ImportFile(filePath)
+	if err != nil {
+		t.Fatalf("first import failed: %v", err)
+	}
+	if len(res1.Environments) != 1 || res1.Environments[0].Name != "Staging" || res1.Environments[0].Renamed {
+		t.Fatalf("unexpected first import summary: %+v", res1.Environments)
+	}
+
+	// Modify first imported environment to confirm re-imports never overwrite it.
+	if _, err := store.UpdateEnvironment(res1.Environments[0].ID, EnvironmentInput{
+		Name:      "Staging",
+		Variables: []KeyValue{{Key: "base_url", Value: "https://custom-staging.example.com", Enabled: true}},
+	}); err != nil {
+		t.Fatalf("UpdateEnvironment failed: %v", err)
+	}
+
+	res2, err := store.ImportFile(filePath)
+	if err != nil {
+		t.Fatalf("second import failed: %v", err)
+	}
+	if len(res2.Environments) != 1 || !res2.Environments[0].Renamed ||
+		res2.Environments[0].Name != "Staging (imported)" ||
+		res2.Environments[0].OriginalName != "Staging" {
+		t.Fatalf("unexpected second import summary: %+v", res2.Environments)
+	}
+	if res2.Environments[0].ID == res1.Environments[0].ID {
+		t.Fatalf("re-imported environment must receive a distinct ID")
+	}
+
+	res3, err := store.ImportFile(filePath)
+	if err != nil {
+		t.Fatalf("third import failed: %v", err)
+	}
+	if len(res3.Environments) != 1 || !res3.Environments[0].Renamed || res3.Environments[0].Name != "Staging (imported 2)" {
+		t.Fatalf("unexpected third import summary: %+v", res3.Environments)
+	}
+
+	// Confirm original environment is untouched.
+	origEnv, err := store.GetEnvironment(res1.Environments[0].ID)
+	if err != nil {
+		t.Fatalf("GetEnvironment failed: %v", err)
+	}
+	if len(origEnv.Variables) != 1 || origEnv.Variables[0].Value != "https://custom-staging.example.com" {
+		t.Errorf("original environment was unexpectedly modified: %+v", origEnv)
+	}
+
+	envs, err := store.ListEnvironments()
+	if err != nil {
+		t.Fatalf("ListEnvironments failed: %v", err)
+	}
+	if len(envs) != 3 {
+		t.Errorf("expected 3 environments, got %d", len(envs))
+	}
+}
+
+func TestImportFile_AutoDetectionAcrossAllSupportedFormats(t *testing.T) {
+	store, _ := newTestStoreWithWorkspace(t)
+
+	nativeEnvPath := writeTempPostmanFile(t, "native.env.json", `{
+  "schemaVersion": 1,
+  "type": "environment",
+  "environment": {
+    "name": "Native Env",
+    "variables": [{ "key": "k", "value": "v", "enabled": true }]
+  }
+}`)
+	postmanColPath := writeTempPostmanFile(t, "postman.col.json", `{
+  "info": {
+    "name": "Postman Col",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    { "name": "Ping", "request": { "method": "GET", "url": "https://example.com/ping" } }
+  ]
+}`)
+	postmanEnvPath := writeTempPostmanFile(t, "postman.env.json", `{
+  "name": "Postman Env",
+  "_postman_variable_scope": "environment",
+  "values": [{ "key": "token", "value": "abc", "enabled": true }]
+}`)
+
+	nativeRes, err := store.ImportFile(nativeEnvPath)
+	if err != nil {
+		t.Fatalf("native import failed: %v", err)
+	}
+	if nativeRes.SourceFormat != ImportFormatRequestMonkey || nativeRes.Type != ExportTypeEnvironment {
+		t.Errorf("unexpected native result: %+v", nativeRes)
+	}
+
+	colRes, err := store.ImportFile(postmanColPath)
+	if err != nil {
+		t.Fatalf("postman collection import failed: %v", err)
+	}
+	if colRes.SourceFormat != ImportFormatPostmanV21 || colRes.Type != ExportTypeCollection {
+		t.Errorf("unexpected postman collection result: %+v", colRes)
+	}
+
+	envRes, err := store.ImportFile(postmanEnvPath)
+	if err != nil {
+		t.Fatalf("postman environment import failed: %v", err)
+	}
+	if envRes.SourceFormat != ImportFormatPostmanEnvironment || envRes.Type != ExportTypeEnvironment {
+		t.Errorf("unexpected postman environment result: %+v", envRes)
+	}
+}
+
+func TestImportFile_PostmanEnvironmentValidationErrors(t *testing.T) {
+	store, _ := newTestStoreWithWorkspace(t)
+
+	cases := []struct {
+		name       string
+		content    string
+		wantErr    error
+		wantSubstr string
+	}{
+		{
+			name:       "unsupported postman globals scope",
+			content:    `{"name":"Globals","_postman_variable_scope":"globals","values":[]}`,
+			wantErr:    ErrUnsupportedImportType,
+			wantSubstr: "globals",
+		},
+		{
+			name:       "empty postman variable scope",
+			content:    `{"name":"Empty Scope","_postman_variable_scope":"","values":[]}`,
+			wantErr:    ErrUnsupportedImportType,
+			wantSubstr: "environment",
+		},
+		{
+			name:       "non-string postman variable scope",
+			content:    `{"name":"Bad Scope","_postman_variable_scope":123,"values":[]}`,
+			wantErr:    ErrInvalidImportFormat,
+			wantSubstr: "_postman_variable_scope",
+		},
+		{
+			name:       "blank name with scope",
+			content:    `{"name":"   ","_postman_variable_scope":"environment","values":[]}`,
+			wantErr:    ErrInvalidImportFormat,
+			wantSubstr: "name",
+		},
+		{
+			name:       "missing name without scope",
+			content:    `{"values":[{"key":"a","value":"1"}]}`,
+			wantErr:    ErrInvalidImportFormat,
+			wantSubstr: "name",
+		},
+		{
+			name:       "values is not an array",
+			content:    `{"name":"Bad Values","_postman_variable_scope":"environment","values":{"key":"a"}}`,
+			wantErr:    ErrInvalidImportFormat,
+			wantSubstr: "values",
+		},
+		{
+			name:       "values contains null element",
+			content:    `{"name":"Null Entry","_postman_variable_scope":"environment","values":[null]}`,
+			wantErr:    ErrInvalidImportFormat,
+			wantSubstr: "#1",
+		},
+		{
+			name:       "values contains primitive element",
+			content:    `{"name":"String Entry","_postman_variable_scope":"environment","values":["bad"]}`,
+			wantErr:    ErrInvalidImportFormat,
+			wantSubstr: "#1",
+		},
+		{
+			name:       "variable has non-string key",
+			content:    `{"name":"Bad Key","_postman_variable_scope":"environment","values":[{"key":123,"value":"x"}]}`,
+			wantErr:    ErrInvalidImportFormat,
+			wantSubstr: "#1",
+		},
+		{
+			name:       "variable has non-boolean enabled",
+			content:    `{"name":"Bad Enabled","_postman_variable_scope":"environment","values":[{"key":"a","value":"x","enabled":"yes"}]}`,
+			wantErr:    ErrInvalidImportFormat,
+			wantSubstr: "#1",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeTempPostmanFile(t, "env-case.json", tc.content)
+			_, err := store.ImportFile(path)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("expected error %v, got %v", tc.wantErr, err)
+			}
+			if tc.wantSubstr != "" && !strings.Contains(err.Error(), tc.wantSubstr) {
+				t.Errorf("expected error message to contain %q, got %q", tc.wantSubstr, err.Error())
+			}
+		})
+	}
+
+	envs, err := store.ListEnvironments()
+	if err != nil {
+		t.Fatalf("ListEnvironments failed: %v", err)
+	}
+	if len(envs) != 0 {
+		t.Errorf("expected 0 environments after failed imports, got %d", len(envs))
+	}
+}

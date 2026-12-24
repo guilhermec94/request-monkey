@@ -66,6 +66,26 @@ describe("formatImportSummary", () => {
       }),
       'Imported Postman collection "My First Collection" (1 request, 1 environment).'
     );
+
+    assert.equal(
+      formatImportSummary({
+        type: "environment",
+        sourceFormat: "postman-environment",
+        collection: null,
+        environments: [{ name: "Production", variableCount: 4 }],
+      }),
+      'Imported Postman environment "Production" (4 variables).'
+    );
+
+    assert.equal(
+      formatImportSummary({
+        type: "environment",
+        sourceFormat: "postman-environment",
+        collection: null,
+        environments: [{ name: "Local", variableCount: 1 }],
+      }),
+      'Imported Postman environment "Local" (1 variable).'
+    );
   });
 });
 
@@ -95,6 +115,19 @@ describe("collectImportWarnings", () => {
       [
         "Collection-level auth (bearer) was skipped.",
         "GraphQL body was skipped in 1 request: Query Users.",
+      ]
+    );
+
+    assert.deepEqual(
+      collectImportWarnings({
+        type: "environment",
+        sourceFormat: "postman-environment",
+        warnings: [
+          "  Postman secret values were imported as plain text in 1 variable: api_secret.  ",
+        ],
+      }),
+      [
+        "Postman secret values were imported as plain text in 1 variable: api_secret.",
       ]
     );
   });

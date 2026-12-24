@@ -40,8 +40,8 @@ type ImportResult struct {
 }
 
 // ImportFile reads, validates, and imports a RequestMonkey JSON export file (collection,
-// environment, or bundle) or a Postman Collection v2.1 JSON file into the active workspace
-// without overwriting existing items.
+// environment, or bundle), a Postman Collection v2.1 JSON file, or a Postman Environment
+// JSON file into the active workspace without overwriting existing items.
 func (s *Store) ImportFile(srcPath string) (ImportResult, error) {
 	cleanPath, err := validateImportSourcePath(srcPath)
 	if err != nil {
@@ -194,7 +194,7 @@ func parseAndValidateImportDocument(data []byte) (ExportDocument, string, []stri
 		return ExportDocument{}, "", nil, fmt.Errorf("%w: %v", ErrInvalidImportFormat, err)
 	}
 
-	// Detect Postman Collection format when there is no RequestMonkey schemaVersion.
+	// Detect Postman Collection or Environment format when there is no RequestMonkey schemaVersion.
 	if _, hasSchemaVersion := topLevel["schemaVersion"]; !hasSchemaVersion {
 		if _, hasInfo := topLevel["info"]; hasInfo {
 			col, env, warnings, err := parseAndConvertPostmanCollection(trimmed)
@@ -214,6 +214,18 @@ func parseAndValidateImportDocument(data []byte) (ExportDocument, string, []stri
 		}
 		if isPostmanCollectionV1(topLevel) {
 			return ExportDocument{}, "", nil, fmt.Errorf("%w: Postman Collection v1 is not supported (only Postman Collection v2.1 is supported)", ErrUnsupportedImportVersion)
+		}
+		if isPostmanEnvironment(topLevel) {
+			env, warnings, err := parseAndConvertPostmanEnvironment(trimmed)
+			if err != nil {
+				return ExportDocument{}, "", nil, err
+			}
+			doc := ExportDocument{
+				SchemaVersion: ExportSchemaVersion,
+				Type:          ExportTypeEnvironment,
+				Environment:   &env,
+			}
+			return doc, ImportFormatPostmanEnvironment, warnings, nil
 		}
 	}
 

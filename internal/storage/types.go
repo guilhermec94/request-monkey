@@ -22,8 +22,9 @@ const (
 
 // Import source formats reported by ImportResult.
 const (
-	ImportFormatRequestMonkey = "requestmonkey"
-	ImportFormatPostmanV21    = "postman-v2.1"
+	ImportFormatRequestMonkey      = "requestmonkey"
+	ImportFormatPostmanV21         = "postman-v2.1"
+	ImportFormatPostmanEnvironment = "postman-environment"
 )
 
 // Workspace availability statuses returned by GetWorkspaceState and SelectWorkspace.

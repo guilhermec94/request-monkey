@@ -605,6 +605,56 @@ func TestWorkspaceService_ImportPostmanCollectionV21(t *testing.T) {
 	}
 }
 
+func TestWorkspaceService_ImportPostmanEnvironment(t *testing.T) {
+	svc, _ := newTestWorkspaceService(t)
+	if _, err := svc.SelectWorkspace(t.TempDir()); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	envPath := filepath.Join(t.TempDir(), "prod.postman_environment.json")
+	postmanEnvJSON := `{
+  "id": "pm-env-123",
+  "name": "Production",
+  "_postman_variable_scope": "environment",
+  "values": [
+    { "key": "base_url", "value": "https://api.example.com", "type": "default", "enabled": true },
+    { "key": "api_key", "value": "secret-123", "type": "secret" },
+    { "key": "debug", "value": false, "enabled": false }
+  ]
+}`
+	if err := os.WriteFile(envPath, []byte(postmanEnvJSON), 0o644); err != nil {
+		t.Fatalf("WriteFile envPath failed: %v", err)
+	}
+
+	res, err := svc.ImportFile(envPath)
+	if err != nil {
+		t.Fatalf("ImportFile Postman environment failed: %v", err)
+	}
+	if res.SourceFormat != storage.ImportFormatPostmanEnvironment || res.Type != storage.ExportTypeEnvironment {
+		t.Fatalf("unexpected Postman environment ImportResult metadata: %+v", res)
+	}
+	if res.Collection != nil {
+		t.Fatalf("expected nil Collection, got %+v", res.Collection)
+	}
+	if len(res.Environments) != 1 || res.Environments[0].Name != "Production" || res.Environments[0].VariableCount != 3 || res.Environments[0].Renamed {
+		t.Fatalf("unexpected Postman environment summary: %+v", res.Environments)
+	}
+	if len(res.Warnings) != 1 {
+		t.Fatalf("expected 1 warning for secret variable, got %v", res.Warnings)
+	}
+
+	envs, err := svc.ListEnvironments()
+	if err != nil {
+		t.Fatalf("ListEnvironments failed: %v", err)
+	}
+	if len(envs) != 1 || envs[0].Name != "Production" || len(envs[0].Variables) != 3 {
+		t.Fatalf("unexpected persisted environments: %+v", envs)
+	}
+	if envs[0].Variables[1].Key != "api_key" || !envs[0].Variables[1].Enabled || envs[0].Variables[2].Value != "false" || envs[0].Variables[2].Enabled {
+		t.Fatalf("unexpected persisted variables: %+v", envs[0].Variables)
+	}
+}
+
 func TestWorkspaceService_SidebarWidthPersistence(t *testing.T) {
 	svc, configPath := newTestWorkspaceService(t)
 

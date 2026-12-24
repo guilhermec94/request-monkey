@@ -49,13 +49,15 @@ export function ImportResultModal({
   }
 
   const isSuccess = state.status === "success";
-  const isPostman =
+  const isPostmanCollection =
     isSuccess && state.result.sourceFormat === "postman-v2.1";
+  const isPostmanEnvironment =
+    isSuccess && state.result.sourceFormat === "postman-environment";
   const importedEnvs = isSuccess ? (state.result.environments ?? []) : [];
   const renameNotices = isSuccess
     ? collectImportRenameNotices(state.result)
     : [];
-  const skippedWarnings = isSuccess ? collectImportWarnings(state.result) : [];
+  const importWarnings = isSuccess ? collectImportWarnings(state.result) : [];
 
   return (
     <div
@@ -126,7 +128,7 @@ export function ImportResultModal({
                       <span className="mr-1.5 rounded bg-blue-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-blue-700 dark:text-blue-300">
                         Collection
                       </span>
-                      {isPostman && (
+                      {isPostmanCollection && (
                         <span className="mr-1.5 rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-orange-700 dark:text-orange-300">
                           Postman v2.1
                         </span>
@@ -153,6 +155,11 @@ export function ImportResultModal({
                       <span className="mr-1.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                         Environment
                       </span>
+                      {isPostmanEnvironment && (
+                        <span className="mr-1.5 rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-orange-700 dark:text-orange-300">
+                          Postman Environment
+                        </span>
+                      )}
                       <span className="font-medium">{env.name}</span>
                     </span>
                     <span className="shrink-0 text-[11px] text-ink-muted">
@@ -163,21 +170,24 @@ export function ImportResultModal({
                 ))}
               </div>
 
-              {/* Skipped unsupported features summary */}
-              {skippedWarnings.length > 0 && (
+              {/* Import warnings / skipped features summary */}
+              {importWarnings.length > 0 && (
                 <div
                   role="note"
                   className="space-y-1.5 rounded border border-amber-500/35 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
                 >
                   <div className="font-semibold text-amber-900 dark:text-amber-100">
-                    Skipped unsupported features ({skippedWarnings.length})
+                    {isPostmanEnvironment
+                      ? `Import warnings (${importWarnings.length})`
+                      : `Skipped unsupported features (${importWarnings.length})`}
                   </div>
                   <p className="text-[11px] leading-relaxed text-amber-800/90 dark:text-amber-200/85">
-                    The collection was imported, but the following Postman
-                    features are not supported and were omitted:
+                    {isPostmanEnvironment
+                      ? "The Postman environment was imported with the following warnings:"
+                      : "The collection was imported, but the following Postman features are not supported and were omitted:"}
                   </p>
                   <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed">
-                    {skippedWarnings.map((warning) => (
+                    {importWarnings.map((warning) => (
                       <li key={warning}>{warning}</li>
                     ))}
                   </ul>
@@ -227,6 +237,10 @@ export function ImportResultModal({
                 ) for collections, environments, and bundles, as well as{" "}
                 <span className="font-medium text-ink-secondary">
                   Postman Collection v2.1
+                </span>{" "}
+                and{" "}
+                <span className="font-medium text-ink-secondary">
+                  Postman Environment
                 </span>{" "}
                 JSON files.
               </p>
