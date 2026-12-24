@@ -652,3 +652,202 @@ func TestHTTPService_SendRequest_DynamicVariables(t *testing.T) {
 		t.Errorf("expected only [$unknown] unresolved, got %v", resp.UnresolvedVariables)
 	}
 }
+
+func TestHTTPService_SendRequest_InheritedCollectionAuth(t *testing.T) {
+	uuidPattern := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	store, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore failed: %v", err)
+	}
+	if _, err := store.SelectWorkspace(t.TempDir()); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	wsSvc := NewWorkspaceService(store)
+	httpSvc := NewHTTPServiceWithWorkspace(httpclient.NewClient(5*time.Second), wsSvc)
+
+	var (
+		gotAuthHeader string
+		gotBasicUser  string
+		gotBasicPass  string
+		gotBasicOK    bool
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuthHeader = r.Header.Get("Authorization")
+		gotBasicUser, gotBasicPass, gotBasicOK = r.BasicAuth()
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	env, err := wsSvc.CreateEnvironment("Dev")
+	if err != nil {
+		t.Fatalf("CreateEnvironment failed: %v", err)
+	}
+	if _, err := wsSvc.UpdateEnvironment(env.ID, EnvironmentInput{
+		Name: "Dev",
+		Variables: []KeyValue{
+			{Key: "col_user", Value: "alice", Enabled: true},
+			{Key: "col_pass", Value: "s3cr3t", Enabled: true},
+			{Key: "col_token", Value: "env-bearer-token", Enabled: true},
+			{Key: "disabled_tok", Value: "nope", Enabled: false},
+		},
+	}); err != nil {
+		t.Fatalf("UpdateEnvironment failed: %v", err)
+	}
+	if _, err := wsSvc.SetActiveEnvironment(env.ID); err != nil {
+		t.Fatalf("SetActiveEnvironment failed: %v", err)
+	}
+
+	col, err := wsSvc.CreateCollection("Secured API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+
+	t.Run("inherits collection basic auth with env and dynamic interpolation without mutating collection", func(t *testing.T) {
+		if _, err := wsSvc.UpdateCollectionAuth(col.ID, HTTPAuth{
+			Type:     storage.AuthTypeBasic,
+			Username: "{{col_user}}",
+			Password: "{{col_pass}}-{{$uuid}}",
+		}); err != nil {
+			t.Fatalf("UpdateCollectionAuth failed: %v", err)
+		}
+
+		resp, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method:       http.MethodGet,
+			URL:          server.URL,
+			CollectionID: col.ID,
+			Auth:         HTTPAuth{Type: storage.AuthTypeInherit},
+		})
+		if err != nil {
+			t.Fatalf("SendRequest failed: %v", err)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 OK, got %d", resp.StatusCode)
+		}
+		if len(resp.UnresolvedVariables) != 0 {
+			t.Errorf("expected no unresolved variables, got %v", resp.UnresolvedVariables)
+		}
+		if !gotBasicOK || gotBasicUser != "alice" || !strings.HasPrefix(gotBasicPass, "s3cr3t-") {
+			t.Errorf("unexpected basic auth: ok=%v user=%q pass=%q", gotBasicOK, gotBasicUser, gotBasicPass)
+		}
+		passUUID := strings.TrimPrefix(gotBasicPass, "s3cr3t-")
+		if !uuidPattern.MatchString(passUUID) {
+			t.Errorf("expected interpolated $uuid in password, got %q", passUUID)
+		}
+
+		// Verify stored collection auth was never mutated.
+		storedAuth, err := store.GetCollectionAuth(col.ID)
+		if err != nil {
+			t.Fatalf("GetCollectionAuth failed: %v", err)
+		}
+		if storedAuth.Username != "{{col_user}}" || storedAuth.Password != "{{col_pass}}-{{$uuid}}" {
+			t.Errorf("collection auth on disk was mutated: %+v", storedAuth)
+		}
+	})
+
+	t.Run("inherits collection bearer auth and surfaces unresolved variables", func(t *testing.T) {
+		if _, err := wsSvc.UpdateCollectionAuth(col.ID, HTTPAuth{
+			Type:  storage.AuthTypeBearer,
+			Token: "{{col_token}}-{{disabled_tok}}-{{missing_tok}}",
+		}); err != nil {
+			t.Fatalf("UpdateCollectionAuth failed: %v", err)
+		}
+
+		resp, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method:       http.MethodGet,
+			URL:          server.URL,
+			CollectionID: col.ID,
+			Auth:         HTTPAuth{Type: storage.AuthTypeInherit},
+		})
+		if err != nil {
+			t.Fatalf("SendRequest failed: %v", err)
+		}
+		if gotAuthHeader != "Bearer env-bearer-token-{{disabled_tok}}-{{missing_tok}}" {
+			t.Errorf("unexpected Authorization header: %q", gotAuthHeader)
+		}
+		wantUnresolved := []string{"disabled_tok", "missing_tok"}
+		if !reflect.DeepEqual(resp.UnresolvedVariables, wantUnresolved) {
+			t.Errorf("unresolved mismatch: got %v, want %v", resp.UnresolvedVariables, wantUnresolved)
+		}
+	})
+
+	t.Run("manual Authorization header takes precedence over inherited collection auth", func(t *testing.T) {
+		if _, err := wsSvc.UpdateCollectionAuth(col.ID, HTTPAuth{
+			Type:  storage.AuthTypeBearer,
+			Token: "{{col_token}}",
+		}); err != nil {
+			t.Fatalf("UpdateCollectionAuth failed: %v", err)
+		}
+
+		_, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method:       http.MethodGet,
+			URL:          server.URL,
+			CollectionID: col.ID,
+			Headers: []KeyValue{
+				{Key: "Authorization", Value: "Custom manual-override", Enabled: true},
+			},
+			Auth: HTTPAuth{Type: storage.AuthTypeInherit},
+		})
+		if err != nil {
+			t.Fatalf("SendRequest failed: %v", err)
+		}
+		if gotAuthHeader != "Custom manual-override" {
+			t.Errorf("expected manual Authorization header to win, got %q", gotAuthHeader)
+		}
+	})
+
+	t.Run("explicit request none auth overrides collection auth", func(t *testing.T) {
+		_, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method:       http.MethodGet,
+			URL:          server.URL,
+			CollectionID: col.ID,
+			Auth:         HTTPAuth{Type: storage.AuthTypeNone},
+		})
+		if err != nil {
+			t.Fatalf("SendRequest failed: %v", err)
+		}
+		if gotAuthHeader != "" {
+			t.Errorf("expected no Authorization header when request auth is none, got %q", gotAuthHeader)
+		}
+	})
+
+	t.Run("inherits collection none auth cleanly", func(t *testing.T) {
+		if _, err := wsSvc.UpdateCollectionAuth(col.ID, HTTPAuth{Type: storage.AuthTypeNone}); err != nil {
+			t.Fatalf("UpdateCollectionAuth failed: %v", err)
+		}
+		_, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method:       http.MethodGet,
+			URL:          server.URL,
+			CollectionID: col.ID,
+			Auth:         HTTPAuth{Type: storage.AuthTypeInherit},
+		})
+		if err != nil {
+			t.Fatalf("SendRequest failed: %v", err)
+		}
+		if gotAuthHeader != "" {
+			t.Errorf("expected empty Authorization header when collection auth is none, got %q", gotAuthHeader)
+		}
+	})
+
+	t.Run("rejects inherit when collectionId is missing or not found", func(t *testing.T) {
+		if _, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method: http.MethodGet,
+			URL:    server.URL,
+			Auth:   HTTPAuth{Type: storage.AuthTypeInherit},
+		}); err == nil {
+			t.Fatal("expected error when inheriting without collectionId")
+		}
+
+		if _, err := httpSvc.SendRequest(context.Background(), HTTPRequest{
+			Method:       http.MethodGet,
+			URL:          server.URL,
+			CollectionID: "nonexistent-collection",
+			Auth:         HTTPAuth{Type: storage.AuthTypeInherit},
+		}); err == nil {
+			t.Fatal("expected error when inheriting from nonexistent collection")
+		}
+	})
+}

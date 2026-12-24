@@ -7,6 +7,7 @@
 export interface CollectionSummary {
     "id": string;
     "name": string;
+    "auth": HTTPAuth;
     "requestCount": number;
     "folderCount": number;
     "folders": FolderSummary[] | null;
@@ -98,6 +99,7 @@ export interface HTTPRequest {
     "headers": KeyValue[] | null;
     "body": HTTPBody;
     "auth": HTTPAuth;
+    "collectionId"?: string;
 }
 
 /**

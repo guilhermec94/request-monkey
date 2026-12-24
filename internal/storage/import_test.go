@@ -727,3 +727,122 @@ func TestImportFile_FolderValidationErrors(t *testing.T) {
 		t.Errorf("expected ErrInvalidImportFormat for blank nested request name, got %v", err)
 	}
 }
+
+func TestImportExport_CollectionAuthRoundTripAndValidation(t *testing.T) {
+	srcStore, _ := newTestStoreWithWorkspace(t)
+
+	col, err := srcStore.CreateCollection("Auth API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	if _, err := srcStore.UpdateCollectionAuth(col.ID, RequestAuth{
+		Type:     AuthTypeBasic,
+		Username: "{{api_user}}",
+		Password: "{{api_pass}}",
+	}); err != nil {
+		t.Fatalf("UpdateCollectionAuth failed: %v", err)
+	}
+	if _, err := srcStore.CreateRequest(col.ID, RequestInput{
+		Name:   "Inherited Endpoint",
+		Method: "GET",
+		URL:    "{{base_url}}/private",
+		Auth:   RequestAuth{Type: AuthTypeInherit},
+	}); err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+	env, err := srcStore.CreateEnvironment("Prod")
+	if err != nil {
+		t.Fatalf("CreateEnvironment failed: %v", err)
+	}
+
+	exportDir := t.TempDir()
+	colExportPath := filepath.Join(exportDir, "auth-api.collection.json")
+	bundleExportPath := filepath.Join(exportDir, "auth-api.bundle.json")
+
+	colDoc, err := srcStore.ExportCollection(col.ID, colExportPath)
+	if err != nil {
+		t.Fatalf("ExportCollection failed: %v", err)
+	}
+	if colDoc.Collection == nil || colDoc.Collection.Auth != (RequestAuth{Type: AuthTypeBasic, Username: "{{api_user}}", Password: "{{api_pass}}"}) {
+		t.Fatalf("exported collection auth mismatch: %+v", colDoc.Collection)
+	}
+	if _, err := srcStore.ExportBundle(col.ID, []string{env.ID}, bundleExportPath); err != nil {
+		t.Fatalf("ExportBundle failed: %v", err)
+	}
+
+	dstStore, _ := newTestStoreWithWorkspace(t)
+
+	// 1. Round-trip collection export.
+	if _, err := dstStore.ImportFile(colExportPath); err != nil {
+		t.Fatalf("ImportFile collection failed: %v", err)
+	}
+	cols, err := dstStore.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections failed: %v", err)
+	}
+	if len(cols) != 1 {
+		t.Fatalf("expected 1 imported collection, got %d", len(cols))
+	}
+	wantColAuth := RequestAuth{Type: AuthTypeBasic, Username: "{{api_user}}", Password: "{{api_pass}}"}
+	if cols[0].Auth != wantColAuth {
+		t.Errorf("imported collection auth mismatch:\n got: %+v\nwant: %+v", cols[0].Auth, wantColAuth)
+	}
+	if len(cols[0].Requests) != 1 || cols[0].Requests[0].Auth.Type != AuthTypeInherit {
+		t.Errorf("expected imported request to preserve inherit auth, got %+v", cols[0].Requests)
+	}
+
+	// 2. Round-trip bundle export.
+	if _, err := dstStore.ImportFile(bundleExportPath); err != nil {
+		t.Fatalf("ImportFile bundle failed: %v", err)
+	}
+	cols, err = dstStore.ListCollections()
+	if err != nil {
+		t.Fatalf("ListCollections after bundle failed: %v", err)
+	}
+	if len(cols) != 2 || cols[1].Auth != wantColAuth {
+		t.Errorf("expected bundle-imported collection to preserve auth %+v, got %+v", wantColAuth, cols)
+	}
+
+	// 3. Legacy native export missing collection.auth defaults to none.
+	legacyPath := filepath.Join(exportDir, "legacy.collection.json")
+	legacyJSON := `{
+		"schemaVersion": 1,
+		"type": "collection",
+		"collection": {
+			"name": "Legacy Export",
+			"requests": [{ "name": "Ping", "method": "GET", "url": "https://a.test" }]
+		}
+	}`
+	if err := os.WriteFile(legacyPath, []byte(legacyJSON), 0o644); err != nil {
+		t.Fatalf("WriteFile legacy export failed: %v", err)
+	}
+	legacyRes, err := dstStore.ImportFile(legacyPath)
+	if err != nil {
+		t.Fatalf("ImportFile legacy export failed: %v", err)
+	}
+	legacyAuth, err := dstStore.GetCollectionAuth(legacyRes.Collection.ID)
+	if err != nil {
+		t.Fatalf("GetCollectionAuth legacy import failed: %v", err)
+	}
+	if legacyAuth.Type != AuthTypeNone {
+		t.Errorf("expected legacy export collection auth to default to %q, got %+v", AuthTypeNone, legacyAuth)
+	}
+
+	// 4. Invalid collection.auth.type ("inherit") is rejected cleanly.
+	invalidPath := filepath.Join(exportDir, "invalid-col-auth.json")
+	invalidJSON := `{
+		"schemaVersion": 1,
+		"type": "collection",
+		"collection": {
+			"name": "Bad Auth Collection",
+			"auth": { "type": "inherit" },
+			"requests": []
+		}
+	}`
+	if err := os.WriteFile(invalidPath, []byte(invalidJSON), 0o644); err != nil {
+		t.Fatalf("WriteFile invalid export failed: %v", err)
+	}
+	if _, err := dstStore.ImportFile(invalidPath); !errors.Is(err, ErrInvalidImportFormat) {
+		t.Errorf("expected ErrInvalidImportFormat for collection auth type inherit, got %v", err)
+	}
+}

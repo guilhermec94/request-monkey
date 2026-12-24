@@ -17,6 +17,87 @@ export interface InterpolatableMultipartField {
   enabled: boolean;
 }
 
+export interface AuthLike {
+  type: string;
+  username: string;
+  password: string;
+  token: string;
+}
+
+export type EffectiveAuthType = "none" | "basic" | "bearer";
+
+export interface EffectiveAuth {
+  type: EffectiveAuthType;
+  username: string;
+  password: string;
+  token: string;
+}
+
+export const EMPTY_EFFECTIVE_AUTH: EffectiveAuth = {
+  type: "none",
+  username: "",
+  password: "",
+  token: "",
+};
+
+/**
+ * Normalizes a collection-level auth object into a supported effective auth mode
+ * ("none", "basic", or "bearer"). Legacy missing/empty or unsupported types default to "none".
+ */
+export function normalizeCollectionAuth(
+  auth: AuthLike | null | undefined
+): EffectiveAuth {
+  if (!auth) {
+    return { ...EMPTY_EFFECTIVE_AUTH };
+  }
+  const normalizedType = auth.type.trim().toLowerCase();
+  if (normalizedType === "basic" || normalizedType === "bearer") {
+    return {
+      type: normalizedType,
+      username: auth.username ?? "",
+      password: auth.password ?? "",
+      token: auth.token ?? "",
+    };
+  }
+  return {
+    type: "none",
+    username: auth.username ?? "",
+    password: auth.password ?? "",
+    token: auth.token ?? "",
+  };
+}
+
+/**
+ * Resolves the effective auth for a request, substituting the owning collection's
+ * auth when requestAuth.type is "inherit". Never mutates inputs.
+ */
+export function resolveEffectiveAuth(
+  requestAuth: AuthLike | null | undefined,
+  collectionAuth?: AuthLike | null
+): EffectiveAuth {
+  if (!requestAuth) {
+    return { ...EMPTY_EFFECTIVE_AUTH };
+  }
+  const normalizedType = requestAuth.type.trim().toLowerCase();
+  if (normalizedType === "inherit") {
+    return normalizeCollectionAuth(collectionAuth);
+  }
+  if (normalizedType === "basic" || normalizedType === "bearer") {
+    return {
+      type: normalizedType,
+      username: requestAuth.username ?? "",
+      password: requestAuth.password ?? "",
+      token: requestAuth.token ?? "",
+    };
+  }
+  return {
+    type: "none",
+    username: requestAuth.username ?? "",
+    password: requestAuth.password ?? "",
+    token: requestAuth.token ?? "",
+  };
+}
+
 export interface InterpolatableRequestDraft {
   url: string;
   params: ReadonlyArray<InterpolatableKeyValue>;
@@ -25,12 +106,7 @@ export interface InterpolatableRequestDraft {
   rawBody: string;
   formFields: ReadonlyArray<InterpolatableKeyValue>;
   multipartFields: ReadonlyArray<InterpolatableMultipartField>;
-  auth: {
-    type: string;
-    username: string;
-    password: string;
-    token: string;
-  };
+  auth: AuthLike;
 }
 
 export type VariableResolutionStatus = "resolved" | "dynamic" | "unresolved";
@@ -375,12 +451,14 @@ export function buildEnabledVariableSet(
 
 /**
  * Finds all unique {{var_name}} placeholders referenced by active fields in the draft
- * that cannot be resolved by built-in dynamic variables or the active environment's
- * enabled variables. Never mutates the draft.
+ * (including inherited collection auth when draft.auth.type === "inherit") that cannot
+ * be resolved by built-in dynamic variables or the active environment's enabled variables.
+ * Never mutates the draft.
  */
 export function findUnresolvedVariables(
   draft: InterpolatableRequestDraft,
-  activeVariables: ReadonlyArray<VariableEntry> | null | undefined
+  activeVariables: ReadonlyArray<VariableEntry> | null | undefined,
+  collectionAuth?: AuthLike | null
 ): string[] {
   const enabledVars = buildEnabledVariableSet(activeVariables);
   const unresolved: string[] = [];
@@ -434,12 +512,12 @@ export function findUnresolvedVariables(
     }
   }
 
-  const authType = draft.auth.type.trim().toLowerCase();
-  if (authType === "basic") {
-    scan(draft.auth.username);
-    scan(draft.auth.password);
-  } else if (authType === "bearer") {
-    scan(draft.auth.token);
+  const effectiveAuth = resolveEffectiveAuth(draft.auth, collectionAuth);
+  if (effectiveAuth.type === "basic") {
+    scan(effectiveAuth.username);
+    scan(effectiveAuth.password);
+  } else if (effectiveAuth.type === "bearer") {
+    scan(effectiveAuth.token);
   }
 
   return unresolved;

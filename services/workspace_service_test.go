@@ -588,12 +588,16 @@ func TestWorkspaceService_ImportPostmanCollectionV21(t *testing.T) {
 		t.Fatalf("unexpected imported collection in sidebar list: %+v", cols)
 	}
 
+	if cols[0].Auth != (HTTPAuth{Type: storage.AuthTypeBearer, Token: "tok-1"}) {
+		t.Fatalf("expected collection-level bearer auth, got %+v", cols[0].Auth)
+	}
+
 	req, err := svc.GetRequest(cols[0].ID, cols[0].Folders[0].Requests[0].ID)
 	if err != nil {
 		t.Fatalf("GetRequest failed: %v", err)
 	}
-	if req.Auth.Type != "bearer" || req.Auth.Token != "tok-1" {
-		t.Fatalf("expected inherited bearer auth on request, got %+v", req.Auth)
+	if req.Auth.Type != storage.AuthTypeInherit {
+		t.Fatalf("expected request inside folder without auth override to use inherit auth, got %+v", req.Auth)
 	}
 
 	envs, err := svc.ListEnvironments()
@@ -921,5 +925,52 @@ func TestWorkspaceService_MoveRequest(t *testing.T) {
 	}
 	if usersCol.Folders[0].RequestCount != 0 || usersCol.Folders[0].Folders[0].RequestCount != 0 {
 		t.Fatalf("expected 0 requests in folders after moving back to root, got %+v", usersCol.Folders)
+	}
+}
+
+func TestWorkspaceService_CollectionAuthPersistence(t *testing.T) {
+	svc, configPath := newTestWorkspaceService(t)
+	wsDir := t.TempDir()
+	if _, err := svc.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	col, err := svc.CreateCollection("Core API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	if col.Auth.Type != storage.AuthTypeNone {
+		t.Fatalf("expected default collection auth none, got %+v", col.Auth)
+	}
+
+	updated, err := svc.UpdateCollectionAuth(col.ID, HTTPAuth{
+		Type:  storage.AuthTypeBearer,
+		Token: "{{core_token}}",
+	})
+	if err != nil {
+		t.Fatalf("UpdateCollectionAuth failed: %v", err)
+	}
+	if updated.Auth != (HTTPAuth{Type: storage.AuthTypeBearer, Token: "{{core_token}}"}) {
+		t.Fatalf("unexpected updated collection auth: %+v", updated.Auth)
+	}
+
+	// Rejects "inherit" at collection level.
+	if _, err := svc.UpdateCollectionAuth(col.ID, HTTPAuth{Type: storage.AuthTypeInherit}); err == nil {
+		t.Fatalf("expected error when setting collection auth to inherit")
+	}
+
+	// Reload via fresh service and check both GetWorkspaceState and ListCollections.
+	reloadedStore, err := storage.NewStore(configPath)
+	if err != nil {
+		t.Fatalf("storage.NewStore reload failed: %v", err)
+	}
+	reloadedSvc := NewWorkspaceService(reloadedStore)
+
+	state, err := reloadedSvc.GetWorkspaceState()
+	if err != nil {
+		t.Fatalf("GetWorkspaceState failed: %v", err)
+	}
+	if len(state.Collections) != 1 || state.Collections[0].Auth != (HTTPAuth{Type: storage.AuthTypeBearer, Token: "{{core_token}}"}) {
+		t.Fatalf("expected persisted collection auth in WorkspaceState, got %+v", state.Collections)
 	}
 }

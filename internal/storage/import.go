@@ -290,6 +290,9 @@ func validateImportedCollection(col Collection) error {
 	if colName == "" {
 		return fmt.Errorf("%w: collection name is required", ErrInvalidImportFormat)
 	}
+	if _, err := validateAndNormalizeCollectionAuth(col.Auth); err != nil {
+		return fmt.Errorf("%w: collection %q has %v", ErrInvalidImportFormat, colName, err)
+	}
 	for i, req := range col.Requests {
 		if strings.TrimSpace(req.Name) == "" {
 			return fmt.Errorf("%w: request #%d in collection %q is missing a name", ErrInvalidImportFormat, i+1, colName)
@@ -370,6 +373,7 @@ func prepareImportedCollection(
 		SchemaVersion: SchemaVersion,
 		ID:            colID,
 		Name:          resolvedName,
+		Auth:          normalizeCollectionAuth(raw.Auth),
 		Folders:       folders,
 		Requests:      requests,
 		CreatedAt:     timestamp,

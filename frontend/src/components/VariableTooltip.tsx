@@ -128,7 +128,7 @@ export function VariableTooltip({ resolution, anchor }: VariableTooltipProps) {
         borderColor: "var(--tooltip-border)",
         boxShadow: "var(--tooltip-shadow)",
       }}
-      className="pointer-events-none fixed z-50 max-w-xs rounded-md border px-2.5 py-2 text-xs backdrop-blur-sm"
+      className="pointer-events-none fixed z-[60] max-w-xs rounded-md border px-2.5 py-2 text-xs backdrop-blur-sm"
     >
       <div className="flex items-center justify-between gap-2">
         <code

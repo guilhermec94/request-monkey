@@ -41,12 +41,13 @@ type HTTPAuth struct {
 
 // HTTPRequest is the frontend-facing payload for executing an HTTP request.
 type HTTPRequest struct {
-	Method  string     `json:"method"`
-	URL     string     `json:"url"`
-	Params  []KeyValue `json:"params"`
-	Headers []KeyValue `json:"headers"`
-	Body    HTTPBody   `json:"body"`
-	Auth    HTTPAuth   `json:"auth"`
+	Method       string     `json:"method"`
+	URL          string     `json:"url"`
+	Params       []KeyValue `json:"params"`
+	Headers      []KeyValue `json:"headers"`
+	Body         HTTPBody   `json:"body"`
+	Auth         HTTPAuth   `json:"auth"`
+	CollectionID string     `json:"collectionId,omitempty"`
 }
 
 // HTTPResponse is the frontend-facing result of an HTTP request.

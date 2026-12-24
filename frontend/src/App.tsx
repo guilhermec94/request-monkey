@@ -15,6 +15,7 @@ import {
   type EnvironmentInput,
   type ExportResult,
   type FolderSummary,
+  type HTTPAuth,
   type HTTPResponse,
   type SaveRequestInput,
   type SavedRequest,
@@ -22,7 +23,10 @@ import {
   type WorkspaceState,
 } from "../bindings/github.com/guilhermec94/request-monkey/services";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { EnvironmentManagerModal } from "./components/EnvironmentManagerModal";
+import {
+  EnvironmentManagerModal,
+  type ManagerModalSection,
+} from "./components/EnvironmentManagerModal";
 import {
   ExportModal,
   type ExportModalInitialTarget,
@@ -229,7 +233,15 @@ function App() {
   const [pendingDiscardAction, setPendingDiscardAction] =
     useState<PendingDiscardAction | null>(null);
 
-  const [environmentModalOpen, setEnvironmentModalOpen] = useState(false);
+  const [managerModalState, setManagerModalState] = useState<{
+    open: boolean;
+    section: ManagerModalSection;
+    collectionId: string | null;
+  }>({
+    open: false,
+    section: "environments",
+    collectionId: null,
+  });
   const [isUpdatingActiveEnvironment, setIsUpdatingActiveEnvironment] =
     useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
@@ -314,8 +326,17 @@ function App() {
     [collections, activeSavedRef]
   );
 
+  const activeCollection = useMemo(
+    () =>
+      activeSavedRef
+        ? collections.find((c) => c.id === activeSavedRef.collectionId) ?? null
+        : null,
+    [collections, activeSavedRef]
+  );
+
   const activeCollectionName = activeSavedRef
     ? activeRequestLocation?.collectionName ??
+      activeCollection?.name ??
       collectionNameById.get(activeSavedRef.collectionId) ??
       null
     : null;
@@ -479,8 +500,13 @@ function App() {
   );
 
   const unresolvedVariables = useMemo(
-    () => findUnresolvedVariables(activeTab.draft, activeEnvironment?.variables),
-    [activeTab.draft, activeEnvironment]
+    () =>
+      findUnresolvedVariables(
+        activeTab.draft,
+        activeEnvironment?.variables,
+        activeCollection?.auth
+      ),
+    [activeTab.draft, activeEnvironment, activeCollection]
   );
 
   const workspacePromptOpen =
@@ -497,9 +523,32 @@ function App() {
     pendingDeleteFolder !== null ||
     pendingDeleteRequest !== null ||
     pendingDiscardAction !== null ||
-    environmentModalOpen ||
+    managerModalState.open ||
     exportModalOpen ||
     importModalState !== null;
+
+  function openManageEnvironments() {
+    setManagerModalState({
+      open: true,
+      section: "environments",
+      collectionId: null,
+    });
+  }
+
+  function openManageCollectionAuth(collectionId?: string | null) {
+    setManagerModalState({
+      open: true,
+      section: "collection-auth",
+      collectionId: collectionId ?? null,
+    });
+  }
+
+  function closeManagerModal() {
+    setManagerModalState((prev) => ({
+      ...prev,
+      open: false,
+    }));
+  }
 
   useEffect(() => {
     applyThemeToDocument(theme);
@@ -1040,6 +1089,18 @@ function App() {
     await refreshEnvironments();
   }
 
+  async function handleUpdateCollectionAuth(
+    collectionId: string,
+    auth: HTTPAuth
+  ): Promise<CollectionSummary> {
+    const updated = await WorkspaceService.UpdateCollectionAuth(
+      collectionId,
+      auth
+    );
+    await refreshCollections();
+    return updated;
+  }
+
   async function performSelectWorkspace() {
     if (isPickingWorkspace) {
       return;
@@ -1345,7 +1406,7 @@ function App() {
             multipartFields: [],
           },
           auth: {
-            type: "none",
+            type: "inherit",
             username: "",
             password: "",
             token: "",
@@ -1688,7 +1749,7 @@ function App() {
 
     try {
       const result = await HTTPService.SendRequest(
-        toHTTPRequestPayload(targetTab.draft)
+        toHTTPRequestPayload(targetTab.draft, targetTab.savedRef?.collectionId)
       );
       if (activeHttpRunIdRef.current === runId) {
         updateTabById(targetTabId, (tab) => ({
@@ -2042,11 +2103,11 @@ function App() {
             <button
               type="button"
               disabled={!workspaceReady}
-              onClick={() => setEnvironmentModalOpen(true)}
+              onClick={openManageEnvironments}
               title={
                 workspaceReady
-                  ? "Manage environments and variables"
-                  : "Select a workspace folder to manage environments"
+                  ? "Manage environments and collection authentication"
+                  : "Select a workspace folder to manage workspace settings"
               }
               className="cursor-pointer rounded border border-line-strong bg-elevated/70 px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -2197,6 +2258,7 @@ function App() {
             activeSubTab={activeTab.activeSubTab}
             onChangeActiveSubTab={updateActiveSubTab}
             activeCollectionName={activeCollectionName}
+            activeCollectionAuth={activeCollection?.auth ?? null}
             activeFolderNames={activeFolderNames}
             activeRequestName={activeSavedRef?.name ?? null}
             isSavedRequest={activeSavedRef !== null}
@@ -2221,7 +2283,10 @@ function App() {
             variableContext={variableContext}
             unresolvedVariables={unresolvedVariables}
             canManageEnvironments={workspaceReady}
-            onOpenEnvironments={() => setEnvironmentModalOpen(true)}
+            onOpenEnvironments={openManageEnvironments}
+            onOpenCollectionAuth={() =>
+              openManageCollectionAuth(activeSavedRef?.collectionId ?? null)
+            }
             isLoading={activeTab.isLoading}
             onSend={() => void handleSend()}
             onCancel={handleCancel}
@@ -2336,23 +2401,28 @@ function App() {
       />
 
       <EnvironmentManagerModal
-        open={environmentModalOpen}
+        open={managerModalState.open}
+        initialSection={managerModalState.section}
+        initialCollectionId={managerModalState.collectionId}
         workspaceReady={workspaceReady}
         environments={environments}
         activeEnvironmentId={activeEnvironmentId}
+        collections={collections}
+        variableContext={variableContext}
         onCreateEnvironment={handleCreateEnvironment}
         onRenameEnvironment={handleRenameEnvironment}
         onUpdateEnvironment={handleUpdateEnvironment}
         onDeleteEnvironment={handleDeleteEnvironment}
         onSelectActiveEnvironment={handleSelectActiveEnvironment}
+        onUpdateCollectionAuth={handleUpdateCollectionAuth}
         onRequestExportEnvironment={(environmentId) => {
-          setEnvironmentModalOpen(false);
+          closeManagerModal();
           void handleOpenExportModal({
             mode: "environment",
             environmentId,
           });
         }}
-        onClose={() => setEnvironmentModalOpen(false)}
+        onClose={closeManagerModal}
       />
 
       <ExportModal

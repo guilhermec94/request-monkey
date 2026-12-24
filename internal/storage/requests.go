@@ -529,9 +529,9 @@ func normalizeRequestBody(body RequestBody) RequestBody {
 }
 
 func normalizeRequestAuth(auth RequestAuth) RequestAuth {
-	authType := strings.TrimSpace(auth.Type)
+	authType := strings.ToLower(strings.TrimSpace(auth.Type))
 	if authType == "" {
-		authType = "none"
+		authType = AuthTypeNone
 	}
 	return RequestAuth{
 		Type:     authType,

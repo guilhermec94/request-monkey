@@ -27,6 +27,14 @@ const (
 	ImportFormatPostmanEnvironment = "postman-environment"
 )
 
+// Supported authentication types for collections and saved requests.
+const (
+	AuthTypeNone    = "none"
+	AuthTypeBasic   = "basic"
+	AuthTypeBearer  = "bearer"
+	AuthTypeInherit = "inherit"
+)
+
 // Workspace availability statuses returned by GetWorkspaceState and SelectWorkspace.
 const (
 	WorkspaceStatusReady        = "ready"
@@ -42,6 +50,7 @@ var (
 	ErrCollectionNotFound       = errors.New("collection not found")
 	ErrInvalidCollectionName    = errors.New("collection name is required")
 	ErrInvalidCollectionID      = errors.New("invalid collection id")
+	ErrInvalidAuthType          = errors.New("invalid auth type")
 	ErrRequestNotFound          = errors.New("request not found")
 	ErrInvalidRequestName       = errors.New("request name is required")
 	ErrInvalidRequestID         = errors.New("invalid request id")
@@ -154,6 +163,7 @@ type Collection struct {
 	SchemaVersion int            `json:"schemaVersion"`
 	ID            string         `json:"id"`
 	Name          string         `json:"name"`
+	Auth          RequestAuth    `json:"auth"`
 	Folders       []Folder       `json:"folders"`
 	Requests      []SavedRequest `json:"requests"`
 	CreatedAt     string         `json:"createdAt"`

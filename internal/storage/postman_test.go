@@ -580,6 +580,31 @@ func TestImportFile_PostmanV21AuthInheritanceAndCollectionVariables(t *testing.T
       ]
     },
     {
+      "name": "Transparent Folder",
+      "item": [
+        {
+          "name": "Nested Inherits Collection Auth",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/nested/inherit"
+          }
+        }
+      ]
+    },
+    {
+      "name": "NoAuth Folder",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "Folder Explicit NoAuth",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/public/folder"
+          }
+        }
+      ]
+    },
+    {
       "name": "Unsupported Auth Folder",
       "auth": { "type": "apikey" },
       "item": [
@@ -604,7 +629,7 @@ func TestImportFile_PostmanV21AuthInheritanceAndCollectionVariables(t *testing.T
 	if res1.Type != ExportTypeBundle || res1.SourceFormat != ImportFormatPostmanV21 {
 		t.Fatalf("expected bundle/postman-v2.1 result, got type=%q source=%q", res1.Type, res1.SourceFormat)
 	}
-	if res1.Collection == nil || res1.Collection.Name != "My First Collection" || res1.Collection.RequestCount != 6 {
+	if res1.Collection == nil || res1.Collection.Name != "My First Collection" || res1.Collection.RequestCount != 8 {
 		t.Fatalf("unexpected collection summary: %+v", res1.Collection)
 	}
 	if len(res1.Environments) != 1 || res1.Environments[0].Name != "My First Collection" || res1.Environments[0].VariableCount != 3 || res1.Environments[0].Renamed {
@@ -619,14 +644,18 @@ func TestImportFile_PostmanV21AuthInheritanceAndCollectionVariables(t *testing.T
 		t.Fatalf("ListCollections failed: %v", err)
 	}
 	col := cols[0]
-	if len(col.Requests) != 3 || len(col.Folders) != 2 {
-		t.Fatalf("expected 3 root requests and 2 folders, got %d root requests, %d folders", len(col.Requests), len(col.Folders))
+	wantCollectionAuth := RequestAuth{Type: AuthTypeBasic, Username: "root-user", Password: "root-pass"}
+	if col.Auth != wantCollectionAuth {
+		t.Fatalf("collection auth mismatch:\n got: %+v\nwant: %+v", col.Auth, wantCollectionAuth)
+	}
+	if len(col.Requests) != 3 || len(col.Folders) != 4 {
+		t.Fatalf("expected 3 root requests and 4 folders, got %d root requests, %d folders", len(col.Requests), len(col.Folders))
 	}
 
 	wantRootAuth := []RequestAuth{
-		{Type: "basic", Username: "root-user", Password: "root-pass"},
-		{Type: "basic", Username: "root-user", Password: "root-pass"},
-		{Type: "none"},
+		{Type: AuthTypeInherit},
+		{Type: AuthTypeInherit},
+		{Type: AuthTypeNone},
 	}
 	for i, want := range wantRootAuth {
 		if col.Requests[i].Auth != want {
@@ -638,18 +667,34 @@ func TestImportFile_PostmanV21AuthInheritanceAndCollectionVariables(t *testing.T
 	if bearerFolder.Name != "Bearer Folder" || len(bearerFolder.Requests) != 2 {
 		t.Fatalf("expected Bearer Folder with 2 requests, got %+v", bearerFolder)
 	}
-	if bearerFolder.Requests[0].Auth != (RequestAuth{Type: "bearer", Token: "folder-token"}) {
+	if bearerFolder.Requests[0].Auth != (RequestAuth{Type: AuthTypeBearer, Token: "folder-token"}) {
 		t.Errorf("folder request[0] auth mismatch: got %+v", bearerFolder.Requests[0].Auth)
 	}
-	if bearerFolder.Requests[1].Auth != (RequestAuth{Type: "basic", Username: "req-user", Password: "req-pass"}) {
+	if bearerFolder.Requests[1].Auth != (RequestAuth{Type: AuthTypeBasic, Username: "req-user", Password: "req-pass"}) {
 		t.Errorf("folder request[1] auth mismatch: got %+v", bearerFolder.Requests[1].Auth)
 	}
 
-	unsupportedFolder := col.Folders[1]
+	transparentFolder := col.Folders[1]
+	if transparentFolder.Name != "Transparent Folder" || len(transparentFolder.Requests) != 1 {
+		t.Fatalf("expected Transparent Folder with 1 request, got %+v", transparentFolder)
+	}
+	if transparentFolder.Requests[0].Auth != (RequestAuth{Type: AuthTypeInherit}) {
+		t.Errorf("expected request in folder without auth override to inherit from collection, got %+v", transparentFolder.Requests[0].Auth)
+	}
+
+	noAuthFolder := col.Folders[2]
+	if noAuthFolder.Name != "NoAuth Folder" || len(noAuthFolder.Requests) != 1 {
+		t.Fatalf("expected NoAuth Folder with 1 request, got %+v", noAuthFolder)
+	}
+	if noAuthFolder.Requests[0].Auth != (RequestAuth{Type: AuthTypeNone}) {
+		t.Errorf("expected request in noauth folder to be none (not inherit), got %+v", noAuthFolder.Requests[0].Auth)
+	}
+
+	unsupportedFolder := col.Folders[3]
 	if unsupportedFolder.Name != "Unsupported Auth Folder" || len(unsupportedFolder.Requests) != 1 {
 		t.Fatalf("expected Unsupported Auth Folder with 1 request, got %+v", unsupportedFolder)
 	}
-	if unsupportedFolder.Requests[0].Auth != (RequestAuth{Type: "none"}) {
+	if unsupportedFolder.Requests[0].Auth != (RequestAuth{Type: AuthTypeNone}) {
 		t.Errorf("expected unsupported folder request auth to be none, got %+v", unsupportedFolder.Requests[0].Auth)
 	}
 

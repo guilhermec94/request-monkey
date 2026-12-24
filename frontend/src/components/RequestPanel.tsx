@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import type {
+  HTTPAuth,
   HTTPRequest,
   KeyValue,
   MultipartField,
@@ -25,7 +26,10 @@ import {
   type MultipartRow,
 } from "./MultipartTable";
 import { VariableInput } from "./VariableInput";
-import type { VariableResolutionContext } from "../utils/interpolation";
+import {
+  resolveEffectiveAuth,
+  type VariableResolutionContext,
+} from "../utils/interpolation";
 import type { RequestSubTab } from "../utils/requestTabs";
 import type { ThemeMode } from "../utils/theme";
 
@@ -97,8 +101,11 @@ function toMultipartPayload(rows: MultipartRow[]): MultipartField[] {
   }));
 }
 
-export function toHTTPRequestPayload(draft: RequestDraft): HTTPRequest {
-  return {
+export function toHTTPRequestPayload(
+  draft: RequestDraft,
+  collectionId?: string
+): HTTPRequest {
+  const payload: HTTPRequest = {
     method: draft.method,
     url: draft.url,
     params: toKeyValuePayload(draft.params),
@@ -112,6 +119,10 @@ export function toHTTPRequestPayload(draft: RequestDraft): HTTPRequest {
     },
     auth: draft.auth,
   };
+  if (collectionId) {
+    payload.collectionId = collectionId;
+  }
+  return payload;
 }
 
 export function toSaveRequestInput(
@@ -120,7 +131,18 @@ export function toSaveRequestInput(
 ): SaveRequestInput {
   return {
     name,
-    ...toHTTPRequestPayload(draft),
+    method: draft.method,
+    url: draft.url,
+    params: toKeyValuePayload(draft.params),
+    headers: toKeyValuePayload(draft.headers),
+    body: {
+      mode: draft.bodyMode,
+      rawType: draft.rawType,
+      raw: draft.rawBody,
+      formFields: toKeyValuePayload(draft.formFields),
+      multipartFields: toMultipartPayload(draft.multipartFields),
+    },
+    auth: draft.auth,
   };
 }
 
@@ -260,6 +282,7 @@ interface RequestPanelProps {
   activeSubTab: RequestSubTab;
   onChangeActiveSubTab: (tab: RequestSubTab) => void;
   activeCollectionName: string | null;
+  activeCollectionAuth?: HTTPAuth | null;
   activeFolderNames?: ReadonlyArray<string>;
   activeRequestName: string | null;
   isSavedRequest: boolean;
@@ -278,6 +301,7 @@ interface RequestPanelProps {
   unresolvedVariables: string[];
   canManageEnvironments: boolean;
   onOpenEnvironments: () => void;
+  onOpenCollectionAuth?: () => void;
   isLoading: boolean;
   onSend: () => void;
   onCancel: () => void;
@@ -291,6 +315,7 @@ export function RequestPanel({
   activeSubTab,
   onChangeActiveSubTab,
   activeCollectionName,
+  activeCollectionAuth = null,
   activeFolderNames = [],
   activeRequestName,
   isSavedRequest,
@@ -309,6 +334,7 @@ export function RequestPanel({
   unresolvedVariables,
   canManageEnvironments,
   onOpenEnvironments,
+  onOpenCollectionAuth,
   isLoading,
   onSend,
   onCancel,
@@ -331,6 +357,7 @@ export function RequestPanel({
   const hasManualAuthorization = draft.headers.some(
     (h) => h.enabled && h.key.trim().toLowerCase() === "authorization"
   );
+  const effectiveAuth = resolveEffectiveAuth(draft.auth, activeCollectionAuth);
   const autoContentType = getDefaultContentType(draft.bodyMode, draft.rawType);
 
   const canTriggerSave = isSavedRequest
@@ -669,7 +696,7 @@ export function RequestPanel({
             }`}
           >
             <span>Auth</span>
-            {draft.auth.type !== "none" && (
+            {effectiveAuth.type !== "none" && (
               <span
                 aria-label="Auth active"
                 className="h-1.5 w-1.5 rounded-full bg-blue-500 dark:bg-blue-400"
@@ -707,6 +734,10 @@ export function RequestPanel({
               onChange={(auth) => onChange((prev) => ({ ...prev, auth }))}
               hasManualAuthorization={hasManualAuthorization}
               variableContext={variableContext}
+              canInherit={isSavedRequest}
+              collectionName={activeCollectionName}
+              collectionAuth={activeCollectionAuth}
+              onConfigureCollectionAuth={onOpenCollectionAuth}
             />
           ) : (
             <div className="flex h-full flex-col">

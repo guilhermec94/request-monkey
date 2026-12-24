@@ -49,6 +49,7 @@ func (s *Store) CreateCollection(name string) (Collection, error) {
 		SchemaVersion: SchemaVersion,
 		ID:            id,
 		Name:          trimmedName,
+		Auth:          RequestAuth{Type: AuthTypeNone},
 		Folders:       make([]Folder, 0),
 		Requests:      make([]SavedRequest, 0),
 		CreatedAt:     timestamp,
@@ -135,6 +136,89 @@ func (s *Store) DeleteCollection(id string) error {
 	return nil
 }
 
+// GetCollectionAuth loads and returns a collection's persisted authentication configuration.
+func (s *Store) GetCollectionAuth(collectionID string) (RequestAuth, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := validateID(collectionID, ErrInvalidCollectionID); err != nil {
+		return RequestAuth{}, err
+	}
+
+	wsPath, err := s.activeWorkspaceLocked()
+	if err != nil {
+		return RequestAuth{}, err
+	}
+
+	col, _, err := loadCollectionLocked(wsPath, collectionID)
+	if err != nil {
+		return RequestAuth{}, err
+	}
+
+	return col.Auth, nil
+}
+
+// UpdateCollectionAuth updates a collection's authentication configuration and persists it atomically.
+func (s *Store) UpdateCollectionAuth(collectionID string, auth RequestAuth) (Collection, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if err := validateID(collectionID, ErrInvalidCollectionID); err != nil {
+		return Collection{}, err
+	}
+
+	normalizedAuth, err := validateAndNormalizeCollectionAuth(auth)
+	if err != nil {
+		return Collection{}, err
+	}
+
+	wsPath, err := s.activeWorkspaceLocked()
+	if err != nil {
+		return Collection{}, err
+	}
+
+	col, filePath, err := loadCollectionLocked(wsPath, collectionID)
+	if err != nil {
+		return Collection{}, err
+	}
+
+	col.Auth = normalizedAuth
+	col.UpdatedAt = s.now().UTC().Format(time.RFC3339)
+
+	if err := writeJSONAtomic(filePath, col); err != nil {
+		return Collection{}, fmt.Errorf("failed to update collection auth: %w", err)
+	}
+
+	return col, nil
+}
+
+func validateAndNormalizeCollectionAuth(auth RequestAuth) (RequestAuth, error) {
+	authType := strings.ToLower(strings.TrimSpace(auth.Type))
+	switch authType {
+	case "", AuthTypeNone:
+		authType = AuthTypeNone
+	case AuthTypeBasic, AuthTypeBearer:
+		// Supported collection auth types.
+	default:
+		return RequestAuth{}, fmt.Errorf("%w: %q (expected \"none\", \"basic\", or \"bearer\")", ErrInvalidAuthType, auth.Type)
+	}
+
+	return RequestAuth{
+		Type:     authType,
+		Username: auth.Username,
+		Password: auth.Password,
+		Token:    auth.Token,
+	}, nil
+}
+
+func normalizeCollectionAuth(auth RequestAuth) RequestAuth {
+	normalized, err := validateAndNormalizeCollectionAuth(auth)
+	if err != nil {
+		return RequestAuth{Type: AuthTypeNone}
+	}
+	return normalized
+}
+
 func (s *Store) listCollectionsLocked(wsPath string) ([]Collection, error) {
 	collectionsDir := filepath.Join(wsPath, CollectionsDirName)
 	entries, err := os.ReadDir(collectionsDir)
@@ -197,6 +281,7 @@ func readCollectionFile(path string) (Collection, error) {
 	if err := validateLoadedFolders(col.Folders); err != nil {
 		return Collection{}, fmt.Errorf("collection file %q has invalid folder id: %w", filepath.Base(path), err)
 	}
+	col.Auth = normalizeCollectionAuth(col.Auth)
 	col.Folders = normalizeFolders(col.Folders)
 	if col.Requests == nil {
 		col.Requests = make([]SavedRequest, 0)

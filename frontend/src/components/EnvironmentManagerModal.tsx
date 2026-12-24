@@ -1,22 +1,41 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
+  CollectionSummary,
   Environment,
   EnvironmentInput,
+  HTTPAuth,
   KeyValue,
 } from "../../bindings/github.com/guilhermec94/request-monkey/services";
+import {
+  COLLECTION_AUTH_TYPES,
+  type CollectionAuthType,
+} from "./AuthEditor";
 import { ConfirmDialog } from "./ConfirmDialog";
 import {
   KeyValueTable,
   createKeyValueRow,
   type KeyValueRow,
 } from "./KeyValueTable";
+import { VariableInput } from "./VariableInput";
 import { extractErrorMessage } from "../utils/errors";
+import {
+  EMPTY_EFFECTIVE_AUTH,
+  normalizeCollectionAuth,
+  type EffectiveAuth,
+  type VariableResolutionContext,
+} from "../utils/interpolation";
+
+export type ManagerModalSection = "environments" | "collection-auth";
 
 interface EnvironmentManagerModalProps {
   open: boolean;
+  initialSection?: ManagerModalSection;
+  initialCollectionId?: string | null;
   workspaceReady: boolean;
   environments: Environment[];
   activeEnvironmentId: string;
+  collections: CollectionSummary[];
+  variableContext: VariableResolutionContext;
   onCreateEnvironment: (name: string) => Promise<Environment>;
   onRenameEnvironment: (id: string, name: string) => Promise<Environment>;
   onUpdateEnvironment: (
@@ -25,13 +44,19 @@ interface EnvironmentManagerModalProps {
   ) => Promise<Environment>;
   onDeleteEnvironment: (id: string) => Promise<void>;
   onSelectActiveEnvironment: (id: string) => Promise<void>;
+  onUpdateCollectionAuth: (
+    collectionId: string,
+    auth: HTTPAuth
+  ) => Promise<CollectionSummary>;
   onRequestExportEnvironment: (id: string) => void;
   onClose: () => void;
 }
 
 type PendingDiscard =
   | { type: "close" }
-  | { type: "select"; environmentId: string };
+  | { type: "select-env"; environmentId: string }
+  | { type: "select-collection"; collectionId: string }
+  | { type: "switch-section"; section: ManagerModalSection };
 
 function variablesToRows(variables: KeyValue[] | null | undefined): KeyValueRow[] {
   return (variables ?? []).map((item) =>
@@ -62,19 +87,62 @@ function serializeEnvironmentDraft(name: string, rows: KeyValueRow[]): string {
   });
 }
 
+function serializeCollectionAuthDraft(auth: EffectiveAuth): string {
+  return JSON.stringify({
+    type: auth.type,
+    username: auth.username,
+    password: auth.password,
+    token: auth.token,
+  });
+}
+
+function getCollectionAuthListBadge(type: CollectionAuthType): {
+  label: string;
+  className: string;
+} {
+  switch (type) {
+    case "basic":
+      return {
+        label: "Basic",
+        className:
+          "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300",
+      };
+    case "bearer":
+      return {
+        label: "Bearer",
+        className:
+          "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+      };
+    case "none":
+      return {
+        label: "None",
+        className: "border-line bg-surface-subtle text-ink-muted",
+      };
+  }
+}
+
 export function EnvironmentManagerModal({
   open,
+  initialSection = "environments",
+  initialCollectionId = null,
   workspaceReady,
   environments,
   activeEnvironmentId,
+  collections,
+  variableContext,
   onCreateEnvironment,
   onRenameEnvironment,
   onUpdateEnvironment,
   onDeleteEnvironment,
   onSelectActiveEnvironment,
+  onUpdateCollectionAuth,
   onRequestExportEnvironment,
   onClose,
 }: EnvironmentManagerModalProps) {
+  const [activeSection, setActiveSection] =
+    useState<ManagerModalSection>(initialSection);
+
+  // Environments state
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [draftRows, setDraftRows] = useState<KeyValueRow[]>([]);
@@ -92,6 +160,21 @@ export function EnvironmentManagerModal({
   const [isUpdatingActive, setIsUpdatingActive] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Environment | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Collection Auth state
+  const [selectedCollectionId, setSelectedCollectionId] = useState<
+    string | null
+  >(null);
+  const [draftCollectionAuth, setDraftCollectionAuth] = useState<EffectiveAuth>(
+    () => ({ ...EMPTY_EFFECTIVE_AUTH })
+  );
+  const [collectionAuthBaseline, setCollectionAuthBaseline] = useState("");
+  const [collectionAuthSavedNotice, setCollectionAuthSavedNotice] =
+    useState(false);
+  const [isSavingCollectionAuth, setIsSavingCollectionAuth] = useState(false);
+  const [showCollectionPassword, setShowCollectionPassword] = useState(false);
+
+  // Shared modal state
   const [pendingDiscard, setPendingDiscard] = useState<PendingDiscard | null>(
     null
   );
@@ -104,12 +187,36 @@ export function EnvironmentManagerModal({
     [environments, selectedId]
   );
 
+  const selectedCollection = useMemo(
+    () => collections.find((col) => col.id === selectedCollectionId) ?? null,
+    [collections, selectedCollectionId]
+  );
+
   const currentSnapshot = useMemo(
     () => serializeEnvironmentDraft(draftName, draftRows),
     [draftName, draftRows]
   );
-  const isDirty = selectedEnvironment !== null && currentSnapshot !== baselineSnapshot;
-  const busy = isCreating || isRenaming || isSaving || isDeleting || isUpdatingActive;
+  const isEnvDirty =
+    selectedEnvironment !== null && currentSnapshot !== baselineSnapshot;
+
+  const currentCollectionAuthSnapshot = useMemo(
+    () => serializeCollectionAuthDraft(draftCollectionAuth),
+    [draftCollectionAuth]
+  );
+  const isCollectionAuthDirty =
+    selectedCollection !== null &&
+    currentCollectionAuthSnapshot !== collectionAuthBaseline;
+
+  const isActiveSectionDirty =
+    activeSection === "environments" ? isEnvDirty : isCollectionAuthDirty;
+
+  const busy =
+    isCreating ||
+    isRenaming ||
+    isSaving ||
+    isDeleting ||
+    isUpdatingActive ||
+    isSavingCollectionAuth;
 
   const loadEnvironmentIntoEditor = useCallback((env: Environment | null) => {
     if (!env) {
@@ -128,9 +235,29 @@ export function EnvironmentManagerModal({
     setSavedNotice(false);
   }, []);
 
-  // Initialize selection when modal opens.
+  const loadCollectionIntoEditor = useCallback(
+    (col: CollectionSummary | null) => {
+      setShowCollectionPassword(false);
+      if (!col) {
+        setSelectedCollectionId(null);
+        setDraftCollectionAuth({ ...EMPTY_EFFECTIVE_AUTH });
+        setCollectionAuthBaseline("");
+        setCollectionAuthSavedNotice(false);
+        return;
+      }
+      const normalized = normalizeCollectionAuth(col.auth);
+      setSelectedCollectionId(col.id);
+      setDraftCollectionAuth(normalized);
+      setCollectionAuthBaseline(serializeCollectionAuthDraft(normalized));
+      setCollectionAuthSavedNotice(false);
+    },
+    []
+  );
+
+  // Initialize selection and active section when modal opens.
   useEffect(() => {
     if (open && !wasOpenRef.current) {
+      setActiveSection(initialSection);
       setError(null);
       setNewEnvName("");
       setRenamingId(null);
@@ -138,16 +265,33 @@ export function EnvironmentManagerModal({
       setPendingDelete(null);
       setPendingDiscard(null);
 
-      const initial =
+      const initialEnv =
         environments.find((env) => env.id === activeEnvironmentId) ??
         environments[0] ??
         null;
-      loadEnvironmentIntoEditor(initial);
+      loadEnvironmentIntoEditor(initialEnv);
+
+      const initialCol =
+        (initialCollectionId
+          ? collections.find((col) => col.id === initialCollectionId)
+          : null) ??
+        collections[0] ??
+        null;
+      loadCollectionIntoEditor(initialCol);
     }
     wasOpenRef.current = open;
-  }, [open, environments, activeEnvironmentId, loadEnvironmentIntoEditor]);
+  }, [
+    open,
+    initialSection,
+    initialCollectionId,
+    environments,
+    activeEnvironmentId,
+    collections,
+    loadEnvironmentIntoEditor,
+    loadCollectionIntoEditor,
+  ]);
 
-  // Keep selection valid if the list changes externally.
+  // Keep selections valid if lists change externally.
   useEffect(() => {
     if (!open) {
       return;
@@ -157,18 +301,30 @@ export function EnvironmentManagerModal({
     }
   }, [open, environments, selectedId, loadEnvironmentIntoEditor]);
 
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    if (
+      selectedCollectionId &&
+      !collections.some((col) => col.id === selectedCollectionId)
+    ) {
+      loadCollectionIntoEditor(collections[0] ?? null);
+    }
+  }, [open, collections, selectedCollectionId, loadCollectionIntoEditor]);
+
   const requestClose = useCallback(() => {
     if (busy) {
       return;
     }
-    if (isDirty) {
+    if (isActiveSectionDirty) {
       setPendingDiscard({ type: "close" });
       return;
     }
     onClose();
-  }, [busy, isDirty, onClose]);
+  }, [busy, isActiveSectionDirty, onClose]);
 
-  const handleSave = useCallback(async () => {
+  const handleSaveEnvironment = useCallback(async () => {
     if (!selectedEnvironment || isSaving) {
       return;
     }
@@ -197,6 +353,38 @@ export function EnvironmentManagerModal({
     }
   }, [selectedEnvironment, isSaving, draftName, draftRows, onUpdateEnvironment]);
 
+  const handleSaveCollectionAuth = useCallback(async () => {
+    if (!selectedCollection || isSavingCollectionAuth) {
+      return;
+    }
+
+    setIsSavingCollectionAuth(true);
+    setError(null);
+    try {
+      const updated = await onUpdateCollectionAuth(selectedCollection.id, {
+        type: draftCollectionAuth.type,
+        username: draftCollectionAuth.username,
+        password: draftCollectionAuth.password,
+        token: draftCollectionAuth.token,
+      });
+      const normalized = normalizeCollectionAuth(updated.auth);
+      setDraftCollectionAuth(normalized);
+      setCollectionAuthBaseline(serializeCollectionAuthDraft(normalized));
+      setCollectionAuthSavedNotice(true);
+    } catch (err: unknown) {
+      setError(
+        extractErrorMessage(err, "Failed to save collection authentication.")
+      );
+    } finally {
+      setIsSavingCollectionAuth(false);
+    }
+  }, [
+    selectedCollection,
+    isSavingCollectionAuth,
+    draftCollectionAuth,
+    onUpdateCollectionAuth,
+  ]);
+
   useEffect(() => {
     if (!open) {
       return;
@@ -223,8 +411,12 @@ export function EnvironmentManagerModal({
         event.key.toLowerCase() === "s"
       ) {
         event.preventDefault();
-        if (isDirty && !isSaving) {
-          void handleSave();
+        if (activeSection === "environments") {
+          if (isEnvDirty && !isSaving) {
+            void handleSaveEnvironment();
+          }
+        } else if (isCollectionAuthDirty && !isSavingCollectionAuth) {
+          void handleSaveCollectionAuth();
         }
       }
     }
@@ -233,29 +425,59 @@ export function EnvironmentManagerModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
     open,
+    activeSection,
     pendingDelete,
     pendingDiscard,
     renamingId,
     requestClose,
-    isDirty,
+    isEnvDirty,
     isSaving,
-    handleSave,
+    handleSaveEnvironment,
+    isCollectionAuthDirty,
+    isSavingCollectionAuth,
+    handleSaveCollectionAuth,
   ]);
 
   if (!open) {
     return null;
   }
 
+  function handleSwitchSection(nextSection: ManagerModalSection) {
+    if (nextSection === activeSection || busy) {
+      return;
+    }
+    if (isActiveSectionDirty) {
+      setPendingDiscard({ type: "switch-section", section: nextSection });
+      return;
+    }
+    setError(null);
+    setRenamingId(null);
+    setRenameValue("");
+    setActiveSection(nextSection);
+  }
+
   function handleSelectEnvironment(env: Environment) {
     if (env.id === selectedId || busy) {
       return;
     }
-    if (isDirty) {
-      setPendingDiscard({ type: "select", environmentId: env.id });
+    if (isEnvDirty) {
+      setPendingDiscard({ type: "select-env", environmentId: env.id });
       return;
     }
     setError(null);
     loadEnvironmentIntoEditor(env);
+  }
+
+  function handleSelectCollection(col: CollectionSummary) {
+    if (col.id === selectedCollectionId || busy) {
+      return;
+    }
+    if (isCollectionAuthDirty) {
+      setPendingDiscard({ type: "select-collection", collectionId: col.id });
+      return;
+    }
+    setError(null);
+    loadCollectionIntoEditor(col);
   }
 
   async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
@@ -270,7 +492,7 @@ export function EnvironmentManagerModal({
     try {
       const created = await onCreateEnvironment(trimmed);
       setNewEnvName("");
-      if (!isDirty) {
+      if (!isEnvDirty) {
         loadEnvironmentIntoEditor(created);
       }
     } catch (err: unknown) {
@@ -304,7 +526,7 @@ export function EnvironmentManagerModal({
       setRenamingId(null);
       setRenameValue("");
       if (selectedId === renamed.id) {
-        if (!isDirty) {
+        if (!isEnvDirty) {
           loadEnvironmentIntoEditor(renamed);
         } else {
           setDraftName(renamed.name);
@@ -363,12 +585,20 @@ export function EnvironmentManagerModal({
     }
   }
 
-  function handleReset() {
+  function handleResetEnvironment() {
     if (!selectedEnvironment) {
       return;
     }
     setError(null);
     loadEnvironmentIntoEditor(selectedEnvironment);
+  }
+
+  function handleResetCollectionAuth() {
+    if (!selectedCollection) {
+      return;
+    }
+    setError(null);
+    loadCollectionIntoEditor(selectedCollection);
   }
 
   function handleConfirmDiscard() {
@@ -377,19 +607,54 @@ export function EnvironmentManagerModal({
     if (!action) {
       return;
     }
+    setError(null);
+
     if (action.type === "close") {
       onClose();
       return;
     }
-    const target =
-      environments.find((env) => env.id === action.environmentId) ?? null;
-    setError(null);
-    loadEnvironmentIntoEditor(target);
+
+    if (action.type === "switch-section") {
+      if (activeSection === "environments") {
+        loadEnvironmentIntoEditor(selectedEnvironment);
+      } else {
+        loadCollectionIntoEditor(selectedCollection);
+      }
+      setRenamingId(null);
+      setRenameValue("");
+      setActiveSection(action.section);
+      return;
+    }
+
+    if (action.type === "select-env") {
+      const target =
+        environments.find((env) => env.id === action.environmentId) ?? null;
+      loadEnvironmentIntoEditor(target);
+      return;
+    }
+
+    const targetCol =
+      collections.find((col) => col.id === action.collectionId) ?? null;
+    loadCollectionIntoEditor(targetCol);
   }
 
   const isSelectedActive =
     selectedEnvironment !== null &&
     selectedEnvironment.id === activeEnvironmentId;
+
+  const discardDialogTitle =
+    activeSection === "environments"
+      ? "Discard unsaved environment changes?"
+      : "Discard unsaved authentication changes?";
+
+  const discardDialogDescription =
+    activeSection === "environments"
+      ? selectedEnvironment
+        ? `You have unsaved changes to "${selectedEnvironment.name}". Discard them?`
+        : "You have unsaved environment changes. Discard them?"
+      : selectedCollection
+        ? `You have unsaved authentication changes for "${selectedCollection.name}". Discard them?`
+        : "You have unsaved collection authentication changes. Discard them?";
 
   return (
     <div
@@ -399,32 +664,74 @@ export function EnvironmentManagerModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-labelledby="environments-modal-title"
+        aria-labelledby="workspace-manager-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="flex h-[min(78vh,620px)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl"
+        className="flex h-[min(78vh,640px)] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-line-strong bg-surface shadow-2xl"
       >
         {/* Header */}
-        <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-3">
           <div>
             <h2
-              id="environments-modal-title"
+              id="workspace-manager-modal-title"
               className="text-sm font-semibold text-ink"
             >
-              Environments
+              Manage Workspace
             </h2>
             <p className="mt-0.5 text-xs text-ink-muted">
-              Manage environments and their key-value variables for your
-              workspace.
+              Configure workspace environments, variables, and collection-level
+              authentication.
             </p>
           </div>
           <button
             type="button"
             onClick={requestClose}
             disabled={busy}
-            aria-label="Close environments manager"
+            aria-label="Close workspace manager"
             className="rounded px-2 py-1 text-base leading-none text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
             ×
+          </button>
+        </div>
+
+        {/* Section Tabs */}
+        <div
+          role="tablist"
+          aria-label="Workspace manager sections"
+          className="flex shrink-0 items-center gap-1 border-b border-line bg-surface-subtle/50 px-5"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === "environments"}
+            disabled={busy}
+            onClick={() => handleSwitchSection("environments")}
+            className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              activeSection === "environments"
+                ? "border-blue-500 text-ink"
+                : "border-transparent text-ink-muted hover:text-ink-secondary"
+            }`}
+          >
+            <span>Environments</span>
+            <span className="rounded-full bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+              {environments.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSection === "collection-auth"}
+            disabled={busy}
+            onClick={() => handleSwitchSection("collection-auth")}
+            className={`inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+              activeSection === "collection-auth"
+                ? "border-blue-500 text-ink"
+                : "border-transparent text-ink-muted hover:text-ink-secondary"
+            }`}
+          >
+            <span>Collection Auth</span>
+            <span className="rounded-full bg-elevated px-1.5 py-0.5 font-mono text-[10px] text-ink-secondary">
+              {collections.length}
+            </span>
           </button>
         </div>
 
@@ -449,9 +756,10 @@ export function EnvironmentManagerModal({
         {/* Body */}
         {!workspaceReady ? (
           <div className="flex flex-1 items-center justify-center p-8 text-center text-xs text-ink-muted">
-            Select a workspace folder before creating or editing environments.
+            Select a workspace folder before managing environments or collection
+            authentication.
           </div>
-        ) : (
+        ) : activeSection === "environments" ? (
           <div className="flex min-h-0 flex-1">
             {/* Left pane: Environment list */}
             <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-surface-subtle/60">
@@ -547,7 +855,9 @@ export function EnvironmentManagerModal({
                               className="flex min-w-0 flex-1 items-center gap-2 text-left"
                             >
                               <span
-                                title={isActive ? "Active environment" : undefined}
+                                title={
+                                  isActive ? "Active environment" : undefined
+                                }
                                 className={`h-2 w-2 shrink-0 rounded-full ${
                                   isActive
                                     ? "bg-emerald-500 dark:bg-emerald-400"
@@ -637,9 +947,9 @@ export function EnvironmentManagerModal({
                         onClick={() =>
                           onRequestExportEnvironment(selectedEnvironment.id)
                         }
-                        disabled={isDirty || isSaving || isUpdatingActive}
+                        disabled={isEnvDirty || isSaving || isUpdatingActive}
                         title={
-                          isDirty
+                          isEnvDirty
                             ? "Save changes before exporting this environment"
                             : "Export this environment as JSON"
                         }
@@ -650,7 +960,7 @@ export function EnvironmentManagerModal({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {isDirty ? (
+                      {isEnvDirty ? (
                         <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
                           Unsaved
                         </span>
@@ -662,17 +972,17 @@ export function EnvironmentManagerModal({
 
                       <button
                         type="button"
-                        onClick={handleReset}
-                        disabled={!isDirty || isSaving}
+                        onClick={handleResetEnvironment}
+                        disabled={!isEnvDirty || isSaving}
                         className="rounded border border-line-strong bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         Reset
                       </button>
                       <button
                         type="button"
-                        onClick={() => void handleSave()}
+                        onClick={() => void handleSaveEnvironment()}
                         disabled={
-                          !isDirty || isSaving || draftName.trim() === ""
+                          !isEnvDirty || isSaving || draftName.trim() === ""
                         }
                         className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
                       >
@@ -694,6 +1004,291 @@ export function EnvironmentManagerModal({
                       emptyMessage="No variables in this environment yet."
                       itemLabel="variable"
                     />
+                  </div>
+                </>
+              )}
+            </section>
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-1">
+            {/* Left pane: Collection list */}
+            <aside className="flex w-64 shrink-0 flex-col border-r border-line bg-surface-subtle/60">
+              <div className="shrink-0 border-b border-line px-3 py-2.5 text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                Collections
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                {collections.length === 0 ? (
+                  <p className="px-2 py-6 text-center text-xs text-ink-muted">
+                    No collections yet. Create a collection in the sidebar to
+                    configure collection authentication.
+                  </p>
+                ) : (
+                  <ul className="space-y-1">
+                    {collections.map((col) => {
+                      const isSelected = col.id === selectedCollectionId;
+                      const normalized = normalizeCollectionAuth(col.auth);
+                      const badge = getCollectionAuthListBadge(normalized.type);
+
+                      return (
+                        <li key={col.id}>
+                          <button
+                            type="button"
+                            onClick={() => handleSelectCollection(col)}
+                            className={`flex w-full items-center justify-between gap-2 rounded px-2.5 py-2 text-left text-xs transition-colors ${
+                              isSelected
+                                ? "bg-elevated text-ink"
+                                : "text-ink-secondary hover:bg-hover/70 hover:text-ink"
+                            }`}
+                          >
+                            <span className="truncate font-medium">
+                              {col.name}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium leading-none ${badge.className}`}
+                            >
+                              {badge.label}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </aside>
+
+            {/* Right pane: Selected collection auth editor */}
+            <section className="flex min-w-0 flex-1 flex-col bg-canvas">
+              {!selectedCollection ? (
+                <div className="flex flex-1 flex-col items-center justify-center gap-1 p-8 text-center">
+                  <p className="text-xs font-medium text-ink-secondary">
+                    No collection selected
+                  </p>
+                  <p className="text-xs text-ink-muted">
+                    Create a collection in the sidebar to configure shared
+                    authentication for its requests.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line bg-surface-subtle/40 px-4 py-3">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-xs font-semibold text-ink">
+                        {selectedCollection.name}
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        Applied to requests set to Inherit from collection.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {isCollectionAuthDirty ? (
+                        <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                          Unsaved
+                        </span>
+                      ) : collectionAuthSavedNotice ? (
+                        <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                          Saved
+                        </span>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        onClick={handleResetCollectionAuth}
+                        disabled={
+                          !isCollectionAuthDirty || isSavingCollectionAuth
+                        }
+                        className="rounded border border-line-strong bg-elevated px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Reset
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveCollectionAuth()}
+                        disabled={
+                          !isCollectionAuthDirty || isSavingCollectionAuth
+                        }
+                        className="rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {isSavingCollectionAuth ? "Saving..." : "Save"}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-surface-subtle/30 px-4 py-2">
+                    <div
+                      role="radiogroup"
+                      aria-label="Collection authentication type"
+                      className="flex items-center gap-1 rounded border border-line bg-canvas p-0.5"
+                    >
+                      {COLLECTION_AUTH_TYPES.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={
+                            draftCollectionAuth.type === option.value
+                          }
+                          disabled={isSavingCollectionAuth}
+                          onClick={() => {
+                            setDraftCollectionAuth((prev) => ({
+                              ...prev,
+                              type: option.value,
+                            }));
+                            setCollectionAuthSavedNotice(false);
+                          }}
+                          className={`rounded px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                            draftCollectionAuth.type === option.value
+                              ? "bg-elevated text-ink"
+                              : "text-ink-muted hover:text-ink"
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                    {draftCollectionAuth.type === "none" ? (
+                      <div className="max-w-lg space-y-2 rounded-md border border-line bg-surface-subtle/50 p-4 text-xs text-ink-muted">
+                        <p className="font-medium text-ink-secondary">
+                          No collection authentication configured.
+                        </p>
+                        <p>
+                          Requests set to{" "}
+                          <span className="font-medium text-ink">
+                            Inherit from collection
+                          </span>{" "}
+                          will not add an{" "}
+                          <code className="font-mono text-[11px]">
+                            Authorization
+                          </code>{" "}
+                          header unless configured here or overridden on the
+                          request.
+                        </p>
+                      </div>
+                    ) : draftCollectionAuth.type === "basic" ? (
+                      <div className="max-w-lg space-y-3">
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="collection-auth-basic-username"
+                            className="block text-xs font-medium text-ink-secondary"
+                          >
+                            Username
+                          </label>
+                          <VariableInput
+                            id="collection-auth-basic-username"
+                            value={draftCollectionAuth.username}
+                            onChange={(username) => {
+                              setDraftCollectionAuth((prev) => ({
+                                ...prev,
+                                username,
+                              }));
+                              setCollectionAuthSavedNotice(false);
+                            }}
+                            variableContext={variableContext}
+                            variant="field"
+                            placeholder="Username or {{variable}}"
+                            autoComplete="off"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="collection-auth-basic-password"
+                            className="block text-xs font-medium text-ink-secondary"
+                          >
+                            Password
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <VariableInput
+                              id="collection-auth-basic-password"
+                              value={draftCollectionAuth.password}
+                              onChange={(password) => {
+                                setDraftCollectionAuth((prev) => ({
+                                  ...prev,
+                                  password,
+                                }));
+                                setCollectionAuthSavedNotice(false);
+                              }}
+                              variableContext={variableContext}
+                              variant="field"
+                              containerClassName="flex-1"
+                              masked={!showCollectionPassword}
+                              placeholder="Password or {{variable}}"
+                              autoComplete="off"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setShowCollectionPassword((prev) => !prev)
+                              }
+                              aria-label={
+                                showCollectionPassword
+                                  ? "Hide password"
+                                  : "Show password"
+                              }
+                              className="rounded border border-line-strong bg-elevated/70 px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink"
+                            >
+                              {showCollectionPassword ? "Hide" : "Show"}
+                            </button>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-ink-muted">
+                          Supports{" "}
+                          <code className="font-mono text-[11px]">
+                            {"{{variable}}"}
+                          </code>{" "}
+                          placeholders resolved from the active environment on
+                          send. Requests with an explicit auth mode or manual{" "}
+                          <code className="font-mono text-[11px]">
+                            Authorization
+                          </code>{" "}
+                          header take precedence.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="max-w-xl space-y-3">
+                        <div className="space-y-1">
+                          <label
+                            htmlFor="collection-auth-bearer-token"
+                            className="block text-xs font-medium text-ink-secondary"
+                          >
+                            Token
+                          </label>
+                          <VariableInput
+                            id="collection-auth-bearer-token"
+                            value={draftCollectionAuth.token}
+                            onChange={(token) => {
+                              setDraftCollectionAuth((prev) => ({
+                                ...prev,
+                                token,
+                              }));
+                              setCollectionAuthSavedNotice(false);
+                            }}
+                            variableContext={variableContext}
+                            variant="field"
+                            placeholder="Enter bearer token or {{api_token}}"
+                            autoComplete="off"
+                          />
+                        </div>
+
+                        <p className="text-xs text-ink-muted">
+                          Supports{" "}
+                          <code className="font-mono text-[11px]">
+                            {"{{variable}}"}
+                          </code>{" "}
+                          placeholders resolved from the active environment on
+                          send. Requests with an explicit auth mode or manual{" "}
+                          <code className="font-mono text-[11px]">
+                            Authorization
+                          </code>{" "}
+                          header take precedence.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </>
               )}
@@ -721,12 +1316,8 @@ export function EnvironmentManagerModal({
 
       <ConfirmDialog
         open={pendingDiscard !== null}
-        title="Discard unsaved environment changes?"
-        description={
-          selectedEnvironment
-            ? `You have unsaved changes to "${selectedEnvironment.name}". Discard them?`
-            : "You have unsaved environment changes. Discard them?"
-        }
+        title={discardDialogTitle}
+        description={discardDialogDescription}
         confirmLabel="Discard"
         destructive
         onConfirm={handleConfirmDiscard}

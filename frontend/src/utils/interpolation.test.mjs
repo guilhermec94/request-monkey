@@ -6,6 +6,8 @@ import {
   findUnresolvedVariables,
   findVariableTokenAtOffset,
   formatVariablePreview,
+  normalizeCollectionAuth,
+  resolveEffectiveAuth,
   resolveVariableInfo,
   tokenizeVariables,
 } from "./interpolation.ts";
@@ -482,6 +484,142 @@ describe("formatVariablePreview", () => {
         environmentName: "Staging",
       }).bodyText,
       'Not defined in "Staging"'
+    );
+  });
+});
+
+describe("resolveEffectiveAuth and inherited unresolved variables", () => {
+  it("normalizes collection auth and defaults legacy or unsupported types to none", () => {
+    assert.deepEqual(normalizeCollectionAuth(null), {
+      type: "none",
+      username: "",
+      password: "",
+      token: "",
+    });
+    assert.deepEqual(
+      normalizeCollectionAuth({
+        type: "  BEARER ",
+        username: "",
+        password: "",
+        token: "{{api_token}}",
+      }),
+      {
+        type: "bearer",
+        username: "",
+        password: "",
+        token: "{{api_token}}",
+      }
+    );
+    assert.equal(
+      normalizeCollectionAuth({
+        type: "inherit",
+        username: "",
+        password: "",
+        token: "",
+      }).type,
+      "none"
+    );
+  });
+
+  it("resolves effective auth for inherit vs explicit request auth modes", () => {
+    const colBasic = {
+      type: "basic",
+      username: "{{col_user}}",
+      password: "{{col_pass}}",
+      token: "",
+    };
+
+    assert.deepEqual(
+      resolveEffectiveAuth(
+        { type: "inherit", username: "ignored", password: "", token: "" },
+        colBasic
+      ),
+      colBasic
+    );
+
+    assert.deepEqual(
+      resolveEffectiveAuth(
+        { type: "inherit", username: "", password: "", token: "" },
+        null
+      ),
+      { type: "none", username: "", password: "", token: "" }
+    );
+
+    assert.deepEqual(
+      resolveEffectiveAuth(
+        { type: "none", username: "", password: "", token: "" },
+        colBasic
+      ),
+      { type: "none", username: "", password: "", token: "" }
+    );
+
+    assert.deepEqual(
+      resolveEffectiveAuth(
+        { type: "bearer", username: "", password: "", token: "req-tok" },
+        colBasic
+      ),
+      { type: "bearer", username: "", password: "", token: "req-tok" }
+    );
+  });
+
+  it("surfaces unresolved variables from inherited collection auth without mutating inputs", () => {
+    const activeVars = [
+      { key: "col_user", value: "alice", enabled: true },
+      { key: "disabled_tok", value: "nope", enabled: false },
+    ];
+
+    const inheritDraft = makeDraft({
+      url: "https://api.example.com/items",
+      auth: {
+        type: "inherit",
+        username: "{{ignored_req_user}}",
+        password: "",
+        token: "{{ignored_req_tok}}",
+      },
+    });
+
+    const colBasic = {
+      type: "basic",
+      username: "{{col_user}}",
+      password: "{{col_pass}}-{{$uuid}}",
+      token: "{{unused_tok}}",
+    };
+
+    assert.deepEqual(
+      findUnresolvedVariables(inheritDraft, activeVars, colBasic),
+      ["col_pass"]
+    );
+
+    const colBearer = {
+      type: "bearer",
+      username: "{{unused_user}}",
+      password: "",
+      token: "{{disabled_tok}}-{{missing_tok}}-{{$timestamp}}",
+    };
+
+    assert.deepEqual(
+      findUnresolvedVariables(inheritDraft, activeVars, colBearer),
+      ["disabled_tok", "missing_tok"]
+    );
+
+    // Explicit "none" on request ignores collection auth placeholders.
+    const noneDraft = makeDraft({
+      auth: { type: "none", username: "", password: "", token: "" },
+    });
+    assert.deepEqual(
+      findUnresolvedVariables(noneDraft, activeVars, colBearer),
+      []
+    );
+
+    // Inheriting from a collection with "none" auth produces no unresolved variables.
+    assert.deepEqual(
+      findUnresolvedVariables(inheritDraft, activeVars, {
+        type: "none",
+        username: "{{ignored}}",
+        password: "",
+        token: "{{ignored2}}",
+      }),
+      []
     );
   });
 });

@@ -611,3 +611,143 @@ func TestStore_ThemeDefaultNormalizationAndPersistence(t *testing.T) {
 		t.Errorf("expected invalid theme to normalize to %q, got %q", DefaultTheme, normalized)
 	}
 }
+
+func TestStore_CollectionAuthCRUDAndLegacyLoading(t *testing.T) {
+	store, configPath := newTestStore(t)
+	wsDir := t.TempDir()
+	if _, err := store.SelectWorkspace(wsDir); err != nil {
+		t.Fatalf("SelectWorkspace failed: %v", err)
+	}
+
+	// Newly created collections default to AuthTypeNone.
+	col, err := store.CreateCollection("Payments API")
+	if err != nil {
+		t.Fatalf("CreateCollection failed: %v", err)
+	}
+	if col.Auth.Type != AuthTypeNone {
+		t.Fatalf("expected new collection auth type %q, got %+v", AuthTypeNone, col.Auth)
+	}
+
+	// Add a folder and request to ensure UpdateCollectionAuth preserves them.
+	folder, err := store.CreateFolder(col.ID, "", "Charges")
+	if err != nil {
+		t.Fatalf("CreateFolder failed: %v", err)
+	}
+	req, err := store.CreateRequestInFolder(col.ID, folder.ID, RequestInput{
+		Name:   "Create Charge",
+		Method: "POST",
+		URL:    "https://payments.test/charges",
+		Auth:   RequestAuth{Type: AuthTypeInherit},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequestInFolder failed: %v", err)
+	}
+	if req.Auth.Type != AuthTypeInherit {
+		t.Fatalf("expected saved request auth type %q, got %+v", AuthTypeInherit, req.Auth)
+	}
+
+	// Update to Bearer auth with a variable placeholder.
+	updated, err := store.UpdateCollectionAuth(col.ID, RequestAuth{
+		Type:  "  BEARER ",
+		Token: "{{payments_token}}",
+	})
+	if err != nil {
+		t.Fatalf("UpdateCollectionAuth bearer failed: %v", err)
+	}
+	if updated.Auth != (RequestAuth{Type: AuthTypeBearer, Token: "{{payments_token}}"}) {
+		t.Errorf("unexpected updated bearer auth: %+v", updated.Auth)
+	}
+	if updated.TotalFolderCount() != 1 || updated.TotalRequestCount() != 1 {
+		t.Errorf("UpdateCollectionAuth did not preserve folders/requests: %+v", updated)
+	}
+
+	// Update to Basic auth and verify persistence across Store reload.
+	updated, err = store.UpdateCollectionAuth(col.ID, RequestAuth{
+		Type:     AuthTypeBasic,
+		Username: "{{user}}",
+		Password: "{{pass}}",
+	})
+	if err != nil {
+		t.Fatalf("UpdateCollectionAuth basic failed: %v", err)
+	}
+	if updated.Auth != (RequestAuth{Type: AuthTypeBasic, Username: "{{user}}", Password: "{{pass}}"}) {
+		t.Errorf("unexpected updated basic auth: %+v", updated.Auth)
+	}
+
+	reloaded, err := NewStore(configPath)
+	if err != nil {
+		t.Fatalf("NewStore reload failed: %v", err)
+	}
+	gotAuth, err := reloaded.GetCollectionAuth(col.ID)
+	if err != nil {
+		t.Fatalf("GetCollectionAuth failed: %v", err)
+	}
+	if gotAuth != (RequestAuth{Type: AuthTypeBasic, Username: "{{user}}", Password: "{{pass}}"}) {
+		t.Errorf("persisted collection auth mismatch: %+v", gotAuth)
+	}
+
+	// RenameCollection preserves collection auth.
+	renamed, err := reloaded.RenameCollection(col.ID, "Billing API")
+	if err != nil {
+		t.Fatalf("RenameCollection failed: %v", err)
+	}
+	if renamed.Auth != (RequestAuth{Type: AuthTypeBasic, Username: "{{user}}", Password: "{{pass}}"}) {
+		t.Errorf("RenameCollection lost collection auth: %+v", renamed.Auth)
+	}
+
+	// Empty auth type normalizes to AuthTypeNone.
+	cleared, err := reloaded.UpdateCollectionAuth(col.ID, RequestAuth{})
+	if err != nil {
+		t.Fatalf("UpdateCollectionAuth empty failed: %v", err)
+	}
+	if cleared.Auth.Type != AuthTypeNone {
+		t.Errorf("expected empty auth type to normalize to %q, got %+v", AuthTypeNone, cleared.Auth)
+	}
+
+	// Validation errors: collection cannot use "inherit" or unknown auth types, or invalid/missing IDs.
+	if _, err := reloaded.UpdateCollectionAuth(col.ID, RequestAuth{Type: AuthTypeInherit}); !errors.Is(err, ErrInvalidAuthType) {
+		t.Errorf("expected ErrInvalidAuthType for inherit, got %v", err)
+	}
+	if _, err := reloaded.UpdateCollectionAuth(col.ID, RequestAuth{Type: "oauth2"}); !errors.Is(err, ErrInvalidAuthType) {
+		t.Errorf("expected ErrInvalidAuthType for oauth2, got %v", err)
+	}
+	if _, err := reloaded.UpdateCollectionAuth("../bad", RequestAuth{Type: AuthTypeNone}); !errors.Is(err, ErrInvalidCollectionID) {
+		t.Errorf("expected ErrInvalidCollectionID, got %v", err)
+	}
+	if _, err := reloaded.UpdateCollectionAuth("missing-col", RequestAuth{Type: AuthTypeNone}); !errors.Is(err, ErrCollectionNotFound) {
+		t.Errorf("expected ErrCollectionNotFound, got %v", err)
+	}
+	if _, err := reloaded.GetCollectionAuth("missing-col"); !errors.Is(err, ErrCollectionNotFound) {
+		t.Errorf("expected ErrCollectionNotFound on GetCollectionAuth, got %v", err)
+	}
+
+	// Legacy collection JSON missing "auth" field loads cleanly with AuthTypeNone.
+	legacyID := "legacy-no-auth-col"
+	legacyPath := filepath.Join(wsDir, CollectionsDirName, legacyID+".json")
+	legacyJSON := `{
+		"schemaVersion": 1,
+		"id": "legacy-no-auth-col",
+		"name": "Legacy Collection",
+		"requests": [
+			{
+				"id": "req-1",
+				"name": "Ping",
+				"method": "GET",
+				"url": "https://legacy.test/ping"
+			}
+		],
+		"createdAt": "2026-01-01T00:00:00Z",
+		"updatedAt": "2026-01-01T00:00:00Z"
+	}`
+	if err := os.WriteFile(legacyPath, []byte(legacyJSON), 0o600); err != nil {
+		t.Fatalf("WriteFile legacy collection failed: %v", err)
+	}
+
+	legacyAuth, err := reloaded.GetCollectionAuth(legacyID)
+	if err != nil {
+		t.Fatalf("GetCollectionAuth legacy failed: %v", err)
+	}
+	if legacyAuth.Type != AuthTypeNone {
+		t.Errorf("expected legacy collection without auth field to default to %q, got %+v", AuthTypeNone, legacyAuth)
+	}
+}

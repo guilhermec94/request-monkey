@@ -242,6 +242,13 @@ export function SetTheme(theme: string): $CancellablePromise<string> {
 }
 
 /**
+ * UpdateCollectionAuth updates the authentication configuration for a collection in the active workspace.
+ */
+export function UpdateCollectionAuth(collectionID: string, auth: $models.HTTPAuth): $CancellablePromise<$models.CollectionSummary> {
+    return $Call.ByID(1689474466, collectionID, auth);
+}
+
+/**
  * UpdateEnvironment updates an existing environment's name and variables.
  */
 export function UpdateEnvironment(id: string, input: $models.EnvironmentInput): $CancellablePromise<$models.Environment> {

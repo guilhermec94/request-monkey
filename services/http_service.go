@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/guilhermec94/request-monkey/internal/httpclient"
+	"github.com/guilhermec94/request-monkey/internal/storage"
 )
 
 // HTTPService is a thin Wails v3 service adapter over internal/httpclient.
@@ -54,7 +55,28 @@ func (s *HTTPService) SendRequest(ctx context.Context, req HTTPRequest) (HTTPRes
 		}
 	}
 
-	interpolatedReq, unresolved := httpclient.InterpolateRequest(toClientRequest(req), vars)
+	clientReq := toClientRequest(req)
+	if strings.EqualFold(strings.TrimSpace(clientReq.Auth.Type), storage.AuthTypeInherit) {
+		if s.workspace == nil {
+			return HTTPResponse{}, errors.New("cannot inherit collection authentication: workspace service is unavailable")
+		}
+		collectionID := strings.TrimSpace(req.CollectionID)
+		if collectionID == "" {
+			return HTTPResponse{}, errors.New("cannot inherit authentication: request does not belong to a collection")
+		}
+		colAuth, err := s.workspace.collectionAuth(collectionID)
+		if err != nil {
+			return HTTPResponse{}, fmt.Errorf("failed to resolve collection authentication: %w", err)
+		}
+		clientReq.Auth = httpclient.Auth{
+			Type:     colAuth.Type,
+			Username: colAuth.Username,
+			Password: colAuth.Password,
+			Token:    colAuth.Token,
+		}
+	}
+
+	interpolatedReq, unresolved := httpclient.InterpolateRequest(clientReq, vars)
 
 	reqCtx, cancel := context.WithCancel(ctx)
 

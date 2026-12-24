@@ -50,6 +50,7 @@ type FolderSummary struct {
 type CollectionSummary struct {
 	ID           string                `json:"id"`
 	Name         string                `json:"name"`
+	Auth         HTTPAuth              `json:"auth"`
 	RequestCount int                   `json:"requestCount"`
 	FolderCount  int                   `json:"folderCount"`
 	Folders      []FolderSummary       `json:"folders"`

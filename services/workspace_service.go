@@ -172,6 +172,20 @@ func (s *WorkspaceService) DeleteCollection(id string) error {
 	return store.DeleteCollection(id)
 }
 
+// UpdateCollectionAuth updates the authentication configuration for a collection in the active workspace.
+func (s *WorkspaceService) UpdateCollectionAuth(collectionID string, auth HTTPAuth) (CollectionSummary, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return CollectionSummary{}, err
+	}
+
+	col, err := store.UpdateCollectionAuth(collectionID, toStorageAuth(auth))
+	if err != nil {
+		return CollectionSummary{}, err
+	}
+	return toCollectionSummary(col), nil
+}
+
 // CreateFolder creates a new folder inside a collection (at root when parentFolderID is empty, or nested inside parentFolderID).
 func (s *WorkspaceService) CreateFolder(collectionID string, parentFolderID string, name string) (FolderSummary, error) {
 	store, err := s.ensureStore()
@@ -484,6 +498,15 @@ func (s *WorkspaceService) ImportFile(srcPath string) (ImportResult, error) {
 		return ImportResult{}, err
 	}
 	return toImportResult(res), nil
+}
+
+func (s *WorkspaceService) collectionAuth(collectionID string) (storage.RequestAuth, error) {
+	store, err := s.ensureStore()
+	if err != nil {
+		return storage.RequestAuth{}, err
+	}
+
+	return store.GetCollectionAuth(collectionID)
 }
 
 func (s *WorkspaceService) activeEnvironmentVariables() (map[string]string, error) {

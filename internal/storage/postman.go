@@ -386,7 +386,7 @@ func parseAndConvertPostmanCollection(data []byte) (Collection, *Environment, []
 
 	warnings := &postmanWarningCollector{}
 
-	collectionAuth := resolvePostmanParentAuth(raw.Auth, RequestAuth{Type: "none"}, func(unsupportedType string) {
+	collectionAuth := resolvePostmanParentAuth(raw.Auth, RequestAuth{Type: AuthTypeNone}, func(unsupportedType string) {
 		warnings.collectionWarnings = append(warnings.collectionWarnings,
 			fmt.Sprintf("Collection-level auth (%s) was skipped.", unsupportedType))
 	})
@@ -405,11 +405,12 @@ func parseAndConvertPostmanCollection(data []byte) (Collection, *Environment, []
 			fmt.Sprintf("Collection-level scripts (%s) were skipped.", strings.Join(listens, ", ")))
 	}
 
-	folders, requests := convertPostmanItemTree(items, nil, collectionAuth, warnings)
+	folders, requests := convertPostmanItemTree(items, nil, nil, warnings)
 
 	col := Collection{
 		SchemaVersion: SchemaVersion,
 		Name:          colName,
+		Auth:          normalizeCollectionAuth(collectionAuth),
 		Folders:       folders,
 		Requests:      requests,
 	}
@@ -477,7 +478,7 @@ func decodePostmanItems(raw json.RawMessage) ([]postmanItem, error) {
 func convertPostmanItemTree(
 	items []postmanItem,
 	folderPath []string,
-	inheritedAuth RequestAuth,
+	folderAuthOverride *RequestAuth,
 	warnings *postmanWarningCollector,
 ) ([]Folder, []SavedRequest) {
 	folders := make([]Folder, 0)
@@ -496,9 +497,17 @@ func convertPostmanItemTree(
 			nextPath := append(append([]string(nil), folderPath...), folderName)
 			displayFolder := strings.Join(nextPath, " / ")
 
-			folderAuth := resolvePostmanParentAuth(item.Auth, inheritedAuth, func(unsupportedType string) {
-				warnings.folderAuth = append(warnings.folderAuth, fmt.Sprintf("%s (%s)", displayFolder, unsupportedType))
-			})
+			childFolderAuth := folderAuthOverride
+			if item.Auth != nil && strings.TrimSpace(item.Auth.Type) != "" {
+				parentFallback := RequestAuth{Type: AuthTypeNone}
+				if folderAuthOverride != nil {
+					parentFallback = *folderAuthOverride
+				}
+				resolved := resolvePostmanParentAuth(item.Auth, parentFallback, func(unsupportedType string) {
+					warnings.folderAuth = append(warnings.folderAuth, fmt.Sprintf("%s (%s)", displayFolder, unsupportedType))
+				})
+				childFolderAuth = &resolved
+			}
 			if len(activePostmanScriptListens(item.Event)) > 0 {
 				warnings.folderScripts = append(warnings.folderScripts, displayFolder)
 			}
@@ -507,7 +516,7 @@ func convertPostmanItemTree(
 			if err != nil {
 				warnings.skippedItems = append(warnings.skippedItems, displayFolder)
 			} else {
-				childFolders, childRequests := convertPostmanItemTree(children, nextPath, folderAuth, warnings)
+				childFolders, childRequests := convertPostmanItemTree(children, nextPath, childFolderAuth, warnings)
 				folders = append(folders, Folder{
 					Name:     folderName,
 					Folders:  childFolders,
@@ -541,7 +550,7 @@ func convertPostmanItemTree(
 			warningLabel = strings.Join(append(append([]string(nil), folderPath...), reqName), " / ")
 		}
 
-		savedReq, ok := convertPostmanRequestItem(reqName, warningLabel, item, inheritedAuth, warnings)
+		savedReq, ok := convertPostmanRequestItem(reqName, warningLabel, item, folderAuthOverride, warnings)
 		if !ok {
 			warnings.skippedItems = append(warnings.skippedItems, warningLabel)
 			continue
@@ -556,7 +565,7 @@ func convertPostmanRequestItem(
 	name string,
 	warningLabel string,
 	item postmanItem,
-	inheritedAuth RequestAuth,
+	folderAuthOverride *RequestAuth,
 	warnings *postmanWarningCollector,
 ) (SavedRequest, bool) {
 	if len(activePostmanScriptListens(item.Event)) > 0 {
@@ -572,6 +581,11 @@ func convertPostmanRequestItem(
 		return SavedRequest{}, false
 	}
 
+	inheritedAuth := RequestAuth{Type: AuthTypeInherit}
+	if folderAuthOverride != nil {
+		inheritedAuth = normalizeRequestAuth(*folderAuthOverride)
+	}
+
 	// Postman v2.1 allows "request" to be a plain URL string (implies GET).
 	if rawReq[0] == '"' {
 		var urlStr string
@@ -585,7 +599,7 @@ func convertPostmanRequestItem(
 			Params:  make([]KeyValue, 0),
 			Headers: make([]KeyValue, 0),
 			Body:    RequestBody{Mode: "none", RawType: "json", FormFields: make([]KeyValue, 0), MultipartFields: make([]MultipartField, 0)},
-			Auth:    normalizeRequestAuth(inheritedAuth),
+			Auth:    inheritedAuth,
 		}, true
 	}
 

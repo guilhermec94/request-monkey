@@ -85,12 +85,31 @@ func toCollectionSummary(col storage.Collection) CollectionSummary {
 	return CollectionSummary{
 		ID:           col.ID,
 		Name:         col.Name,
+		Auth:         fromStorageAuth(col.Auth),
 		RequestCount: col.TotalRequestCount(),
 		FolderCount:  col.TotalFolderCount(),
 		Folders:      toFolderSummaries(col.Folders),
 		Requests:     toSavedRequestSummaries(col.Requests),
 		CreatedAt:    col.CreatedAt,
 		UpdatedAt:    col.UpdatedAt,
+	}
+}
+
+func fromStorageAuth(auth storage.RequestAuth) HTTPAuth {
+	return HTTPAuth{
+		Type:     auth.Type,
+		Username: auth.Username,
+		Password: auth.Password,
+		Token:    auth.Token,
+	}
+}
+
+func toStorageAuth(auth HTTPAuth) storage.RequestAuth {
+	return storage.RequestAuth{
+		Type:     auth.Type,
+		Username: auth.Username,
+		Password: auth.Password,
+		Token:    auth.Token,
 	}
 }
 
@@ -109,12 +128,7 @@ func toSavedRequest(req storage.SavedRequest) SavedRequest {
 			FormFields:      fromStorageKeyValues(req.Body.FormFields),
 			MultipartFields: fromStorageMultipartFields(req.Body.MultipartFields),
 		},
-		Auth: HTTPAuth{
-			Type:     req.Auth.Type,
-			Username: req.Auth.Username,
-			Password: req.Auth.Password,
-			Token:    req.Auth.Token,
-		},
+		Auth:      fromStorageAuth(req.Auth),
 		CreatedAt: req.CreatedAt,
 		UpdatedAt: req.UpdatedAt,
 	}
@@ -134,12 +148,7 @@ func toStorageRequestInput(input SaveRequestInput) storage.RequestInput {
 			FormFields:      toStorageKeyValues(input.Body.FormFields),
 			MultipartFields: toStorageMultipartFields(input.Body.MultipartFields),
 		},
-		Auth: storage.RequestAuth{
-			Type:     input.Auth.Type,
-			Username: input.Auth.Username,
-			Password: input.Auth.Password,
-			Token:    input.Auth.Token,
-		},
+		Auth: toStorageAuth(input.Auth),
 	}
 }
 
