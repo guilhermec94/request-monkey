@@ -20,7 +20,7 @@
   - Closing the last open tab opens a fresh clean `Unsaved Request` tab.
   - Adopted MIT License and switched Windows NSIS installer to per-user scope (`INSTALL_SCOPE=user`); deferred Authenticode code signing for now.
 - **Exact next step:**
-  1. All v1 and v2 backlog slices (01–17) in `docs/BACKLOG.md` are complete; confirm next roadmap item (e.g., v3 OpenAPI specification viewer or additional v2 polish).
+  1. Review and improve UI styling/readability — the current dark palette feels too dark on the eyes (explore a softer dark palette, higher contrast, and/or light/dark theme toggle).
 - **Relevant files:**
   - `frontend/src/utils/requestTabs.ts`
   - `frontend/src/utils/requestTabs.test.mjs`
