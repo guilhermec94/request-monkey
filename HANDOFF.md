@@ -16,7 +16,7 @@
   - Same-parent `MoveRequest` calls return the existing request without rewriting disk state or modifying timestamps.
   - Open tabs and `MultiTabAutoSaveController` identify saved requests by `(collectionId, requestId)` rather than folder path, so moving a request preserves open tabs, unsaved edits, and pending auto-save timers while updating tab titles, tooltips, and breadcrumbs automatically after refreshing collections.
 - **Exact next step:**
-  1. All scoped v2 slices in `docs/BACKLOG.md` are complete. Define the next v2 slice or start scoping **v3 — OpenAPI specification viewer**.
+  1. Implement **Slice 22 — Authentication per collection** from `docs/BACKLOG.md` (collection-level `auth`, shared top-bar Manage modal, request `Inherit from collection` auth mode, send/interpolation precedence, and native/Postman import/export support).
 - **Relevant files:**
   - `internal/storage/requests.go`
   - `services/workspace_service.go`
