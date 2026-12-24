@@ -17,7 +17,7 @@
   - Serialized `Collection.Folders` as `"folders": []` (non-omitempty) so exported JSON round-trips deterministically while still normalizing omitted `"folders"` fields from legacy files on read.
   - Compacted deeply nested tab labels (`Collection / … / LastFolder / Request`) while displaying the full `Collection / Folder / ... / Request` path in tab tooltips and the `RequestPanel` context breadcrumb.
 - **Exact next step:**
-  1. All planned v1 and v2 slices in `docs/BACKLOG.md` are complete. Scope and prioritize the next milestone with the user (e.g., v3 OpenAPI specification viewer or additional v2 enhancements such as drag-and-drop moving of requests/folders).
+  1. Implement **Slice 21 — Move requests between folders within a collection** from `docs/BACKLOG.md` (same-collection `MoveRequest` backend API, sidebar drag-and-drop, and per-request "Move to folder" picker).
 - **Relevant files:**
   - `internal/storage/folders.go`
   - `internal/storage/postman.go`
